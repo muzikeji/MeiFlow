@@ -46,6 +46,14 @@ FOUNDATION_EXPORT id _Nullable MFSceneSessionRuntimeExactClassObjectGetter(
 FOUNDATION_EXPORT NSString *MFSceneSessionRuntimeObjectToken(
     id _Nullable object
 );
+// 1.0.2-003: the legacy-scene flag by generation. 21B91's FBScene answers
+// _isLegacy (and isLegacy); 20A380's answers only isLegacy. The iOS 17 flag
+// decides when it exists; with neither the reader answers NO and names the
+// contract "unavailable" instead of guessing.
+FOUNDATION_EXPORT BOOL MFSceneSessionSceneIsLegacy(
+    id _Nullable scene,
+    NSString * _Nullable * _Nullable contractOut
+);
 FOUNDATION_EXPORT NSString *MFSceneSessionRuntimeClassName(
     id _Nullable object
 );

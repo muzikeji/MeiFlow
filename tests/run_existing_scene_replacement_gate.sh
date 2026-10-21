@@ -62,14 +62,43 @@ static BOOL MFSmallWindowInterfaceOrientationIsValid(long long o) { return o >= 
 @property (nonatomic, strong) MFFakeScene *sceneIfExists;
 @end
 @implementation MFFakeHandle @end
-static MFFakeScene *registered;
+// 1.0.2-003 (20A380): FBScene carries isLegacy but not _isLegacy, and the
+// scene settings have no host reference angle pair.
+@interface MFFakeSettings16 : NSObject
+@property (nonatomic) BOOL isForeground, isBackgrounded;
+@end
+@implementation MFFakeSettings16
+- (CGRect)frame { return CGRectMake(0, 0, 393, 852); }
+- (long long)interfaceOrientation { return 1; }
+- (long long)interfaceOrientationMode { return 0; }
+- (id)interfaceOrientationMapResolver { return self; }
+- (id)displayConfiguration { return self; }
+@end
+@interface MFFakeHalfPairSettings : MFFakeSettings16 @end
+@implementation MFFakeHalfPairSettings
+- (unsigned long long)hostReferenceAngleMode { return 0; }
+@end
+@interface MFFakeScene16 : NSObject
+@property (nonatomic, copy) NSString *identifier;
+@property (nonatomic, strong) MFFakeProcess *clientProcess;
+@property (nonatomic, strong) id settings;
+@property (nonatomic) BOOL legacy;
+@end
+@implementation MFFakeScene16
+- (BOOL)isLegacy { return self.legacy; }
+@end
+@interface MFFakeSceneBothFlags : MFFakeScene16 @end
+@implementation MFFakeSceneBothFlags
+- (BOOL)_isLegacy { return NO; }
+@end
+static id registered;
 @interface FBSceneManager : NSObject
 + (instancetype)sharedInstance;
 - (id)sceneWithIdentifier:(NSString *)identifier;
 @end
 @implementation FBSceneManager
 + (instancetype)sharedInstance { static FBSceneManager *m; if (!m) m = [self new]; return m; }
-- (id)sceneWithIdentifier:(NSString *)identifier { return [registered.identifier isEqualToString:identifier] ? registered : nil; }
+- (id)sceneWithIdentifier:(NSString *)identifier { return [[registered identifier] isEqualToString:identifier] ? registered : nil; }
 @end
 @interface MFExistingSceneSessionProvider : NSObject
 + (BOOL)canResumeScene:(id)scene handle:(id)handle clientProcess:(id)process;
@@ -96,7 +125,23 @@ int main(void) { @autoreleasepool {
     handle.sceneIfExists = [MFFakeScene new];
     assert(![MFExistingSceneSessionProvider canReplacePresenterForScene:scene handle:handle clientProcess:scene.clientProcess]);
     assert(![MFExistingSceneSessionProvider canResumeScene:scene handle:handle clientProcess:scene.clientProcess]);
-    puts("PASS existing-scene gates: resume needs a backgrounded Scene, presenter replacement needs a foreground Scene, both need the exact identity");
+    // 1.0.2-003: the 20A380 generation (isLegacy, no host reference angle pair) passes both gates.
+    MFFakeScene16 *scene16 = [MFFakeScene16 new]; scene16.identifier = @"sceneID:com.tencent.xin-Y"; scene16.legacy = YES;
+    scene16.clientProcess = [MFFakeProcess new]; scene16.clientProcess.isRunning = YES;
+    MFFakeSettings16 *settings16 = [MFFakeSettings16 new]; settings16.isForeground = NO; settings16.isBackgrounded = YES; scene16.settings = settings16;
+    MFFakeHandle *handle16 = [MFFakeHandle new]; handle16.sceneIdentifier = scene16.identifier; handle16.sceneIfExists = (id)scene16;
+    registered = scene16;
+    assert([MFExistingSceneSessionProvider canResumeScene:scene16 handle:handle16 clientProcess:scene16.clientProcess] && "20A380: isLegacy and no host reference angle pair still resume directly");
+    settings16.isForeground = YES; settings16.isBackgrounded = NO;
+    assert([MFExistingSceneSessionProvider canReplacePresenterForScene:scene16 handle:handle16 clientProcess:scene16.clientProcess] && "20A380: presenter replacement accepts the same generation");
+    scene16.settings = [MFFakeHalfPairSettings new]; ((MFFakeHalfPairSettings *)scene16.settings).isForeground = YES;
+    assert(![MFExistingSceneSessionProvider canReplacePresenterForScene:scene16 handle:handle16 clientProcess:scene16.clientProcess] && "half a host reference angle pair is not a geometry contract");
+    MFFakeSceneBothFlags *both = [MFFakeSceneBothFlags new]; both.identifier = @"sceneID:com.tencent.xin-Z"; both.legacy = YES;
+    both.clientProcess = scene16.clientProcess; both.settings = settings16; settings16.isForeground = NO; settings16.isBackgrounded = YES;
+    MFFakeHandle *handleBoth = [MFFakeHandle new]; handleBoth.sceneIdentifier = both.identifier; handleBoth.sceneIfExists = (id)both;
+    registered = both;
+    assert(![MFExistingSceneSessionProvider canResumeScene:both handle:handleBoth clientProcess:both.clientProcess] && "when _isLegacy exists it decides, even if isLegacy says otherwise");
+    puts("PASS existing-scene gates: resume needs a backgrounded Scene, presenter replacement needs a foreground Scene, both need the exact identity; 20A380 generation (isLegacy, no host reference angle pair) accepted, half pair and a false _isLegacy refused");
 }}
 EOM
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-unused-function -framework Foundation -framework CoreGraphics -I "$MF_TMP" "$MF_TMP/test.m" -o "$MF_TMP/test"

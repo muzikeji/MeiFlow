@@ -37,6 +37,26 @@ static Class MFTestResolverClass(NSString *name) {
 @implementation ColdSettings
 - (BOOL)isBackgrounded{return !self.foreground;}
 @end
+// 1.0.2-002 (iOS 16, 20A380): UIMutableApplicationSceneSettings carries the
+// interface orientation, its mode and the map resolver, but not the host
+// reference angle pair that iOS 17 added. The seed must accept that
+// generation and must still refuse a settings object with only half the pair.
+@interface ColdSettings16:NSObject
+@property CGRect frame;
+@property long long interfaceOrientation;
+@property long long interfaceOrientationMode;
+@property(strong) id interfaceOrientationMapResolver;
+@property(getter=isForeground) BOOL foreground;
+- (BOOL)isBackgrounded;
+@end
+@implementation ColdSettings16
+- (BOOL)isBackgrounded{return !self.foreground;}
+@end
+@interface ColdSettingsHalfPair:ColdSettings16
+@property unsigned long long hostReferenceAngleMode;
+@end
+@implementation ColdSettingsHalfPair
+@end
 int main(void){@autoreleasepool{
     struct { NSUInteger mask; NSInteger workspace,expected;double angle; } cases[]={
         {24,1,3,90},{16,1,4,-90},{2,3,1,0},{30,4,4,-90},{4,1,2,180}
@@ -51,6 +71,20 @@ int main(void){@autoreleasepool{
         assert(settings.foreground&&!settings.isBackgrounded&&settings.interfaceOrientationMapResolver!=nil);
         assert([details[@"orientation"] integerValue]==cases[i].expected);
     }
+    {
+        ColdSettings16 *settings16=[ColdSettings16 new];NSDictionary *details16=nil;
+        assert(MFSeedColdSceneSettings(settings16,24,1,CGRectMake(0,0,393,852),&details16));
+        assert(settings16.interfaceOrientation==3&&settings16.interfaceOrientationMode==1);
+        assert(settings16.frame.size.width==393&&settings16.foreground&&settings16.interfaceOrientationMapResolver!=nil);
+        assert([details16[@"hostReferenceAngleContract"] isEqual:@"ios16-interface-orientation-only"]);
+        assert([details16[@"accepted"] boolValue]);
+        ColdSettings *settings17=[ColdSettings new];NSDictionary *details17=nil;
+        assert(MFSeedColdSceneSettings(settings17,24,1,CGRectMake(0,0,393,852),&details17));
+        assert([details17[@"hostReferenceAngleContract"] isEqual:@"ios17-host-reference-angle"]);
+        ColdSettingsHalfPair *half=[ColdSettingsHalfPair new];NSDictionary *detailsHalf=nil;
+        assert(!MFSeedColdSceneSettings(half,24,1,CGRectMake(0,0,393,852),&detailsHalf));
+        assert(!half.foreground);
+    }
     ColdSettings *settings=[ColdSettings new];NSDictionary *details=nil;
     assert(!MFSeedColdSceneSettings(settings,0,1,CGRectMake(0,0,393,852),&details));
     assert(!settings.foreground);
@@ -58,5 +92,5 @@ int main(void){@autoreleasepool{
     forcedOrientation=1;
     assert(!MFSeedColdSceneSettings(settings,24,1,CGRectMake(0,0,393,852),&details));
     assert(!settings.foreground);
-    puts("MFColdSceneOrientationTests passed: mask constraints, both landscape directions, natural frame, native resolver and invalid input refusal");
+    puts("MFColdSceneOrientationTests passed: mask constraints, both landscape directions, natural frame, native resolver, iOS 16 settings without the host reference angle pair, half-pair refusal and invalid input refusal");
 }return 0;}

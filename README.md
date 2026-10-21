@@ -1,6 +1,6 @@
 # MeiFlow（魅流）
 
-面向 **iOS 17.1.1 / RootHide / arm64e** 的越狱插件（Theos），在 SpringBoard 中把真实 App 以小窗形式托管，并为微信、QQ、抖音提供会话头像 Dock、通知下拉直达会话和横屏全屏通知弹幕。不是独立 App，不代发消息。
+面向 **iOS 16.0–17.x / RootHide / arm64e** 的越狱插件（Theos；真机验证 17.1.1 与 16.0.2，各系统构建号的私有 ABI 清单见 `compat/`），在 SpringBoard 中把真实 App 以小窗形式托管，并为微信、QQ、抖音提供会话头像 Dock、通知下拉直达会话和横屏全屏通知弹幕。不是独立 App，不代发消息。
 
 当前版本见 `control`（身份与统计见 [BASELINE](docs/BASELINE.md)）。
 

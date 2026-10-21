@@ -25,14 +25,18 @@ static void MFRefreshSettingsIcon(PSTableCell *cell) {
 
 static void MFObserveSettingsIcon(PSTableCell *cell) {
     if (!MFIsMeiFlowSettingsCell(cell)) return;
-    if (objc_getAssociatedObject(cell, &MFSettingsIconTraitRegistrationKey) == nil) {
-        id registration = [cell registerForTraitChanges:@[UITraitUserInterfaceStyle.class, UITraitDisplayScale.class]
-            withHandler:^(id<UITraitEnvironment> environment, __unused UITraitCollection *previous) {
-                // Cells can be reused for another preference. Recheck the exact
-                // entry at delivery instead of retaining its previous identity.
-                MFRefreshSettingsIcon((PSTableCell *)environment);
-            }];
-        objc_setAssociatedObject(cell, &MFSettingsIconTraitRegistrationKey, registration, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    // 1.0.2: the trait registration exists from iOS 17. On iOS 16 the
+    // PSTableCell traitCollectionDidChange: hook (Tweak.xm) refreshes the icon.
+    if (@available(iOS 17.0, *)) {
+        if (objc_getAssociatedObject(cell, &MFSettingsIconTraitRegistrationKey) == nil) {
+            id registration = [cell registerForTraitChanges:@[UITraitUserInterfaceStyle.class, UITraitDisplayScale.class]
+                withHandler:^(id<UITraitEnvironment> environment, __unused UITraitCollection *previous) {
+                    // Cells can be reused for another preference. Recheck the exact
+                    // entry at delivery instead of retaining its previous identity.
+                    MFRefreshSettingsIcon((PSTableCell *)environment);
+                }];
+            objc_setAssociatedObject(cell, &MFSettingsIconTraitRegistrationKey, registration, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
     }
     MFRefreshSettingsIcon(cell);
 }

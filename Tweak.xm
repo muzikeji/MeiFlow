@@ -93,30 +93,52 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
 
 %end
 
-%hook SBNotificationBannerDestination
-
-- (void)notificationRequestPresenter:(id)requestPresenter
-              shouldTransitionToStage:(NSInteger)stage
-                            forTrigger:(NSInteger)trigger
-                       completionBlock:(void (^)(BOOL))completionBlock {
+// Both banner hook generations share one policy (1.0.2): log the stage; not
+// consumed -> the hook forwards to the system; consumed -> decline the
+// quick-reply expansion, which would leave the banner resting on screen, then
+// take it away so only the small window remains. The only dismissal site.
+static BOOL MFNotificationBannerConsumeTransition(id destination, id requestPresenter, NSInteger stage,
+                                                  NSInteger trigger, void (^completionBlock)(BOOL)) {
     BOOL consumed = [[MFNotificationSmallWindowController sharedController]
         handleBannerTransitionForRequestPresenter:requestPresenter
                                             stage:stage
                                           trigger:trigger];
-    MFNotificationBannerLogTransition(self, (const void *)(intptr_t)stage,
+    MFNotificationBannerLogTransition(destination, (const void *)(intptr_t)stage,
                                       (long)trigger, consumed);
-    if (!consumed) {
-        %orig;
-        return;
-    }
-    // Declining the quick-reply expansion leaves the banner resting on screen;
-    // take it away so only the small window remains.
+    if (!consumed) return NO;
     if (completionBlock != nil) {
         completionBlock(NO);
     }
     [[MFNotificationSmallWindowController sharedController]
         dismissConsumedBannerForRequestPresenter:requestPresenter
-                                     destination:self];
+                                     destination:destination];
+    return YES;
+}
+
+%hook SBNotificationBannerDestination
+
+// iOS 17 (21B91): the pull-down decision reaches the destination as the
+// request presenter's stage transition.
+- (void)notificationRequestPresenter:(id)requestPresenter
+              shouldTransitionToStage:(NSInteger)stage
+                            forTrigger:(NSInteger)trigger
+                       completionBlock:(void (^)(BOOL))completionBlock {
+    if (!MFNotificationBannerConsumeTransition(self, requestPresenter, stage, trigger, completionBlock)) {
+        %orig;
+    }
+}
+
+// 1.0.2 (iOS 16, compat/20A380): the same decision reaches the destination as
+// the long-look transition of the notification view controller
+// (v40@0:8@16q24@?32); the view controller carries the notification request
+// the controller reads. On iOS 17 this selector does not exist and the hook
+// installs nothing.
+- (void)notificationViewController:(id)viewController
+    shouldFinishLongLookTransitionForTrigger:(NSInteger)trigger
+                         withCompletionBlock:(void (^)(BOOL))completionBlock {
+    if (!MFNotificationBannerConsumeTransition(self, viewController, 0, trigger, completionBlock)) {
+        %orig;
+    }
 }
 
 %end
@@ -162,6 +184,14 @@ static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
 - (UIImage *)getLazyIcon {
     UIImage *image = MFSettingsImageForCell(self);
     return image ?: %orig;
+}
+
+// 1.0.2: iOS 16 has no trait registration, so the cell's own trait callback
+// carries the appearance change there. MFRefreshSettingsIcon only touches the
+// MeiFlow entry, so an extra delivery on iOS 17 is harmless.
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    %orig;
+    MFRefreshSettingsIcon(self);
 }
 
 %end

@@ -64,15 +64,30 @@ static BOOL MFExistingSceneSendVoid(id object, NSString *name) {
     @try { ((void (*)(id,SEL))objc_msgSend)(object,NSSelectorFromString(name));return YES; }
     @catch (__unused NSException *exception) { return NO; }
 }
+// 1.0.2-003: 21B91's FBScene answers _isLegacy (and isLegacy); 20A380's
+// answers only isLegacy. The iOS 17 flag decides when it exists; with neither
+// the reader answers NO and names the contract "unavailable". Same order as
+// MFSceneSessionSceneIsLegacy in the Scene provider's runtime probe.
+static BOOL MFExistingSceneIsLegacy(id scene, NSString **contract) {
+    BOOL legacy=NO;
+    if (MFExistingSceneRead(scene,@"_isLegacy",@encode(BOOL),&legacy)) { if (contract) *contract=@"ios17-_isLegacy"; return legacy; }
+    if (MFExistingSceneRead(scene,@"isLegacy",@encode(BOOL),&legacy)) { if (contract) *contract=@"ios16-isLegacy"; return legacy; }
+    if (contract) *contract=@"unavailable";
+    return NO;
+}
 static NSDictionary *MFExistingSceneGeometry(id settings) {
     CGRect frame=CGRectZero;long long orientation=0,mode=0;unsigned long long angleMode=0;double angle=0;
+    // 1.0.2-003: the host reference angle pair exists from iOS 17 (21B91);
+    // 20A380 settings have neither accessor. Both or none; half a pair is no contract.
+    NSUInteger hostAnglePairAccessors=(MFExistingSceneRead(settings,@"hostReferenceAngleMode","Q",&angleMode)?1:0)+
+        (MFExistingSceneRead(settings,@"angleFromHostReferenceUprightDirection","d",&angle)?1:0);
+    BOOL hostAnglePair=hostAnglePairAccessors==2;
     BOOL valid=MFExistingSceneRead(settings,@"frame",@encode(CGRect),&frame) &&
         MFExistingSceneRead(settings,@"interfaceOrientation","q",&orientation) &&
         MFSmallWindowInterfaceOrientationIsValid(orientation) &&
         MFExistingSceneRead(settings,@"interfaceOrientationMode","q",&mode) &&
-        MFExistingSceneRead(settings,@"hostReferenceAngleMode","Q",&angleMode) &&
-        MFExistingSceneRead(settings,@"angleFromHostReferenceUprightDirection","d",&angle) &&
-        isfinite(angle) && isfinite(frame.origin.x) && isfinite(frame.origin.y) &&
+        (hostAnglePairAccessors==2 || hostAnglePairAccessors==0) &&
+        (!hostAnglePair || isfinite(angle)) && isfinite(frame.origin.x) && isfinite(frame.origin.y) &&
         isfinite(frame.size.width) && isfinite(frame.size.height) && frame.size.width>0 && frame.size.height>0;
     // 457 (B32): the orientation map resolver is recorded for the before/after
     // comparison only (it is stripped there); a portrait-only App's settings
@@ -84,6 +99,7 @@ static NSDictionary *MFExistingSceneGeometry(id settings) {
     if (!valid || display==nil) return nil;
     return @{ @"frame":NSStringFromCGRect(frame), @"orientation":@(orientation),
         @"mode":@(mode), @"angleMode":@(angleMode), @"angle":@(angle),
+        @"angleContract":hostAnglePair ? @"ios17-host-reference-angle" : @"ios16-interface-orientation-only",
         @"resolver":MFExistingSceneToken(resolver), @"display":MFExistingSceneToken(display) };
 }
 
@@ -100,6 +116,11 @@ static id MFExistingScenePrepareSettings(id settings, BOOL foreground,
     BOOL distinctCopy = copy != nil && copy != settings;
     BOOL wroteForeground = originalGeometry != nil && distinctCopy &&
         MFExistingSceneSetBool(copy, @"setForeground:", foreground);
+    // 1.0.2-003: 20A380's mutable settings carry setBackgrounded: (21B91 has
+    // none; there isBackgrounded is exactly !isForeground). Written beside the
+    // foreground flag so the copied lifecycle pair agrees on both builds.
+    BOOL backgroundedSetterUsed = wroteForeground &&
+        MFExistingSceneSetBool(copy, @"setBackgrounded:", !foreground);
     BOOL observedForeground = NO, observedBackgrounded = NO;
     BOOL foregroundReadable = distinctCopy && MFExistingSceneRead(
         copy, @"isForeground", @encode(BOOL), &observedForeground);
@@ -108,8 +129,8 @@ static id MFExistingScenePrepareSettings(id settings, BOOL foreground,
     NSDictionary *copiedGeometry = distinctCopy ? MFExistingSceneGeometry(copy) : nil;
     BOOL geometryPreserved = originalGeometry != nil &&
         [originalGeometry isEqual:copiedGeometry];
-    // On 21B91 isBackgrounded is exactly !isForeground. There is no
-    // setBackgrounded: implementation, including on the mutable UI subclass.
+    // On 21B91 isBackgrounded is exactly !isForeground and there is no
+    // setBackgrounded:; on 20A380 the flag is stored and written above.
     BOOL lifecycleMatches = wroteForeground && foregroundReadable &&
         backgroundedReadable && observedForeground == foreground &&
         observedBackgrounded == !foreground;
@@ -136,7 +157,8 @@ static id MFExistingScenePrepareSettings(id settings, BOOL foreground,
             @"foreground": @(observedForeground),
             @"backgroundedReadable": @(backgroundedReadable),
             @"backgrounded": @(observedBackgrounded),
-            @"backgroundedIsDerived": @YES,
+            @"backgroundedIsDerived": @(!backgroundedSetterUsed),
+            @"backgroundedSetterUsed": @(backgroundedSetterUsed),
             @"geometryPreserved": @(geometryPreserved),
             @"geometryChangedKeys": [changedKeys sortedArrayUsingSelector:@selector(compare:)],
             @"sourceGeometry": originalGeometry ?: @{},
@@ -149,14 +171,14 @@ static id MFExistingScenePrepareSettings(id settings, BOOL foreground,
 static BOOL MFExistingSceneIdentity(id scene,id handle,id process) {
     id identifier=MFExistingSceneObject(scene,@"identifier");
     id manager=MFExistingSceneObject(NSClassFromString(@"FBSceneManager"),@"sharedInstance");
-    BOOL legacy=NO,running=NO;
+    BOOL running=NO;
     return scene!=nil && handle!=nil && process!=nil &&
         [identifier isKindOfClass:NSString.class] && [identifier length]>0 &&
         [identifier isEqual:MFExistingSceneObject(handle,@"sceneIdentifier")] &&
         MFExistingSceneObject(handle,@"sceneIfExists")==scene &&
         MFExistingSceneObject(scene,@"clientProcess")==process &&
         MFExistingSceneOneObject(manager,@"sceneWithIdentifier:",identifier)==scene &&
-        MFExistingSceneRead(scene,@"_isLegacy",@encode(BOOL),&legacy) && legacy &&
+        MFExistingSceneIsLegacy(scene,NULL) &&
         MFExistingSceneRead(process,@"isRunning",@encode(BOOL),&running) && running;
 }
 static BOOL MFExistingSceneIsForeground(id scene,BOOL desired) {
@@ -404,8 +426,10 @@ MF_LIVE_OBJECTS_TRACK(MFExistingSceneSessionProvider)
 + (NSDictionary<NSString *, id> *)resumeGateDiagnosticsForScene:(id)scene handle:(id)handle clientProcess:(id)process {
     id identifier=MFExistingSceneObject(scene,@"identifier");
     id manager=MFExistingSceneObject(NSClassFromString(@"FBSceneManager"),@"sharedInstance");
-    BOOL legacy=NO,running=NO,foreground=NO,backgrounded=NO;
-    BOOL legacyReadable=MFExistingSceneRead(scene,@"_isLegacy",@encode(BOOL),&legacy);
+    BOOL running=NO,foreground=NO,backgrounded=NO;
+    NSString *legacyContract=nil;
+    BOOL legacy=MFExistingSceneIsLegacy(scene,&legacyContract);
+    BOOL legacyReadable=![legacyContract isEqual:@"unavailable"];
     BOOL runningReadable=MFExistingSceneRead(process,@"isRunning",@encode(BOOL),&running);
     id settings=MFExistingSceneObject(scene,@"settings");
     BOOL foregroundReadable=MFExistingSceneRead(settings,@"isForeground",@encode(BOOL),&foreground);
@@ -420,7 +444,7 @@ MF_LIVE_OBJECTS_TRACK(MFExistingSceneSessionProvider)
         @"handleSceneMatches":@(MFExistingSceneObject(handle,@"sceneIfExists")==scene),
         @"clientProcessMatches":@(MFExistingSceneObject(scene,@"clientProcess")==process),
         @"managerSceneMatches":@(manager!=nil && MFExistingSceneOneObject(manager,@"sceneWithIdentifier:",identifier)==scene),
-        @"legacyReadable":@(legacyReadable), @"legacy":@(legacy),
+        @"legacyReadable":@(legacyReadable), @"legacy":@(legacy), @"legacyContract":legacyContract ?: @"",
         @"processRunningReadable":@(runningReadable), @"processRunning":@(running),
         @"settingsClass":settings==nil ? @"" : NSStringFromClass([settings class]),
         @"foregroundReadable":@(foregroundReadable), @"foreground":@(foreground),

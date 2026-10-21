@@ -1043,6 +1043,9 @@ static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
 
     NSString *nativeViewSelector =
         @"newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:";
+    // 1.0.2: iOS 16 names the single-orientation factory differently.
+    NSString *legacyNativeViewSelector =
+        @"newSceneViewWithReferenceSize:orientation:hostRequester:";
     NSString *clientOrientationSelector =
         @"_updateClientSettingsToInterfaceOrientation:withAnimationDuration:";
     NSString *presenterSelector = @"createPresenterWithIdentifier:";
@@ -1061,13 +1064,15 @@ static void MFSceneSessionLogTransitionSurfaceEvidenceV139(
             object = nil;
         }
         Class candidateClass = [object class];
-        MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-surface-candidate-abi-v139 bundle=%@ point=%@ role=%@ class=%@ nativeSceneViewTypes=%@ clientOrientationTypes=%@ createPresenterTypes=%@ readOnly=1 candidateInvoked=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-surface-candidate-abi-v139 bundle=%@ point=%@ role=%@ class=%@ nativeSceneViewTypes=%@ legacyNativeSceneViewTypes=%@ clientOrientationTypes=%@ createPresenterTypes=%@ readOnly=1 candidateInvoked=0",
               bundleIdentifier ?: @"",
               stage ?: @"",
               candidate[@"role"] ?: @"",
               MFSceneSessionRuntimeClassName(object),
               MFSceneSessionRuntimeMethodTypes(
                   candidateClass, NO, nativeViewSelector),
+              MFSceneSessionRuntimeMethodTypes(
+                  candidateClass, NO, legacyNativeViewSelector),
               MFSceneSessionRuntimeMethodTypes(
                   candidateClass, NO, clientOrientationSelector),
               MFSceneSessionRuntimeMethodTypes(
@@ -2881,6 +2886,21 @@ MFSceneSessionCreateControllerOwnedHostView(
     NSString *initSelector = @"initWithSceneHandle:";
     NSString *geometrySelector =
         @"setContentReferenceSize:withContentOrientation:andContainerOrientation:";
+    NSString *geometryTypes = @"v48@0:8{CGSize=dd}16q32q40";
+    // 1.0.2 (iOS 16, compat/20A380): the controller takes one interface
+    // orientation and derives the container from its own layout; the dual
+    // canvas setter arrived with iOS 17 (21B91). The generation is chosen by
+    // the exact method contract, never by the system version.
+    BOOL singleOrientationGeometry = NO;
+    if (!MFSceneSessionRuntimeHasExactMethod(
+            controllerClass, NO, geometrySelector, geometryTypes) &&
+        MFSceneSessionRuntimeHasExactMethod(
+            controllerClass, NO, @"setContentReferenceSize:withInterfaceOrientation:",
+            @"v40@0:8{CGSize=dd}16q32")) {
+        geometrySelector = @"setContentReferenceSize:withInterfaceOrientation:";
+        geometryTypes = @"v40@0:8{CGSize=dd}16q32";
+        singleOrientationGeometry = YES;
+    }
     BOOL inputValid = scene != nil && sceneHandle != nil &&
         referenceSize.width > 0.0 && referenceSize.height > 0.0 &&
         UIInterfaceOrientationIsPortrait(
@@ -2891,8 +2911,7 @@ MFSceneSessionCreateControllerOwnedHostView(
         MFSceneSessionRuntimeHasExactMethod(
             controllerClass, NO, initSelector, @"@24@0:8@16") &&
         MFSceneSessionRuntimeHasExactMethod(
-            controllerClass, NO, geometrySelector,
-            @"v48@0:8{CGSize=dd}16q32q40") &&
+            controllerClass, NO, geometrySelector, geometryTypes) &&
         MFSceneSessionRuntimeHasExactMethod(
             controllerClass, NO, @"sceneHandle", @"@16@0:8") &&
         MFSceneSessionRuntimeHasExactMethod(
@@ -2901,7 +2920,7 @@ MFSceneSessionCreateControllerOwnedHostView(
             controllerClass, NO, @"_sceneView", @"@16@0:8") &&
         MFSceneSessionRuntimeHasExactMethod(
             controllerClass, NO, @"invalidate", @"v16@0:8");
-    MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-dual-canvas-input-v147 scene=%@ controllerClass=%@ handleClass=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld inputValid=%d initTypes=%@ geometryTypes=%@ handleTypes=%@ viewTypes=%@ ownedSceneViewTypes=%@ invalidateTypes=%@ createsSecondScene=0 clientSurfaceRotationApplied=0 hostRequesterNil=0 instanceCreated=0 candidateInvoked=0 evidenceOnly=1",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=scene-view-controller-dual-canvas-input-v147 scene=%@ controllerClass=%@ handleClass=%@ referenceSize=%@ contentOrientation=%ld containerOrientation=%ld inputValid=%d singleOrientationGeometry=%d initTypes=%@ geometryTypes=%@ handleTypes=%@ viewTypes=%@ ownedSceneViewTypes=%@ invalidateTypes=%@ createsSecondScene=0 clientSurfaceRotationApplied=0 hostRequesterNil=0 instanceCreated=0 candidateInvoked=0 evidenceOnly=1",
           sceneIdentifier ?: @"",
           NSStringFromClass(controllerClass) ?: @"",
           MFSceneSessionRuntimeClassName(sceneHandle),
@@ -2909,6 +2928,7 @@ MFSceneSessionCreateControllerOwnedHostView(
           (long)contentOrientation,
           (long)containerOrientation,
           inputValid,
+          singleOrientationGeometry,
           MFSceneSessionRuntimeMethodTypes(
               controllerClass, NO, initSelector),
           MFSceneSessionRuntimeMethodTypes(
@@ -2970,15 +2990,26 @@ MFSceneSessionCreateControllerOwnedHostView(
             return NO;
         }
 
-        void (*sendGeometry)(id, SEL, CGSize, NSInteger, NSInteger) =
-            (void *)objc_msgSend;
-        sendGeometry(
-            sceneViewController,
-            NSSelectorFromString(geometrySelector),
-            referenceSize,
-            contentOrientation,
-            containerOrientation
-        );
+        if (singleOrientationGeometry) {
+            void (*sendSingleGeometry)(id, SEL, CGSize, NSInteger) =
+                (void *)objc_msgSend;
+            sendSingleGeometry(
+                sceneViewController,
+                NSSelectorFromString(geometrySelector),
+                referenceSize,
+                contentOrientation
+            );
+        } else {
+            void (*sendGeometry)(id, SEL, CGSize, NSInteger, NSInteger) =
+                (void *)objc_msgSend;
+            sendGeometry(
+                sceneViewController,
+                NSSelectorFromString(geometrySelector),
+                referenceSize,
+                contentOrientation,
+                containerOrientation
+            );
+        }
 
         id returnedHandle = MFSceneSessionRuntimeExactObjectGetter(
             sceneViewController, @"sceneHandle", @"@16@0:8"
@@ -3750,10 +3781,27 @@ static BOOL MFSceneSessionBuildSceneInputs(
             !CGRectEqualToRect(updatedFrame, targetFrame) ||
             updatedDisplayConfiguration != displayConfiguration ||
             assignedSettings == nil) {
+            // 1.0.2-002: every read-back check is named, so a device record
+            // says which one failed (20A380 failed the cold seed: no host
+            // reference angle pair) instead of one opaque sentence.
             if (error != NULL) {
-                *error = MFSceneSessionError(
+                *error = MFSceneSessionErrorWithContext(
                     MFSceneSessionProviderErrorSceneTransactionFailed,
-                    @"The mutable Scene settings did not retain the verified display geometry."
+                    @"The mutable Scene settings did not retain the verified display geometry.",
+                    @{
+                        @"updateInvocationCount": @(updateInvocationCount),
+                        @"updateRanOnMainThread": @(updateRanOnMainThread),
+                        @"nativeColdOrientation": @(nativeColdOrientation),
+                        @"nativeColdSeedAccepted": @(nativeColdSeedAccepted),
+                        @"nativeColdOrientationSeed": nativeColdSeedDetails ?: @{},
+                        @"mutableSettingsContractComplete": @(mutableSettingsContractComplete),
+                        @"frameRetained": @(CGRectEqualToRect(updatedFrame, targetFrame)),
+                        @"displayConfigurationRetained": @(updatedDisplayConfiguration == displayConfiguration),
+                        @"settingsAssigned": @(assignedSettings != nil),
+                        @"settingsClass": MFSceneSessionRuntimeClassName(assignedSettings),
+                        @"targetFrame": NSStringFromCGRect(targetFrame),
+                        @"updatedFrame": NSStringFromCGRect(updatedFrame)
+                    }
                 );
             }
             return NO;
@@ -5534,9 +5582,18 @@ MF_LIVE_OBJECTS_TRACK(MFIOS17SceneSessionProvider)
                 NSSelectorFromString(@"processForIdentity:"),
                 self.processIdentity
             );
+            // 1.0.2-004: the process manager may still hold a process object
+            // for an App that has exited (20A380, device 2026-10-21 13:54:
+            // WeChat absent from launchd's list, processForIdentity: non-nil).
+            // A verified cold open needs no *running* process; a stale record
+            // is launched over by the launch transaction. An unreadable state
+            // still refuses.
+            BOOL existingProcessRunning = NO;
+            BOOL existingProcessRunningReadable = existingProcess != nil &&
+                MFSceneSessionBoolGetter(existingProcess, @"isRunning", &existingProcessRunning);
             if (processManagerIfExists == nil ||
                 self.processManager != processManagerIfExists ||
-                existingProcess != nil) {
+                (existingProcess != nil && (!existingProcessRunningReadable || existingProcessRunning))) {
                 error = MFSceneSessionErrorWithContext(
                     MFSceneSessionProviderErrorProcessLaunchFailed,
                     @"The process manager did not satisfy the verified cold App gate.",
@@ -5545,9 +5602,20 @@ MF_LIVE_OBJECTS_TRACK(MFIOS17SceneSessionProvider)
                             self.processManager == processManagerIfExists
                         ),
                         @"existingProcessClass":
-                            MFSceneSessionRuntimeClassName(existingProcess)
+                            MFSceneSessionRuntimeClassName(existingProcess),
+                        @"existingProcessToken":
+                            MFSceneSessionRuntimeObjectToken(existingProcess),
+                        @"existingProcessRunningReadable": @(existingProcessRunningReadable),
+                        @"existingProcessRunning": @(existingProcessRunning)
                     }
                 );
+            } else if (existingProcess != nil) {
+                [self appendEvent:@"cold-process-gate-stale-record" details:@{
+                    @"existingProcessClass": MFSceneSessionRuntimeClassName(existingProcess),
+                    @"existingProcessToken": MFSceneSessionRuntimeObjectToken(existingProcess),
+                    @"existingProcessRunning": @NO,
+                    @"policy": @"stale-record-launched-over"
+                }];
             }
         }
 
@@ -5666,7 +5734,9 @@ MF_LIVE_OBJECTS_TRACK(MFIOS17SceneSessionProvider)
 
     if (error != nil) {
         [self appendEvent:@"verified-owner-launch-chain-failed" details:@{
-            @"errorDescription": error.localizedDescription ?: @""
+            @"errorDescription": error.localizedDescription ?: @"",
+            // 1.0.2-002: the named read-back checks travel with the event.
+            @"failureContext": error.userInfo[MFSceneSessionFailureContextErrorKey] ?: @{}
         }];
         [self finishWithSession:nil error:error];
         return;
@@ -6102,13 +6172,14 @@ MF_LIVE_OBJECTS_TRACK(MFIOS17SceneSessionProvider)
         @"sceneID:%@-", self.activeRequest.bundleIdentifier
     ];
     id resolvedScene = MFSceneSessionResolveIdentifier(sceneIdentifier);
-    BOOL legacy = NO;
+    NSString *legacyContract = @"";
+    BOOL legacy = MFSceneSessionSceneIsLegacy(scene, &legacyContract);
     BOOL identityComplete =
         [sceneIdentifier isKindOfClass:NSString.class] &&
         sceneIdentifier.length > 0 &&
         [sceneIdentifier hasPrefix:requiredPrefix] &&
         resolvedScene == scene &&
-        MFSceneSessionBoolGetter(scene, @"_isLegacy", &legacy) && legacy;
+        legacy;
     if (!identityComplete) {
         [self finishWithSession:nil error:MFSceneSessionErrorWithContext(
             MFSceneSessionProviderErrorTargetSceneMismatch,
@@ -6117,7 +6188,8 @@ MF_LIVE_OBJECTS_TRACK(MFIOS17SceneSessionProvider)
                 @"sceneIdentifier": sceneIdentifier ?: @"",
                 @"sceneToken": MFSceneSessionRuntimeObjectToken(scene),
                 @"resolvedSceneToken": MFSceneSessionRuntimeObjectToken(resolvedScene),
-                @"legacy": @(legacy)
+                @"legacy": @(legacy),
+                @"legacyContract": legacyContract ?: @""
             }
         )];
         return;
@@ -6988,11 +7060,12 @@ MF_LIVE_OBJECTS_TRACK(MFIOS17SceneSessionProvider)
         @"sceneID:%@-", self.activeRequest.bundleIdentifier
     ];
     id resolvedScene = MFSceneSessionResolveIdentifier(sceneIdentifier);
-    BOOL legacy = NO;
+    NSString *legacyContract = @"";
+    BOOL legacy = MFSceneSessionSceneIsLegacy(scene, &legacyContract);
     BOOL identityComplete = sceneIdentifier.length > 0 &&
         [sceneIdentifier hasPrefix:requiredPrefix] &&
         resolvedScene == scene &&
-        MFSceneSessionBoolGetter(scene, @"_isLegacy", &legacy) && legacy;
+        legacy;
     if (!identityComplete) {
         [self finishWithSession:nil error:MFSceneSessionErrorWithContext(
             MFSceneSessionProviderErrorTargetSceneMismatch,
@@ -7003,7 +7076,8 @@ MF_LIVE_OBJECTS_TRACK(MFIOS17SceneSessionProvider)
                 @"sceneIdentifier": sceneIdentifier ?: @"",
                 @"resolvedSceneToken":
                     MFSceneSessionRuntimeObjectToken(resolvedScene),
-                @"legacy": @(legacy)
+                @"legacy": @(legacy),
+                @"legacyContract": legacyContract ?: @""
             }
         )];
         return;

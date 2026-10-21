@@ -209,6 +209,11 @@ static NSString *MFBannerDestinationDismiss(id requestPresenter, id destination)
         } @catch (__unused NSException *exception) {
             presentedRequest = nil;
         }
+    } else if (presented != nil) {
+        // 1.0.2 (iOS 16, compat/20A380): the destination presents the
+        // notification view controller itself and has no presentable-to-
+        // request lookup; the view controller carries its request.
+        presentedRequest = MFBannerReadObject(presented, @"notificationRequest");
     }
     if (presented == nil || pulledRequest == nil || presentedRequest == nil ||
         !(presentedRequest == pulledRequest || [presentedRequest isEqual:pulledRequest])) {

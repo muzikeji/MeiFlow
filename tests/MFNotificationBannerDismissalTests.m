@@ -136,6 +136,32 @@ static void MFDrainMain(void) {
 }
 @end
 
+// 1.0.2 (iOS 16, 20A380): the destination presents the notification view
+// controller itself, has no presentable-to-request lookup, and the view
+// controller carries the request.
+@interface MFFakeNotificationViewController : NSObject
+@property (nonatomic, strong) id notificationRequest;
+@end
+@implementation MFFakeNotificationViewController
+@end
+@interface MFFakeIOS16Destination : NSObject
+@property (nonatomic, strong) id presented;
+@property (nonatomic, assign) NSUInteger dismissCalls;
+@property (nonatomic, assign) BOOL lastForce;
+@property (nonatomic, assign) NSUInteger withdrawCalls;
+@end
+@implementation MFFakeIOS16Destination
+- (id)presentedBanner { return self.presented; }
+- (BOOL)_isPresentedBannerBeingDragged { return NO; }
+- (BOOL)_isPresentingStickyBanner { return NO; }
+- (void)_dismissPresentedBannerAnimated:(BOOL)animated reason:(NSString *)reason forceIfSticky:(BOOL)force {
+    (void)animated; (void)reason;
+    self.dismissCalls += 1;
+    self.lastForce = force;
+}
+- (void)withdrawNotificationRequest:(id)request { (void)request; self.withdrawCalls += 1; }
+@end
+
 static MFFakePresenter *MFPresenter(void) {
     MFFakePresenter *presenter = [MFFakePresenter new];
     presenter.requesterIdentifier = @"com.apple.springboard.notifications";
@@ -219,6 +245,24 @@ int main(void) {
         MFDrainMain();
         MFAssert(replaced.dismissCalls == 0 && replaced.withdrawCalls == 0,
                  @"a different presented banner must not be dismissed");
+
+        // 1.0.2 (iOS 16): the presented view controller carries the pulled request.
+        MFFakeIOS16Destination *legacy = [MFFakeIOS16Destination new];
+        MFFakeNotificationViewController *presentedController = [MFFakeNotificationViewController new];
+        presentedController.notificationRequest = @"notification-request";
+        legacy.presented = presentedController;
+        MFNotificationBannerDismissConsumed(MFPresenter(), legacy);
+        MFDrainMain();
+        MFAssert(legacy.dismissCalls == 1 && legacy.lastForce && legacy.withdrawCalls == 0,
+                 @"on iOS 16 the presented view controller's request identifies the pulled banner");
+        MFFakeIOS16Destination *legacyOther = [MFFakeIOS16Destination new];
+        MFFakeNotificationViewController *otherController = [MFFakeNotificationViewController new];
+        otherController.notificationRequest = @"other-notification-request";
+        legacyOther.presented = otherController;
+        MFNotificationBannerDismissConsumed(MFPresenter(), legacyOther);
+        MFDrainMain();
+        MFAssert(legacyOther.dismissCalls == 0 && legacyOther.withdrawCalls == 0,
+                 @"on iOS 16 a different presented view controller must not be dismissed");
 
         // Transition logging reads an object stage and survives an integer one.
         MFNotificationBannerLogTransition(destination, (__bridge const void *)@"BNPresentableStageLongLook", 6, YES);

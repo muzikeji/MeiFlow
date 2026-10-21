@@ -11,11 +11,16 @@ fail() {
     exit 1
 }
 
-# The banner hook: log the stage; not consumed -> %orig only; consumed ->
-# decline the quick-reply expansion, then take the banner away.
-MF_HOOK=$(awk '/%hook SBNotificationBannerDestination/,/%end/' "$MF_TWEAK" | grep -v '^ *//' | tr -d ' \n')
-printf '%s' "$MF_HOOK" | grep -q 'MFNotificationBannerLogTransition(self,(constvoid\*)(intptr_t)stage,(long)trigger,consumed);if(!consumed){%orig;return;}if(completionBlock!=nil){completionBlock(NO);}\[\[MFNotificationSmallWindowControllersharedController\]dismissConsumedBannerForRequestPresenter:requestPresenterdestination:self\];}' ||
+# The banner policy lives in one helper shared by both hook generations
+# (1.0.2: iOS 17 request-presenter stage, iOS 16 long-look transition): log the
+# stage; not consumed -> the hook forwards to %orig only; consumed -> decline
+# the quick-reply expansion, then take the banner away (the only dismissal).
+MF_POLICY=$(awk '/^static BOOL MFNotificationBannerConsumeTransition\(/,/^}/' "$MF_TWEAK" | grep -v '^ *//' | tr -d ' \n')
+printf '%s' "$MF_POLICY" | grep -q 'MFNotificationBannerLogTransition(destination,(constvoid\*)(intptr_t)stage,(long)trigger,consumed);if(!consumed)returnNO;if(completionBlock!=nil){completionBlock(NO);}\[\[MFNotificationSmallWindowControllersharedController\]dismissConsumedBannerForRequestPresenter:requestPresenterdestination:destination\];returnYES;}' ||
     fail "a consumed pull-down must decline the expansion and then dismiss the banner"
+MF_HOOK=$(awk '/%hook SBNotificationBannerDestination/,/%end/' "$MF_TWEAK" | grep -v '^ *//' | tr -d ' \n')
+[ "$(printf '%s' "$MF_HOOK" | grep -o 'if(!MFNotificationBannerConsumeTransition(self,[A-Za-z]*,[A-Za-z0-9]*,trigger,completionBlock)){%orig;}' | wc -l | tr -d ' ')" = 2 ] ||
+    fail "both hook generations must forward to the system only when the pull-down was not consumed"
 [ "$(grep -c 'dismissConsumedBannerForRequestPresenter' "$MF_TWEAK")" = 1 ] ||
     fail "the banner is dismissed from exactly one place"
 grep -q 'SmallWindow/Interaction/MFNotificationBannerDismissal.m' "$MF_PROJECT_DIR/Makefile" ||

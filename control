@@ -1,12 +1,12 @@
 Package: com.xcode.meiflow
 Name: MeiFlow (魅流)
-Version: 1.0.1-001
+Version: 1.0.2-004
 Architecture: iphoneos-arm64e
-Description: Flyme-inspired notification barrage and interactive real app small windows for Relaxin RootHide.
+Description: Flyme-inspired notification barrage and interactive real app small windows for RootHide on iOS 16 and 17.
 Maintainer: 张小生
 Author: 张小生
 Section: Tweaks
-Depends: firmware (>= 17.1.1), firmware (<< 17.1.2), mobilesubstrate, com.opa334.libsandy, preferenceloader
+Depends: firmware (>= 16.0), firmware (<< 18.0), mobilesubstrate, com.opa334.libsandy, preferenceloader
 Provides: com.xcode.notificationbridge
 Conflicts: com.xcode.notificationbridge
 Replaces: com.xcode.notificationbridge

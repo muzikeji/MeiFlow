@@ -1,6 +1,6 @@
 THEOS ?= $(abspath ../theos-roothide)
 
-TARGET = iphone:clang:latest:17.1
+TARGET = iphone:clang:latest:16.0
 ARCHS = arm64e
 THEOS_PACKAGE_SCHEME = roothide
 INSTALL_TARGET_PROCESSES = SpringBoard

@@ -45,6 +45,25 @@ BOOL MFSceneSessionRuntimeHasAnyMethod(
     return [types containsObject:actual];
 }
 
+BOOL MFSceneSessionSceneIsLegacy(id scene, NSString **contractOut) {
+    NSArray<NSString *> *selectors = @[@"_isLegacy", @"isLegacy"];
+    NSArray<NSString *> *contracts = @[@"ios17-_isLegacy", @"ios16-isLegacy"];
+    for (NSUInteger i = 0; i < selectors.count; i++) {
+        Method method = MFSceneSessionRuntimeMethod(scene, selectors[i]);
+        if (method == NULL || method_getNumberOfArguments(method) != 2) continue;
+        char *returnType = method_copyReturnType(method);
+        BOOL returnsBool = returnType != NULL && returnType[0] == 'B';
+        free(returnType);
+        if (!returnsBool) continue;
+        BOOL (*sendBool)(id, SEL) = (void *)objc_msgSend;
+        BOOL value = sendBool(scene, NSSelectorFromString(selectors[i]));
+        if (contractOut != NULL) *contractOut = contracts[i];
+        return value;
+    }
+    if (contractOut != NULL) *contractOut = @"unavailable";
+    return NO;
+}
+
 id MFSceneSessionRuntimeObjectGetter(id target, NSString *selectorName) {
     Method method = MFSceneSessionRuntimeMethod(target, selectorName);
     if (method == NULL || method_getNumberOfArguments(method) != 2) {

@@ -65,12 +65,22 @@ BOOL MFSeedColdSceneSettings(id settings, NSUInteger supportedOrientations,
     struct { const char *name; const char *type; } setters[] = {
         {"setFrame:", @encode(CGRect)}, {"setForeground:", @encode(BOOL)},
         {"setInterfaceOrientation:", "q"}, {"setInterfaceOrientationMode:", "q"},
-        {"setHostReferenceAngleMode:", "Q"}, {"setAngleFromHostReferenceUprightDirection:", "d"},
         {"setInterfaceOrientationMapResolver:", "@"}
     };
     for (NSUInteger i = 0; i < sizeof(setters)/sizeof(setters[0]); i++) {
         if (!MFColdOrientationAccessor(settings, @(setters[i].name), setters[i].type, YES, NULL)) return NO;
     }
+    // 1.0.2-002: the host reference angle pair exists from iOS 17 (21B91);
+    // iOS 16 (20A380) settings carry only the interface orientation, its mode
+    // and the map resolver. The pair is written and verified as one unit: all
+    // four accessors, or none of them.
+    NSUInteger hostAngleAccessors =
+        (MFColdOrientationAccessor(settings, @"setHostReferenceAngleMode:", "Q", YES, NULL) ? 1 : 0) +
+        (MFColdOrientationAccessor(settings, @"setAngleFromHostReferenceUprightDirection:", "d", YES, NULL) ? 1 : 0) +
+        (MFColdOrientationAccessor(settings, @"hostReferenceAngleMode", "Q", NO, NULL) ? 1 : 0) +
+        (MFColdOrientationAccessor(settings, @"angleFromHostReferenceUprightDirection", "d", NO, NULL) ? 1 : 0);
+    if (hostAngleAccessors != 0 && hostAngleAccessors != 4) return NO;
+    BOOL hostAnglePair = hostAngleAccessors == 4;
     @try {
         BOOL workspaceResolved = MFSmallWindowInterfaceOrientationIsValid(workspaceOrientation);
         NSInteger basis = workspaceResolved ? workspaceOrientation : UIInterfaceOrientationPortrait;
@@ -85,6 +95,7 @@ BOOL MFSeedColdSceneSettings(id settings, NSUInteger supportedOrientations,
         // 21B91 main-display contract: natural portrait reference frame,
         // application orientation mode 1, host reference mode 2. Angles are
         // degrees from portrait upright, not the current workspace's aspect.
+        // 20A380 has no host reference angle: orientation, mode and resolver.
         long long mode = 1;
         unsigned long long hostMode = 2;
         double angle = orientation == UIInterfaceOrientationLandscapeRight ? 90.0 :
@@ -94,8 +105,9 @@ BOOL MFSeedColdSceneSettings(id settings, NSUInteger supportedOrientations,
         BOOL written = MFColdOrientationAccessor(settings, @"setFrame:", @encode(CGRect), YES, &fixedBounds) &&
             MFColdOrientationAccessor(settings, @"setInterfaceOrientation:", "q", YES, &orientation) &&
             MFColdOrientationAccessor(settings, @"setInterfaceOrientationMode:", "q", YES, &mode) &&
-            MFColdOrientationAccessor(settings, @"setHostReferenceAngleMode:", "Q", YES, &hostMode) &&
-            MFColdOrientationAccessor(settings, @"setAngleFromHostReferenceUprightDirection:", "d", YES, &angle) &&
+            (!hostAnglePair ||
+             (MFColdOrientationAccessor(settings, @"setHostReferenceAngleMode:", "Q", YES, &hostMode) &&
+              MFColdOrientationAccessor(settings, @"setAngleFromHostReferenceUprightDirection:", "d", YES, &angle))) &&
             MFColdOrientationAccessor(settings, @"setInterfaceOrientationMapResolver:", "@", YES, &resolver) &&
             MFColdOrientationAccessor(settings, @"setForeground:", @encode(BOOL), YES, &foreground);
         CGRect frameRead = CGRectZero;
@@ -108,8 +120,9 @@ BOOL MFSeedColdSceneSettings(id settings, NSUInteger supportedOrientations,
             MFColdOrientationAccessor(settings, @"frame", @encode(CGRect), NO, &frameRead) && CGRectEqualToRect(frameRead, fixedBounds) &&
             MFColdOrientationAccessor(settings, @"interfaceOrientation", "q", NO, &orientationRead) && orientationRead == orientation &&
             MFColdOrientationAccessor(settings, @"interfaceOrientationMode", "q", NO, &modeRead) && modeRead == mode &&
-            MFColdOrientationAccessor(settings, @"hostReferenceAngleMode", "Q", NO, &hostModeRead) && hostModeRead == hostMode &&
-            MFColdOrientationAccessor(settings, @"angleFromHostReferenceUprightDirection", "d", NO, &angleRead) && angleRead == angle &&
+            (!hostAnglePair ||
+             (MFColdOrientationAccessor(settings, @"hostReferenceAngleMode", "Q", NO, &hostModeRead) && hostModeRead == hostMode &&
+              MFColdOrientationAccessor(settings, @"angleFromHostReferenceUprightDirection", "d", NO, &angleRead) && angleRead == angle)) &&
             MFColdOrientationAccessor(settings, @"interfaceOrientationMapResolver", "@", NO, &resolverRead) && resolverRead == resolver &&
             MFColdOrientationAccessor(settings, @"isForeground", @encode(BOOL), NO, &foregroundRead) && foregroundRead &&
             MFColdOrientationAccessor(settings, @"isBackgrounded", @encode(BOOL), NO, &backgroundRead) && !backgroundRead;
@@ -118,6 +131,8 @@ BOOL MFSeedColdSceneSettings(id settings, NSUInteger supportedOrientations,
             @"workspaceOrientation": @(workspaceOrientation), @"workspaceResolved": @(workspaceResolved),
             @"frame": NSStringFromCGRect(frameRead), @"angle": @(angleRead),
             @"orientationMode": @(modeRead), @"hostReferenceAngleMode": @(hostModeRead),
+            @"hostReferenceAngleContract": hostAnglePair ?
+                @"ios17-host-reference-angle" : @"ios16-interface-orientation-only",
             @"source": @"cold-install-mask-system-canonical-resolver",
             @"scope": @"unissued-main-display-parameters-only"
         };

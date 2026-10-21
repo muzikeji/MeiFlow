@@ -62,6 +62,34 @@
     copy.foreground=self.foreground;return copy;
 }
 @end
+// 1.0.2-003 (20A380): the mutable settings carry a stored backgrounded flag
+// with setBackgrounded: (21B91 derives isBackgrounded from isForeground).
+@interface BackgroundedFlagSettings:FakeSettings
+@property BOOL storedBackgrounded;
+@end
+@implementation BackgroundedFlagSettings
+- (BOOL)isBackgrounded{return self.storedBackgrounded;}
+- (void)setBackgrounded:(BOOL)value{self.storedBackgrounded=value;}
+- (id)mutableCopyWithZone:(NSZone*)zone{BackgroundedFlagSettings *copy=[super mutableCopyWithZone:zone];copy.storedBackgrounded=self.storedBackgrounded;return copy;}
+@end
+// 1.0.2-003 (20A380): no host reference angle pair at all.
+@interface Settings16:NSObject<NSMutableCopying>
+@property CGRect frame;
+@property long long interfaceOrientation;
+@property long long interfaceOrientationMode;
+@property(strong) id interfaceOrientationMapResolver;
+@property(strong) id displayConfiguration;
+@property(getter=isForeground) BOOL foreground;
+@property(readonly,getter=isBackgrounded) BOOL backgrounded;
+@end
+@implementation Settings16
+- (BOOL)isBackgrounded{return !self.foreground;}
+- (id)mutableCopyWithZone:(NSZone*)zone{
+    (void)zone;Settings16 *copy=[Settings16 new];copy.frame=self.frame;copy.interfaceOrientation=self.interfaceOrientation;
+    copy.interfaceOrientationMode=self.interfaceOrientationMode;copy.interfaceOrientationMapResolver=self.interfaceOrientationMapResolver;
+    copy.displayConfiguration=self.displayConfiguration;copy.foreground=self.foreground;return copy;
+}
+@end
 @interface AliasedCopySettings:FakeSettings @end
 @implementation AliasedCopySettings
 - (id)mutableCopyWithZone:(NSZone *)zone {(void)zone;return self;}
@@ -201,6 +229,22 @@ int main(void) {
             assert([preparation[@"reason"] isEqual:(cls==AliasedCopySettings.class?
                 @"distinct-mutable-copy-unavailable":@"copied-lifecycle-readback-mismatch")]);
         }
+        // 1.0.2-003 (20A380): a stored backgrounded flag is written with the foreground copy.
+        BackgroundedFlagSettings *flagged=[BackgroundedFlagSettings new];flagged.frame=scene.settings.frame;flagged.interfaceOrientation=3;
+        flagged.interfaceOrientationMode=1;flagged.hostReferenceAngleMode=2;flagged.angleFromHostReferenceUprightDirection=90;
+        flagged.interfaceOrientationMapResolver=scene.settings.interfaceOrientationMapResolver;flagged.displayConfiguration=scene.settings.displayConfiguration;
+        flagged.foreground=NO;flagged.storedBackgrounded=YES;
+        BackgroundedFlagSettings *flaggedCopy=MFExistingScenePrepareSettings(flagged,YES,&preparation);
+        assert(flaggedCopy!=nil && flaggedCopy.foreground && !flaggedCopy.isBackgrounded && "20A380: setBackgrounded: is written beside setForeground:");
+        assert([preparation[@"backgroundedSetterUsed"] boolValue] && ![preparation[@"backgroundedIsDerived"] boolValue]);
+        assert(!flagged.foreground && flagged.isBackgrounded && "the source settings stay untouched");
+        // 1.0.2-003 (20A380): settings without the host reference angle pair are a complete geometry contract.
+        Settings16 *settings16=[Settings16 new];settings16.frame=scene.settings.frame;settings16.interfaceOrientation=3;settings16.interfaceOrientationMode=1;
+        settings16.interfaceOrientationMapResolver=scene.settings.interfaceOrientationMapResolver;settings16.displayConfiguration=scene.settings.displayConfiguration;
+        NSDictionary *geometry16=MFExistingSceneGeometry(settings16);
+        assert(geometry16!=nil && [geometry16[@"angleContract"] isEqual:@"ios16-interface-orientation-only"] && [geometry16[@"orientation"] isEqual:@3]);
+        assert([native[@"angleContract"] isEqual:@"ios17-host-reference-angle"]);
+        assert(MFExistingScenePrepareSettings(settings16,YES,&preparation)!=nil && [preparation[@"geometryPreserved"] boolValue]);
         assert([MFExistingSceneSessionProvider canResumeScene:scene handle:handle clientProcess:scene.clientProcess]);
         FakeProcess *wrong=[FakeProcess new];
         assert(![MFExistingSceneSessionProvider canResumeScene:scene handle:handle clientProcess:wrong]);
