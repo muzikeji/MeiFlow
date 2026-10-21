@@ -492,7 +492,7 @@ if ! grep -Fq '<string>通知下拉打开对应 App 小窗</string>' "$MF_PREFS"
     exit 1
 fi
 
-if ! grep -Fq '<string>下沉键盘</string>' "$MF_PREFS" ||
+if ! grep -Fq '<string>悬浮键盘</string>' "$MF_PREFS" ||
    ! sed -n '/<string>KeyboardExternalizationEnabled<\/string>/,+4p' "$MF_PREFS" |
         grep -Fq '<false/>'; then
     echo "keyboard externalization preference must be visible and default-off" >&2

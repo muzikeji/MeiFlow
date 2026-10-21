@@ -7,13 +7,13 @@
 | `MFRuntimeSupport` | 全部 | 只允许 iOS 17.1.1 | |
 | `MFConstants.h` | 全部 | 跨进程标识的唯一定义：三平台 bundle id、偏好域与变更通知、IPC 端口、libSandy profile 名、IPC 内部通知名 | 修改即协议 / 安装变更，需同步 `layout/Library/libSandy`；仍有部分文件在函数体内直接写 bundle id 字面量 |
 | `MFVerboseLogging.h` | 全部 | `MFVerboseLog`：只在 `DiagnosticsVerboseLogging` 为 YES 时输出。SpringBoard、设置、无 bundle 的进程读偏好（缓存，`preferences.changed` 重读）；其他 App 读 `MFAppClientFlags` 快照（随其通知更新，431） | header-only，测试夹具可直接编译 |
-| `MFAppClientFlags` | SpringBoard（发布）、App（读取） | 把详细诊断日志 / 下沉键盘 / 通知弹幕三个开关写进 notify 状态 `com.xcode.meiflow.app-client-flags`（高 32 位签名，未发布即无效），`%ctor` 最先发布、每次 `preferences.changed` 后重发并发同名通知 | 431 起；读取与编解码 header-only。单测 `tests/run_app_client_flags.sh` |
+| `MFAppClientFlags` | SpringBoard（发布）、App（读取） | 把详细诊断日志 / 悬浮键盘 / 通知弹幕三个开关写进 notify 状态 `com.xcode.meiflow.app-client-flags`（高 32 位签名，未发布即无效），`%ctor` 最先发布、每次 `preferences.changed` 后重发并发同名通知 | 431 起；读取与编解码 header-only。单测 `tests/run_app_client_flags.sh` |
 | `MFSandboxProfile.h` | App、mediaserverd、设置 | 共享 libSandy 加载与 `libSandy_applyProfile`（header-only）；调用方自管“已应用 / 进行中”状态并在锁外调用 | |
 | `MFInterprocessBridgeCore` | SpringBoard（服务端）、App、mediaserverd | 全局端口 `com.xcode.meiflow.ipc`：message 1–8（弹幕拉取、前台状态、键盘 ×3、诊断脉冲、相机 scope、弹幕点按），Darwin 唤醒 | 1,798 行单体（99 个文件级静态变量），一个回调按 message ID 串联分支，各消息域共用静态状态；服务由 `MFBarrageEventBridge startSpringBoardServer` 启动 |
 | `MFSceneStateBridge`、`MFKeyboardStateBridge` | 同上 | Core 的窄封装与候选校验；`requestDismissalForBundleIdentifier:…` 供全屏 → Mini 让 App 先收键盘 | 通知名与 Core 共用 `MFConstants.h` 中的同一取值 |
 | `MFSceneHostSelection.h` | App | 唯一前台 Scene / 窗口选择（有歧义即拒绝） | 弹幕绘制使用它；前台资格判断另有一份实现 |
 | `MFContentLayout.h` | App、SpringBoard | 内容布局字典与安全取值 | `MFContentLayoutObject` 也被当作通用私有 getter 使用 |
-| `MFKeyboardClientRuntime` | 所有第三方 UIKit App | 下沉键盘时改写键盘参考尺寸与遮挡高度；拉取外置状态；全屏缩 Mini 前收起键盘 | 客户端总是启动；`Tweak.xm` 的 3 个 UIKit 键盘 hook 只在“下沉键盘”开启时安装，开启时已在运行的 App 当场补装（432） |
+| `MFKeyboardClientRuntime` | 所有第三方 UIKit App | 悬浮键盘时改写键盘参考尺寸与遮挡高度；拉取外置状态；全屏缩 Mini 前收起键盘 | 客户端总是启动；`Tweak.xm` 的 3 个 UIKit 键盘 hook 只在“悬浮键盘”开启时安装，开启时已在运行的 App 当场补装（432） |
 | `MFAppClientPolicy.h` | App | 判断是否启动 App 端 Scene / 键盘客户端（排除 SpringBoard、设置） | |
 | `MFAppLifecycleDiagnostics` | 第三方 UIKit App（详细诊断日志打开时） | 相机 `startRunning` / `stopRunning` 与 `openURL:`（新旧两个）hook、12 种生命周期 / 相机通知 → 窗口快照日志 + IPC 6 脉冲 | 431 起按 App 开关快照决定是否启动（App 需重开）；SpringBoard 端关闭时忽略脉冲 |
 | `MFCameraAccessState` | SpringBoard、mediaserverd | 发布 / 读取允许后台使用相机的 bundle 列表 | 同时写一份只被诊断收集的 plist |

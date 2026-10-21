@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>version</key>
+	<integer>1</integer>
+	<key>pages</key>
+	<array>
+		<dict>
+			<key>title</key>
+			<string>欢迎使用魅流</string>
+			<key>lead</key>
+			<string>把真实 App 以小窗托管在桌面和其他 App 之上。支持 iOS 16.0–17.x（RootHide）。</string>
+			<key>items</key>
+			<array>
+				<string>小窗有三种角色：轻量（可操作的主窗）、迷你（缩小悬浮，点一下恢复）、贴边（藏在屏幕边缘，点按或拖出恢复），每种同时只有一个。</string>
+				<string>同一个 App 只会有一个小窗；再打开别的 App 时，原来的轻量窗自动变成迷你窗。</string>
+				<string>左右滑动翻页。这份说明随时可以在设置页顶部的“使用说明”里再看。</string>
+			</array>
+		</dict>
+		<dict>
+			<key>title</key>
+			<string>打开小窗</string>
+			<key>lead</key>
+			<string>四个入口，都可以在设置里单独开关。</string>
+			<key>items</key>
+			<array>
+				<string>竖屏：从屏幕左下角或右下角向上斜划拖出，松手后在展开的快捷栏里选 App。</string>
+				<string>横屏：点小熊猫球展开快捷栏；图标可在“横屏图标显示配置”里换成自己的 jpg / png / gif。</string>
+				<string>快捷栏的“更多”面板列出全部 App 与功能（微信、QQ、支付宝的“扫一扫”“收付款”），常用的可以加入快捷栏，最多 5 个。</string>
+				<string>下拉通知横幅：直接在小窗里打开对应 App。</string>
+				<string>全屏 App 里从底部 Home 条区域向左上或右上斜划：当前 App 跟手缩成迷你窗。</string>
+			</array>
+		</dict>
+		<dict>
+			<key>title</key>
+			<string>操作小窗</string>
+			<key>lead</key>
+			<string>轻量窗的白条是主要控制点。</string>
+			<key>items</key>
+			<array>
+				<string>拖动：按住窗体移动；拉右下角缩放，轻量窗最小缩到 0.70 倍。</string>
+				<string>白条下拉：放大为系统全屏；白条上推：缩成迷你窗，落在手指所在的半边。</string>
+				<string>白条双击：关闭小窗，App 实例保留，下次打开是秒开。</string>
+				<string>迷你窗：点一下恢复为轻量；停在顶部时上滑关闭；向屏幕外侧拖动则贴边隐藏，拖过中线换边。</string>
+				<string>窗外的触摸直接交给下面的内容，不会关掉小窗。横屏游戏里打开的小窗，在你回到桌面时自动关闭。</string>
+			</array>
+		</dict>
+		<dict>
+			<key>title</key>
+			<string>会话 Dock</string>
+			<key>lead</key>
+			<string>微信、QQ、抖音的轻量小窗旁会出现会话头像。</string>
+			<key>items</key>
+			<array>
+				<string>头像按 App 自己的顺序排列，竖屏可见 5 个，可横向滚动；新消息会在头像上标记未读。</string>
+				<string>点头像：由原 App 自己跳到那个会话。魅流不代发消息，也不读聊天内容。</string>
+				<string>固定：长按头像 3 秒把它固定到首位。只能固定 1 个，再固定别的会替换掉原来的；对已固定的头像再长按 3 秒就取消固定。</string>
+				<string>隐藏：把头像往 Dock 外侧拖动并确认，它就进入“会话黑名单”；在设置 › 会话黑名单里可以单独或全部恢复。</string>
+			</array>
+		</dict>
+		<dict>
+			<key>title</key>
+			<string>通知</string>
+			<key>lead</key>
+			<string>横幅下拉开窗，横屏全屏时有弹幕。</string>
+			<key>items</key>
+			<array>
+				<string>在任何 App 的通知横幅上下拉，就在小窗里打开它；微信、QQ、抖音会直接进入那条消息的会话，认不出会话时会提示你重新打开这条消息。</string>
+				<string>通知弹幕：横屏全屏 App（游戏、视频）里，微信 / QQ / 抖音 / 抖音极速版的新消息会从屏幕上滚过；竖屏不显示。</string>
+				<string>弹幕内容跟随系统的“显示预览”设置；录屏或投屏时只显示应用名；同一人连发会合并成一条。</string>
+				<string>点按滚动中的文字，直接以小窗打开那条会话；其他地方的触摸照常到达游戏。</string>
+				<string>来源、显示内容、轨道数、高度、速度、颜色都在“弹幕通知”里调。</string>
+			</array>
+		</dict>
+		<dict>
+			<key>title</key>
+			<string>相机与悬浮键盘</string>
+			<key>lead</key>
+			<string>小窗里的 App 不用切回全屏也能用相机和键盘。</string>
+			<key>items</key>
+			<array>
+				<string>小窗里的 App 可以继续使用相机（扫一扫、视频通话）。</string>
+				<string>悬浮键盘（默认关）：打开后，轻量小窗里的键盘不再跟着小窗缩小，而是按正常尺寸悬浮在小窗上方；拖动小窗时键盘先收起。</string>
+				<string>屏幕转向时悬浮键盘会自动换到新的方向继续输入；实在摆不下时会收起，再点输入框即可唤起。</string>
+				<string>小窗里点分享、跳转到别的 App，会在小窗里打开；返回时回到原来的窗口。</string>
+			</array>
+		</dict>
+		<dict>
+			<key>title</key>
+			<string>设置项清单</string>
+			<key>lead</key>
+			<string>每个开关和按钮做什么，括号里是默认值。</string>
+			<key>sections</key>
+			<array>
+				<dict>
+					<key>title</key>
+					<string>弹幕通知</string>
+					<key>items</key>
+					<array>
+						<string>通知弹幕：弹幕总开关（开）。关闭后再打开，已在运行的 App 要重开才显示。</string>
+						<string>弹幕来源：微信、QQ、抖音、抖音极速版各自的开关（全开）。</string>
+						<string>显示内容：跟随系统 / 完整 / 只显示发送者 / 只显示应用名（跟随系统）。</string>
+						<string>弹幕样式：轨道数 1–3、高度（%）5–70、滚动速度、内容颜色（白色 / 彩虹）。</string>
+						<string>录屏 / 投屏时隐藏内容：录屏时只显示“App · 新消息”（开）。</string>
+						<string>点按弹幕打开会话：关闭后弹幕不再拦截任何触摸（开）。</string>
+					</array>
+				</dict>
+				<dict>
+					<key>title</key>
+					<string>小窗</string>
+					<key>items</key>
+					<array>
+						<string>启用小窗：小窗总开关（开）；关闭会收起全部小窗。</string>
+						<string>横屏图标显示配置：显示横屏图标（开）、更换图标、恢复默认小熊猫。</string>
+						<string>竖屏左右下角入口：底角斜划手势（开）。</string>
+						<string>全屏斜划缩成迷你：全屏 App 底部斜划缩窗（开）；关闭后底部手势全部交给系统。</string>
+						<string>通知下拉打开对应 App 小窗：横幅下拉开窗（开）。</string>
+						<string>悬浮键盘：键盘按正常尺寸悬浮在小窗上方（关）。</string>
+					</array>
+				</dict>
+				<dict>
+					<key>title</key>
+					<string>头像 Dock</string>
+					<key>items</key>
+					<array>
+						<string>会话黑名单：按平台查看被隐藏的会话，可单独或全部恢复。</string>
+					</array>
+				</dict>
+				<dict>
+					<key>title</key>
+					<string>恢复与重置</string>
+					<key>items</key>
+					<array>
+						<string>恢复横屏默认横向位置：只清除横屏小窗保存的横向位置，大小与其他设置不变；有小窗开着时在全部关闭后生效。</string>
+						<string>重置所有设置：清空全部设置、位置、Dock 固定与黑名单、头像缓存，并重载桌面；不删 App 的聊天记录，也不删已保存的诊断报告。</string>
+					</array>
+				</dict>
+				<dict>
+					<key>title</key>
+					<string>诊断日志</string>
+					<key>items</key>
+					<array>
+						<string>采集诊断日志：开启后采集设备统一日志与魅流事件，关闭时归档成报告；可能包含隐私，分享前自己检查。</string>
+						<string>诊断日志报告：查看、导出（ZIP）、删除报告。</string>
+						<string>采集状态：当前是否在采集。</string>
+						<string>详细诊断日志：输出逐帧轨迹与取证日志（关），排查问题时再开。</string>
+					</array>
+				</dict>
+			</array>
+		</dict>
+		<dict>
+			<key>title</key>
+			<string>排错与反馈</string>
+			<key>lead</key>
+			<string>遇到问题先看这几条。</string>
+			<key>items</key>
+			<array>
+				<string>某个 App 打不开小窗或一直在等：先确认它没有被越狱的 App 黑名单（RootHide 设置里的应用列表）或 Choicy 排除在插件注入之外——竖屏 App 的冷启动需要魅流在该 App 里的客户端。</string>
+				<string>开窗失败时，设备上的记录文件 com.xcode.meiflow.production-history.plist 写着每次开窗停在哪一步，反馈时请一并提供。</string>
+				<string>排查复杂问题时打开“采集诊断日志”，复现后关闭，在“诊断日志报告”里导出。</string>
+				<string>反馈渠道：GitHub Issue、微信群与 QQ 群（群号 1126270914），二维码见仓库 README。</string>
+				<string>魅流免费、源码公开；如果它帮到了你，README 里有赞赏码。</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

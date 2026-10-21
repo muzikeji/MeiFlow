@@ -1,20 +1,23 @@
 # prefs（MeiFlowPrefs.bundle）
 
-更新：2026-10-19。设置 App 中的 MeiFlow 页面。
+更新：2026-10-21。设置 App 中的 MeiFlow 页面。
 
 | 文件 | 职责 |
 | --- | --- |
-| `Resources/Root.plist` | 根页六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏隐藏、点按弹幕打开会话）、小窗（5 个开关，含“全屏斜划缩成迷你”；另有“横屏图标显示配置 ›”二级页）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（含“详细诊断日志”开关）、版本脚注（键与默认值见 [BUSINESS-CONTRACTS §3](../docs/BUSINESS-CONTRACTS.md)） |
+| `Resources/Root.plist` | 根页：最顶上一组一行“使用说明”（`PSButtonCell`，左对齐，1.0.3 起），其后六组：弹幕通知（总开关、弹幕来源 ›、显示内容、弹幕样式 ›、录屏隐藏、点按弹幕打开会话）、小窗（5 个开关，含“全屏斜划缩成迷你”；另有“横屏图标显示配置 ›”二级页）、头像 Dock（会话黑名单 ›）、恢复与重置（两个按钮）、诊断日志（含“详细诊断日志”开关）、版本脚注（键与默认值见 [BUSINESS-CONTRACTS §3](../docs/BUSINESS-CONTRACTS.md)） |
+| `Resources/UserGuide.plist` | 内置使用说明的全部文案：`version`（内容版本，升高后设置页会再自动弹一次）+ `pages`（8 页，每页 `title` / `lead` + `items` 或分组的 `sections`）；`tests/MFUserGuideSourceTests.sh` 核对“设置项清单”页提到四个设置 plist 的每个开关 / 链接 / 按钮 |
+| `MFUserGuideModel` | 解析 `UserGuide.plist`（结构不对就整份拒绝）、按钮文案（下一页 / 开始使用）、“按内容版本只自动弹一次”的规则；纯 Foundation，`tests/MFUserGuideModelTests.m` 离线编译真实 plist |
+| `MFUserGuideController` | 居中卡片：`UIScrollView` 分页 + `UIPageControl` + 关闭 / 下一页，OverFullScreen 半透明背景，深浅色跟随系统，最后一页附当前包版本；关闭时把内容版本写入 `UserGuideSeenVersion` |
 | `Resources/BarrageSources.plist`、`Resources/BarrageStyle.plist` | 弹幕来源（4 个开关）与弹幕样式（轨道数、高度、滚动速度、内容颜色）二级页 |
 | `MFSettingsSubpageController` | 通用二级页：按链接条目的 `MFPlistName` 加载同名 plist |
 | `MFIntegerSliderCell` | 整数滑块：按整数取值，右侧自带足够宽的数值标签（427，弹幕高度；系统 `showValue` 标签宽度固定、显示小数会被截断） |
-| `MFRootListController` | 根页；脚注版本由 `MFCandidatePackageVersion`（control 的 Version，含构建号）替换 plist 中的 0.8.8；“重置所有设置”（发 `factory-reset.request`）、“恢复横屏默认横向位置”（写请求 `LandscapeHorizontalResetRequest` 并发通知，由 SpringBoard 执行，轮询 3 秒显示结果） |
+| `MFRootListController` | 根页；`viewDidAppear` 里 `presentUserGuideIfNeeded`（装机后第一次打开自动弹出使用说明，有别的弹窗时让位）与“使用说明”行的 `showUserGuide`；脚注版本由 `MFCandidatePackageVersion`（control 的 Version，含构建号）替换 plist 中的 0.8.8；“重置所有设置”（发 `factory-reset.request`）、“恢复横屏默认横向位置”（写请求 `LandscapeHorizontalResetRequest` 并发通知，由 SpringBoard 执行，轮询 3 秒显示结果） |
 | `MFConversationBlacklistPlatformsController` | 三平台会话黑名单，按假名偏好列出并恢复（429 起只有假名路径）；名字与头像经 SpringBoard 会话端口实时预览 |
 | `MFQQBlacklistLivePreviewClient` | 黑名单预览客户端（名字带 QQ，实际三平台共用）：`MFBlacklistPreviewConfiguration` 按平台给出端口与 libSandy profile（抖音 430 起；各 profile 都允许设置 App） |
 | `MFDiagnosticSettingsUI`、`MFDiagnosticClientTransport` | 诊断开关、状态、报告列表、导出 |
 | `Artwork/`、`Resources/icon*.png` | 设置图标源图与 `build.sh` 渲染结果 |
 
-编译清单见 `prefs/Makefile`：9 个本目录 `.m` + 3 个 QuickReply 源文件（`MFQQBlacklistLivePreview`、`MFQuickReplyPseudonymPreferences`、`MFQuickReplyPlatform`）+ `Runtime/MFLauncherOrbImageStore` + 3 个 `Runtime/Diagnostics` 源文件，共 16 个编译单元。libSandy 加载走 `Runtime/MFSandboxProfile.h`，端口与 profile 名来自 `Runtime/MFConstants.h`。
+编译清单见 `prefs/Makefile`：11 个本目录 `.m` + 3 个 QuickReply 源文件（`MFQQBlacklistLivePreview`、`MFQuickReplyPseudonymPreferences`、`MFQuickReplyPlatform`）+ `Runtime/MFLauncherOrbImageStore` + 3 个 `Runtime/Diagnostics` 源文件，共 18 个编译单元。libSandy 加载走 `Runtime/MFSandboxProfile.h`，端口与 profile 名来自 `Runtime/MFConstants.h`。
 
 ## 横屏悬浮球图标（417–418）
 

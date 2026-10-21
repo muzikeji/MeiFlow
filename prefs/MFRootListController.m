@@ -2,6 +2,7 @@
 #import "../Runtime/MFConstants.h"
 #import "MFRootListController.h"
 #import "MFDiagnosticSettings.h"
+#import "MFUserGuideController.h"
 #import "../Runtime/MFCandidateIdentity.h"
 #import <Preferences/PSSpecifier.h>
 
@@ -23,6 +24,29 @@ static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,C
         MFFactoryResetStatusChangedNotification,NULL,CFNotificationSuspensionBehaviorDeliverImmediately);
     [self refreshFactoryResetResult];
     [self refreshDiagnosticCaptureState];
+    [self presentUserGuideIfNeeded];
+}
+
+// 1.0.3-001: the user guide opens by itself the first time the settings page
+// appears after install, once per guide content version (the version the
+// user last closed is kept in the preference domain); the 使用说明 row at the
+// top reopens the same card at any time.
+- (void)presentUserGuideIfNeeded {
+    if (!self.isViewLoaded || self.view.window == nil || self.presentedViewController != nil) return;
+    MFUserGuideModel *model = [MFUserGuideController loadedModel];
+    if (model == nil) return;
+    CFStringRef domain = CFSTR("com.xcode.meiflow");
+    CFPreferencesAppSynchronize(domain);
+    id seen = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("UserGuideSeenVersion"), domain));
+    NSInteger seenVersion = [seen isKindOfClass:NSNumber.class] ? [seen integerValue] : 0;
+    if (![model shouldPresentAutomaticallyAfterSeenVersion:seenVersion]) return;
+    [MFUserGuideController presentFromViewController:self model:model];
+}
+
+- (void)showUserGuide {
+    MFUserGuideModel *model = [MFUserGuideController loadedModel];
+    if (model == nil) return;
+    [MFUserGuideController presentFromViewController:self model:model];
 }
 
 - (void)viewWillDisappear:(BOOL)animated {

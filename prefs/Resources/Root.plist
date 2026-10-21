@@ -9,6 +9,22 @@
         <dict>
             <key>cell</key>
             <string>PSGroupCell</string>
+            <key>footerText</key>
+            <string>手势、小熊猫球、会话 Dock、通知，以及每个开关的作用。装机后第一次打开设置会自动弹出。</string>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSButtonCell</string>
+            <key>label</key>
+            <string>使用说明</string>
+            <key>action</key>
+            <string>showUserGuide</string>
+            <key>alignment</key>
+            <integer>0</integer>
+        </dict>
+        <dict>
+            <key>cell</key>
+            <string>PSGroupCell</string>
             <key>label</key>
             <string>弹幕通知</string>
             <key>footerText</key>
@@ -112,7 +128,7 @@
             <key>label</key>
             <string>小窗</string>
             <key>footerText</key>
-            <string>以系统真实 App 内容承载轻量与迷你小窗。横屏用小熊猫入口、竖屏用左右下角手势打开；横屏图标的开关、更换与恢复默认在“横屏图标显示配置”中；全屏 App 中从底部 Home 条向左上或右上斜划可缩成迷你，关闭后底部手势完全交给系统；通知下拉直接打开所属 App 的小窗。“下沉键盘”默认关闭，开启后键盘由独立的屏幕级窗口承载。</string>
+            <string>以系统真实 App 内容承载轻量与迷你小窗。横屏用小熊猫入口、竖屏用左右下角手势打开；横屏图标的开关、更换与恢复默认在“横屏图标显示配置”中；全屏 App 中从底部 Home 条向左上或右上斜划可缩成迷你，关闭后底部手势完全交给系统；通知下拉直接打开所属 App 的小窗。“悬浮键盘”默认关闭，开启后键盘由独立的屏幕级窗口承载。</string>
         </dict>
         <dict>
             <key>cell</key>
@@ -184,7 +200,7 @@
             <key>cell</key>
             <string>PSSwitchCell</string>
             <key>label</key>
-            <string>下沉键盘</string>
+            <string>悬浮键盘</string>
             <key>defaults</key>
             <string>com.xcode.meiflow</string>
             <key>key</key>
@@ -290,7 +306,7 @@
             <key>cell</key>
             <string>PSGroupCell</string>
             <key>footerText</key>
-            <string>开发者：张小生&#10;版本：1.0.2</string>
+            <string>开发者：张小生&#10;版本：1.0.3</string>
         </dict>
     </array>
 </dict>

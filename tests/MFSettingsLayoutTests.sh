@@ -11,9 +11,10 @@ def load(name): return plistlib.loads((r / 'prefs/Resources' / f'{name}.plist').
 root, sources, style, orb = load('Root'), load('BarrageSources'), load('BarrageStyle'), load('LauncherOrb')
 items = root['items']
 groups = [i for i, s in enumerate(items) if s['cell'] == 'PSGroupCell']
-assert [items[i].get('label') for i in groups] == ['弹幕通知', '小窗', '头像 Dock', '恢复与重置', '诊断日志', None], 'six groups in order'
+assert [items[i].get('label') for i in groups] == [None, '弹幕通知', '小窗', '头像 Dock', '恢复与重置', '诊断日志', None], 'seven groups in order: the untitled guide row first'
+assert items[1]['cell'] == 'PSButtonCell' and items[1]['label'] == '使用说明' and items[1]['action'] == 'showUserGuide', 'the guide row is the first cell'
 def group(label):
-    start = next(i for i in groups if items[i].get('label') == label)
+    start = next(i for i in groups if items[i].get('label') == label and i > 0)
     end = next((i for i in groups if i > start), len(items))
     return items[start + 1:end]
 barrage = group('弹幕通知')
@@ -30,7 +31,7 @@ assert [s['detail'] for s in group('头像 Dock')] == ['MFConversationBlacklistP
 assert [s['action'] for s in group('恢复与重置')] == ['resetLandscapeHorizontalPlacement', 'resetAllMeiFlowSettings']
 assert [s.get('id') or s.get('action') or s.get('get') or s.get('key') for s in group('诊断日志')] == ['MFDiagnosticCaptureSwitch', 'showDiagnosticReports', 'diagnosticCaptureStatus:', 'DiagnosticsVerboseLogging']
 assert next(s for s in group('诊断日志') if s.get('key') == 'DiagnosticsVerboseLogging')['default'] is False, 'verbose logging stays off by default'
-assert items[-1]['footerText'] == '开发者：张小生\n版本：1.0.2', 'the plist carries the product version; the controller appends the build'
+assert items[-1]['footerText'] == '开发者：张小生\n版本：1.0.3', 'the plist carries the product version; the controller appends the build'
 # Sub-pages.
 assert sources['title'] == '弹幕来源' and style['title'] == '弹幕样式' and orb['title'] == '横屏图标显示配置'
 assert [s.get('key') or s.get('action') for s in orb['items'] if s['cell'] != 'PSGroupCell'] == ['FloatingOrbEnabled', 'chooseLauncherOrbImage', 'resetLauncherOrbImage'], 'switch, change image, back to the panda'
@@ -79,5 +80,5 @@ controller = (r / 'prefs/MFSettingsSubpageController.m').read_text()
 assert 'propertyForKey:@"MFPlistName"' in controller and 'loadSpecifiersFromPlistName:' in controller
 root_controller = (r / 'prefs/MFRootListController.m').read_text()
 assert 'MFCandidatePackageVersion' in root_controller and '版本：%@' in root_controller
-print('PASS settings layout: six groups, barrage sources/style sub-pages, small-window group, recovery group, diagnostics order, change notices, documented keys, build in footer')
+print('PASS settings layout: guide row first, six setting groups, barrage sources/style sub-pages, small-window group, recovery group, diagnostics order, change notices, documented keys, build in footer')
 PY
