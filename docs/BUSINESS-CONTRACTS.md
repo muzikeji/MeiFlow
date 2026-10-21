@@ -13,7 +13,7 @@
 
 | 功能 | 用户入口 | 代码入口 |
 | --- | --- | --- |
-| 打开 App 小窗 | 竖屏：屏幕左右下角斜划（`EdgeGestureEnabled`）；横屏：小熊猫悬浮球（`FloatingOrbEnabled`；图标可在设置里换成 jpg / png / gif 动图，默认小熊猫）；Launcher 快捷栏 / “更多”面板 | `MFSmallWindowLauncherController`、`MFSystemCornerPanGestureRecognizer`、`MFSmallWindowMorePanelController` |
+| 打开 App 小窗 | 竖屏：屏幕左右下角斜划（`EdgeGestureEnabled`）；横屏：小熊猫悬浮球（`FloatingOrbEnabled`；图标可在设置里换成 jpg / png / gif 动图，默认小熊猫；锁屏状态变化与方向未解析时会重新评估显示，454；Launcher 窗口锁竖屏、不随 UIKit 旋转，横屏摆放经显示空间转换完成，翻转时小熊猫瞬间换侧、无黑幕，458）；小窗 overlay 窗口以屏幕坐标空间建窗，与显示纵横比不符的过渡尺寸不触发重排，reflow 结果记入会话事件 `display-workspace-reflow`（459）；根视图到显示的映射变化也触发重排（460）；overlay 窗口锁竖屏不随 UIKit 旋转，横屏摆放全部经显示空间换算（461）；键盘载体窗口锁竖屏，显示变化时按显示基向量重摆外置键盘，重摆不成才收起（462/463）；Launcher 快捷栏 / “更多”面板 | `MFSmallWindowLauncherController`、`MFSystemCornerPanGestureRecognizer`、`MFSmallWindowMorePanelController` |
 | “更多”面板 › 功能 | 底角手势 / 小熊猫展开后的“更多” › 功能：微信、QQ、支付宝各有“扫一扫”与“收付款”（目标 App 未安装则不显示；可加入快捷栏） | `MFSmallWindowFunctionCatalog`（链接表）→ `MFSmallWindowLauncherController commitFunctionIdentifier:` → `MFNativeApplicationRouter expectFunctionOpenForTarget:`：SpringBoard 发出的这次打开（3 秒内、仅一次）先把目标 App 开成轻量小窗，再以后台、无动画方式交付链接，App 在小窗内跳到扫一扫 / 收付款页（419 起；此前微信扫一扫直接全屏）。链接为各 App 的非官方链接（2026-10-16 设备确认）：微信扫一扫 `weixin://scanqrcode/`、微信收付款 `weixin://widget/pay`、QQ 扫一扫 `mqqapi://qrcode/scan_qrcode?version=1&src_type=app`、支付宝扫一扫 / 收付款 `alipays://platformapi/startapp?saId=10000007 / 20000056`。QQ 收付款没有可用链接（`mqqapi://wallet/open` 只拉起 QQ）：420 起用 `mqq://` 在小窗打开 QQ，路由器确认交付后 SpringBoard 把发出时间写进 `com.xcode.meiflow.app-shortcut.qq.pay` 的 notify state 再发该 Darwin 通知，小窗里的 QQ 在活跃后（请求发出后最多 10 秒）执行它自己的“收付款”长按快捷操作（`MFAppShortcutPerformer`）；冷启动晚于通知开始监听时，QQ 补读 3 秒内的请求；同一请求只执行一次（421）。图标底色：微信绿、QQ 红、支付宝蓝 |
 | 全屏 App 缩成 Mini | 全屏 App（竖屏或横屏）中，从底部 Home 指示条区域（两个底角之间）向左上 / 右上斜划；卡片跟手连续缩到 Mini，普通竖直上滑仍回桌面。开关 `FullscreenShrinkGestureEnabledV2`（默认开）；关闭它或关闭“启用小窗”时识别器不参与竞争，底部手势完全交给系统 | `MFFullscreenShrinkGestureRecognizer` → `MFFullscreenShrinkTakeover` → `shrinkFullscreenBundleIdentifier:toMiniAnchorSide:` |
 | 轻量小窗的白条 | 下拉 = 放大为全屏；上推 = 缩成 Mini（左右取决于手指所在半屏）；双击 = 关闭（保留 App 实例） | `MFSmallWindowShellPresenter` 白条手势 → `Service+FullscreenHandoff` / `RoleInteraction` / `Close` |
@@ -87,6 +87,7 @@
 
 ### 4.4 关闭、锁屏与 Switcher
 
+- 横屏宿主 App 回桌面：显示一转竖屏、前台已不是宿主（桌面或别的 App）时，本次挂载处于或曾处于横屏工作区的小窗立刻保活关闭（453：在卡片飞向桌面时就消失），不会变成桌面上的竖屏轻量小窗；锁屏、路由器过渡中不关，游戏自己转竖屏不关（451 提出、452 粘性标记、453 提前到显示转竖屏，用户决定）。
 - 普通关闭：先撤下显示与输入，再按保留策略把 App 送回后台或保留实例；轻量的入口是白条双击；Mini 停在顶部位置时上滑（≥52 pt 或 ≥420 pt/s）关闭，向屏幕外侧拖动则贴边隐藏，拖过屏幕中线换边；窗外触摸穿透给下层，不关闭小窗。
 - 锁屏：冻结当前小窗视觉并记录 Scene / handle / 进程“见证”，解锁后核对一致才恢复（已知约 200 ms 解锁过渡闪烁）。
 - App Switcher：语义上确实进入 Switcher 时，所有 MeiFlow 表层让位；普通 App 切换不会误隐藏。
@@ -94,7 +95,7 @@
 ### 4.5 位置与尺寸
 
 - 位置、缩放保存在 `SmallWindowGeometry.Global.*`（旧版本按 bundle 保存的键仍可读取作为回退）。
-- 轻量缩放下限 0.70；Mini 标准缩放 0.34，竖屏显示横屏原生 App 的 Mini 为 0.45。
+- 轻量缩放下限 0.70；Mini 标准缩放 0.34，竖屏显示横屏原生 App 的 Mini 为 0.45。横屏工作区的缩放上限是工作区槽位（显示区减 5 pt 边距，默认满高、顶部 5 pt），不是安全区（451，审查 B31；此前按安全区封顶成 0.945 并被持久化，452 起没有 `ScaleRevision` 的存储缩放一次性恢复默认）。
 - “恢复横屏默认横向位置”只删除横屏工作区两种内容方向的横向位置键，保留大小、纵向、Mini 和竖屏设置。设置页只写请求，由 SpringBoard 执行：没有浮动小窗时立即删除；有轻量 / 迷你 / 贴边小窗时记为待执行，全部关闭后再删除（打开中的窗口关闭时会写回自己的位置，所以必须等它们关闭）。设置页显示桌面的结果：已恢复 / 将在关闭小窗后恢复 / 桌面没有回应；待执行的请求在 SpringBoard 重启后继续（411 起，审查 B7）。
 
 
@@ -102,10 +103,10 @@
 
 - **显示条件**：只在微信 / QQ / 抖音的**轻量**小窗旁显示；Mini、贴边、全屏过渡、冻结或横屏 Launcher 展开时隐藏。Dock 快照在小窗落位之后才应用。
 - **内容来源**：App 进程内读取原生会话列表与头像，经平台端口发布到 SpringBoard。三平台都用 live-v2（假名 + revision，只在 SpringBoard 内存中，不落盘；抖音 425 起，此前用 records 协议并由 SpringBoard 明文落盘，该协议 429 删除）。Dock 只在该 App 的轻量小窗中出现，此时 App 正在运行并会重新发布，所以 SpringBoard 重启后不需要任何持久化。抖音自己先只加载约 20 个会话：426 起抖音进程把上次的会话清单（两个 ID、跳转类型、昵称、头像、未读）存在抖音自己的容器里（`MeiFlowQuickReplyIdentity/douyin-inventory-v1.plist`，0600、不进备份、绑定假名密钥、“重置所有设置”删除，从不发给 SpringBoard），冷启动时先发布这份清单，Dock 立即完整、头像可点；之后抖音每加载一页就合并进来（读不懂的单个会话跳过，不再整份放弃），只有抖音报告列表已全部加载时才移除已不存在的会话。
-- **排序**：先去掉黑名单 → 最多 1 个固定项置顶 → 其余保持 App 原生顺序并去重；未读不参与排序，点击次数不记录（429 起）。可见 5 个，可横向滚动。
+- **排序**：先去掉黑名单 → 最多 1 个固定项置顶 → 其余保持 App 原生顺序并去重；未读不参与排序，点击次数不记录（429 起）。竖屏可见 5 个，可横向滚动；横屏竖排在 Launcher 栏上，槽位不小于 44 pt、最多 8 个（450 起，此前按栏宽算为 7 个），可纵向滚动。
 - **点击**：发命令让原 App 导航到该会话，等待 App ACK；SpringBoard 只负责小窗与命令，不代发消息。
 - **手势**：长按头像 3 秒 = 固定到首位（替换已有固定项），再次长按取消；向 Dock 外侧拖动头像并确认 = 加入黑名单。
-- **黑名单管理**：设置 › 会话黑名单，按平台列出，可单独或全部恢复；按各 App 自持假名密钥（keyID）绑定，换账号不串用；抖音 425 起同样按假名（此前按 opaque handle，旧条目清空不迁移；429 起 SpringBoard 启动时删除这些旧键）。被隐藏会话的名字与头像经 SpringBoard 会话端口实时取得，App 未运行时显示“会话资料未就绪”。
+- **黑名单管理**：设置 › 会话黑名单，按平台列出，可单独或全部恢复；按各 App 自持假名密钥（keyID）绑定，换账号不串用；抖音 425 起同样按假名（此前按 opaque handle，旧条目清空不迁移；429 起 SpringBoard 启动时删除这些旧键）。被隐藏会话的名字与头像经 SpringBoard 会话端口实时取得，App 未运行时显示“会话资料未就绪”；头像一律裁成圆形，与 Dock 一致（449 起，此前圆角方形会露出 QQ / 抖音快照的黑角，B30）。
 - **未读**：来自 App 内未读事件，以及 SpringBoard 收到新通知时的标记。
 - **同步状态**：新的 App 进程代际完成重绑前，Dock 保留旧头像但不可点。微信冷启动时首次会话清单在微信成为前台（did-become-active）后才枚举（438 起，此前是进程启动后 0.35 秒），Dock 因此在小窗落位后、而不是启动过程中出现。
 
@@ -149,6 +150,7 @@
 ## 9. 下沉键盘
 
 开启后，只对处于稳定轻量状态、Scene 已就绪、无过渡的小窗生效：键盘从小窗缩放中剥离，以物理屏幕尺寸显示在同一 Scene 的独立窗口里；拖动小窗会先收起键盘。过渡期间（开关别的窗、全屏往返）键盘先回到小窗内，过渡结束、目标重新发布后 App 补发当前键盘 frame，键盘再次外置（444，B28）。关闭时 App 使用原生键盘行为。Apple 的 UI 服务进程不装 Scene / 键盘客户端（444，B27）。
+载体窗口锁竖屏、不随 UIKit 旋转；显示方向或显示 bounds 变化（横屏 180° 翻转、竖屏小窗切到横屏 App）时载体按新的显示基向量重摆已外置的键盘，用户可继续输入；只有重摆不能进行时才自动收起（App 侧收键盘命令），由用户再点输入框唤起（462 收起规则，463 退为兜底）。
 
 ## 10. 小窗内打开其他 App
 
@@ -158,7 +160,7 @@
 
 “重置所有设置”（需确认）：清空偏好域，删除 `com.xcode.meiflow.*.plist`、QuickReply 身份 / 诊断 / SpringBoard 存储目录、各 App 容器里的 MeiFlow 文件和 App Group 身份信封，重载桌面；微信、QQ、抖音收到通知后清理自身 defaults 并立即退出进程。部分失败会在设置页提示，可再次重置。
 
-诊断服务的报告目录 `/var/mobile/Library/Logs/MeiFlowDiagnostics`（root 所有、0700）不在清理范围，确认文案与分组说明都写明这一点，报告可在“诊断日志报告”中单独删除；文案也写明正在运行的三款 App 会被立即结束（405 起，审查 B2）。
+小熊猫显示裁决记录 `com.xcode.meiflow.launcher-visibility.plist`（最近 120 条，454 起）随 `com.xcode.meiflow.*.plist` 一起清理。诊断服务的报告目录 `/var/mobile/Library/Logs/MeiFlowDiagnostics`（root 所有、0700）不在清理范围，确认文案与分组说明都写明这一点，报告可在“诊断日志报告”中单独删除；文案也写明正在运行的三款 App 会被立即结束（405 起，审查 B2）。
 
 ## 12. 诊断日志
 
