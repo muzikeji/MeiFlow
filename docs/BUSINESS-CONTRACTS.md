@@ -4,7 +4,7 @@
 
 ## 1. 适用范围
 
-- 仅 iOS 17.1.1、RootHide、arm64e。其他系统版本上所有进程分支直接退出（`MFMeiFlowCurrentOperatingSystemIsSupported`）。
+- iOS 16.0–17.x、RootHide、arm64e（1.0.2 起；每个支持的构建号都有 `compat/` 下的合同清单，差异处按方法合同分代；公开 API 的版本差异由构建目标 16.0 在编译期守卫，更高版本的调用必须在 `@available` 内并带低版本路线）。其他系统版本上所有进程分支直接退出（`MFMeiFlowCurrentOperatingSystemIsSupported`）。
 - 不是独立 App，不提供消息发送接口；会话里的输入、发送由原 App 完成。
 - 会话相关功能只支持三款 App：微信 `com.tencent.xin`、QQ `com.tencent.mqq`、抖音 `com.ss.iphone.ugc.Aweme`。弹幕来源另含抖音极速版 `com.ss.iphone.ugc.aweme.lite`。小窗本身对所有可启动的已安装 App 开放。
 - 每个会话平台按当前登录的一个账号处理；进程内换号不会被识别。
