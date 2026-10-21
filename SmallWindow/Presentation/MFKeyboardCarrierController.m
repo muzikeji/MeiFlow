@@ -1,4 +1,5 @@
 #import "MFKeyboardCarrierController.h"
+#import "MFSmallWindowPresentationGeometry.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -403,6 +404,16 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
 @end
 
 @implementation MFKeyboardCarrierRootController
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskPortrait;
+}
+- (BOOL)shouldAutorotate {
+    return NO;
+}
+// 463 (B35): the carrier window never rotates with UIKit, like the launcher
+// window (458) and the shell overlay (461): the viewport is placed through the
+// display-basis geometry (viewportTransformForScale:, the physical-point
+// helpers), so a flip re-bases it without any window animation.
 @end
 
 
@@ -1578,16 +1589,13 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
             [self restoreMountedHostForReason:@"carrier-scene-lost"];
             return;
         }
-        CGRect currentSceneBounds = carrierScene.coordinateSpace.bounds;
-        if (!CGRectIsEmpty(currentSceneBounds) &&
-            !MFKeyboardCarrierRectApproximatelyEqual(self.carrierWindow.frame,
-                                                       currentSceneBounds)) {
-            self.carrierWindow.frame = currentSceneBounds;
-        }
+        // 463: the window keeps its fixed frame; the viewport follows the
+        // display through the re-base below.
         if (![self rebaseMountedGeometryForScreenKeyboardFrame:
                 screenKeyboardFrame reason:reason]) {
             [self alignMountedHostInViewport];
             [self updateCarrierInteractionGeometry];
+            [self dismissMountedKeyboardIfDisplayMappingStale:reason];
         }
         return;
     }
@@ -1629,7 +1637,12 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     UIView *originalSuperview = hostView.superview;
     NSUInteger originalIndex = [originalSuperview.subviews indexOfObjectIdenticalTo:
         hostView];
-    CGRect sceneBounds = windowScene.coordinateSpace.bounds;
+    // 463 (B35): built in the screen's fixed coordinate space; SpringBoard's
+    // main scene coordinate space lagged the display on the device.
+    CGRect carrierFixedBounds = windowScene.screen.fixedCoordinateSpace.bounds;
+    if (CGRectIsEmpty(carrierFixedBounds)) {
+        carrierFixedBounds = windowScene.coordinateSpace.bounds;
+    }
     CGRect sourceReference=MFKeyboardCarrierReferenceBounds(self.keyboardFrameState,originalWindow.bounds);
     BOOL sourceQualified=[self.keyboardFrameState[@"frameCoordinateSpace"] isEqual:@"client-keyboard-reference-v1"];
     CGRect candidateKeyboardFrame=sourceQualified ? screenKeyboardFrame : [self keyboardFrame:screenKeyboardFrame inCarrierWindow:originalWindow];
@@ -1647,7 +1660,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     }
     MFKeyboardCarrierWindow *window = [[MFKeyboardCarrierWindow alloc]
         initWithWindowScene:windowScene];
-    window.frame = sceneBounds;
+    window.frame = carrierFixedBounds;
     window.backgroundColor = UIColor.clearColor;
     window.opaque = NO;
     window.userInteractionEnabled = YES;
@@ -1738,7 +1751,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     self.hierarchyMutationInProgress = NO;
     [self scheduleSystemReclaimStabilityResetForHost:hostView];
 
-    NSLog(@"[MeiFlow] keyboard-carrier stage=mounted bundle=%@ scene=%@ generation=%llu host=%@ originalSuperview=%@ originalWindow=%@ keyboardWindowScene=%@ sceneBounds=%@ reportedFrame=%@ targetFrame=%@ rawSourceKeyboardFrame=%@ normalizedSourceKeyboardFrame=%@ keyboardFrameInHost=%@ nativeKeyboardFrame=%@ sourceHostFrame=%@ discardedOriginalTransform=%@ hostFitScale=%.4f hostBounds=%@ hostCenter=%@ interactiveFrame=%@ windowLevel=%.2f globalGeometryRestored=%d currentScale=%.3f appShellMoved=0 inlineLayoutMutation=0",
+    NSLog(@"[MeiFlow] keyboard-carrier stage=mounted bundle=%@ scene=%@ generation=%llu host=%@ originalSuperview=%@ originalWindow=%@ keyboardWindowScene=%@ carrierFixedBounds=%@ reportedFrame=%@ targetFrame=%@ rawSourceKeyboardFrame=%@ normalizedSourceKeyboardFrame=%@ keyboardFrameInHost=%@ nativeKeyboardFrame=%@ sourceHostFrame=%@ discardedOriginalTransform=%@ hostFitScale=%.4f hostBounds=%@ hostCenter=%@ interactiveFrame=%@ windowLevel=%.2f globalGeometryRestored=%d currentScale=%.3f appShellMoved=0 inlineLayoutMutation=0",
           self.mountedBundleIdentifier,
           self.mountedSceneIdentifier,
           self.mountedGeneration,
@@ -1746,7 +1759,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
           MFKeyboardCarrierObjectToken(originalSuperview),
           MFKeyboardCarrierObjectToken(originalWindow),
           MFKeyboardCarrierObjectToken(windowScene),
-          NSStringFromCGRect(sceneBounds),
+          NSStringFromCGRect(carrierFixedBounds),
           NSStringFromCGRect(geometry.reportedKeyboardFrame),
           NSStringFromCGRect(geometry.targetFrame),
           NSStringFromCGRect(geometry.rawSourceKeyboardFrame),
@@ -1762,6 +1775,39 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
           window.windowLevel,
           self.carrierGeometryUserAdjusted,
           self.currentScale);
+}
+
+// 463 (B35): a display orientation change under a shell. A mounted keyboard
+// is re-based through the regular reconcile (rebaseMountedGeometry… detects
+// the changed display basis and re-places the viewport); nothing is scheduled
+// when no keyboard is mounted.
+- (BOOL)handleDisplayChangeForReason:(NSString *)reason {
+    if (self.mountedHostView == nil) {
+        return NO;
+    }
+    [self scheduleReconcileForReason:[NSString stringWithFormat:@"display-change:%@", reason ?: @""]];
+    return YES;
+}
+// 463 (B35): the fallback. When a reconcile could not re-base a mounted
+// keyboard (transient frame, unresolved geometry) and the display basis has
+// moved on since the mount, the keyboard would sit at the wrong physical
+// place: it is dismissed through the App-side command (462's rule) and the
+// user summons it again by hand.
+- (BOOL)dismissMountedKeyboardIfDisplayMappingStale:(NSString *)reason {
+    if (self.mountedHostView == nil) {
+        return NO;
+    }
+    CGAffineTransform current = [self viewportTransformForScale:1.0];
+    CGAffineTransform mounted = self.mountedDisplayTransform;
+    if (MFSmallWindowRotationBasisAgrees(current.a, current.b, current.c, current.d,
+                                         mounted.a, mounted.b, mounted.c, mounted.d)) {
+        return NO;
+    }
+    [MFKeyboardStateBridge requestDismissalForActiveTarget];
+    NSLog(@"[MeiFlow] keyboard-carrier stage=display-mapping-stale-dismiss reason=%@ bundle=%@ generation=%llu mounted=%@ current=%@",
+          reason ?: @"", self.mountedBundleIdentifier ?: @"", self.mountedGeneration,
+          NSStringFromCGAffineTransform(mounted), NSStringFromCGAffineTransform(current));
+    return YES;
 }
 
 - (void)restoreMountedHostForReason:(NSString *)reason {

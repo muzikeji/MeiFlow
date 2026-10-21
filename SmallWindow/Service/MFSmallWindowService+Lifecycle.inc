@@ -484,8 +484,51 @@ static void MFFullscreenShrinkFixedFingerSample(
                     frontmostState
                                                             reason:
                     @"front-display-owner-changed"];
+        // 452: a small window opened beside a landscape App belongs to that
+        // App's screen. Leaving the App for the home screen closes the window
+        // with it instead of carrying it over as a portrait lightweight window
+        // (user decision 2026-10-20). Decided before the per-worker reconcile,
+        // which would already have left the landscape workspace for the
+        // portrait home screen. The lock screen keeps the freeze/restore
+        // contract and an in-flight router transition keeps its own close.
+        BOOL leftToHome =
+            frontmostState == MFFrontmostApplicationResolutionStateHome &&
+            !self.routerTransitionInFlight &&
+            MFResolveSystemLockState(NULL) ==
+                MFSystemLockStateResolutionUnlocked;
         for (MFSmallWindowService *worker in
                 [self.workersByBundle.allValues copy]) {
+            MFSmallWindowShellPresenter *presenter = worker.context.presenter;
+            // The display is already portrait when the home screen reports
+            // in, so the live flag is gone; the sticky marker remembers that
+            // this attachment lived in the landscape workspace (452; 451
+            // read only the live flag and never closed on device).
+            BOOL landscapeWindow = presenter.landscapeWorkspaceActive ||
+                presenter.landscapeWorkspaceEverActive;
+            if (frontmostState == MFFrontmostApplicationResolutionStateHome &&
+                worker.context.coordinator != nil) {
+                [worker recordReportEvent:@"landscape-host-left-to-home-evaluated"
+                                  details:@{
+                    @"landscapeWorkspaceActive": @(presenter.landscapeWorkspaceActive),
+                    @"landscapeWorkspaceEverActive": @(presenter.landscapeWorkspaceEverActive),
+                    @"routerTransitionInFlight": @(self.routerTransitionInFlight),
+                    @"leftToHome": @(leftToHome),
+                    @"closes": @(leftToHome && landscapeWindow)
+                }
+                                 terminal:NO];
+            }
+            if (leftToHome && worker.context.coordinator != nil &&
+                landscapeWindow) {
+                [worker recordReportEvent:@"landscape-host-left-to-home"
+                                  details:@{
+                    @"frontmostBundleIdentifier":
+                        frontmostBundleIdentifier ?: @""
+                }
+                                 terminal:NO];
+                [self requestCloseWorker:worker
+                                  reason:@"landscape-host-left-to-home"];
+                continue;
+            }
             [worker handleFrontDisplayDidChange:frontDisplay];
         }
     };
@@ -730,6 +773,56 @@ static void MFFullscreenShrinkFixedFingerSample(
         }];
     }
     [self persistRootActiveSessionIndex];
+}
+
+// 453: the shell left the landscape workspace because the display turned
+// portrait. If the frontmost is already the home screen or another App, the
+// landscape host was left and the window closes now, about a second before
+// the front-display event that 452 waited for; the game rotating itself keeps
+// the window. The front-display observer stays as the fallback.
+- (void)handleLandscapeWorkspaceExitForReason:(NSString *)reason {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self handleLandscapeWorkspaceExitForReason:reason];
+        });
+        return;
+    }
+    MFSmallWindowService *router = self.router;
+    if (router == nil || self.context == nil ||
+        self.context.coordinator == nil) {
+        return;
+    }
+    NSString *frontmostBundleIdentifier = @"";
+    MFFrontmostApplicationResolutionState frontmostState =
+        MFResolveFrontmostApplication(&frontmostBundleIdentifier, NULL);
+    frontmostBundleIdentifier = frontmostBundleIdentifier ?: @"";
+    NSString *hostBundleIdentifier =
+        self.context.bootstrapUnderlayBundleIdentifier ?: @"";
+    NSString *ownBundleIdentifier = self.context.bundleIdentifier ?: @"";
+    BOOL unlocked = MFResolveSystemLockState(NULL) ==
+        MFSystemLockStateResolutionUnlocked;
+    BOOL hostLeft =
+        frontmostState == MFFrontmostApplicationResolutionStateHome ||
+        (frontmostState == MFFrontmostApplicationResolutionStateApplication &&
+         frontmostBundleIdentifier.length > 0 &&
+         ![frontmostBundleIdentifier isEqualToString:hostBundleIdentifier] &&
+         ![frontmostBundleIdentifier isEqualToString:ownBundleIdentifier]);
+    BOOL closes = hostLeft && unlocked && !router.routerTransitionInFlight;
+    [self recordReportEvent:@"landscape-workspace-exited"
+                    details:@{
+        @"reason": reason ?: @"",
+        @"frontmostState": @(frontmostState),
+        @"frontmostBundleIdentifier": frontmostBundleIdentifier,
+        @"hostBundleIdentifier": hostBundleIdentifier,
+        @"unlocked": @(unlocked),
+        @"routerTransitionInFlight": @(router.routerTransitionInFlight),
+        @"closes": @(closes)
+    }
+                   terminal:NO];
+    if (closes) {
+        [router requestCloseWorker:self
+                            reason:@"landscape-host-left-to-home"];
+    }
 }
 
 - (void)handleFrontDisplayDidChange:(id)frontDisplay {

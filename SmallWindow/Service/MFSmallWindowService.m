@@ -666,6 +666,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
         (MFWorkspaceHandoffTransaction *)transaction
                                          pollIndex:(NSUInteger)pollIndex;
 - (void)handleFrontDisplayDidChange:(nullable id)frontDisplay;
+- (void)handleLandscapeWorkspaceExitForReason:(NSString *)reason;
 - (void)handleForegroundDisplayStateDidChangeNotification:
     (NSNotification *)notification;
 - (void)handleSceneHandle:(id)sceneHandle

@@ -172,7 +172,7 @@ int main(int argc,const char **argv){@autoreleasepool{
             p.contentLayoutProfiles[[NSString stringWithFormat:@"1:%d",!wide]]=@{@"x":@.85,@"y":@.5,@"scale":@.8};
             [p finalReflowWorkspaceChanged:YES orientationChanged:YES];near(physicalLeft(p),expected);
             NSString*x=MFShellLandscapeGeometryComponent(@"CenterXRatio",p.targetContentSize);
-            Prefs[x]=@.65;Prefs[MFShellLandscapeGeometryComponent(@"Scale",p.targetContentSize)]=@.8;
+            Prefs[x]=@.65;Prefs[MFShellLandscapeGeometryComponent(@"Scale",p.targetContentSize)]=@.8;Prefs[MFShellLandscapeGeometryComponent(@"ScaleRevision",p.targetContentSize)]=@451; /* 452: a scale chosen after the revision is kept; without it the stored scale resets once */
             [p finalReflowWorkspaceChanged:NO orientationChanged:NO];near(MFSmallWindowPhysicalPointForView(p.overlayWindow.rootViewController.view,p.normalCenter).x,852*.65);near(p.currentScale,.8);
             p.compact=YES;[p finalReflowWorkspaceChanged:NO orientationChanged:NO];near(p.shellView.center.x,p.compactCenter.x);
             p.compact=NO;[p finalReflowWorkspaceChanged:NO orientationChanged:NO];near(MFSmallWindowPhysicalPointForView(p.overlayWindow.rootViewController.view,p.normalCenter).x,852*.65);

@@ -38,6 +38,10 @@ typedef void (^MFSmallWindowInteractionEventHandler)(
 @property (nonatomic, copy, nullable) dispatch_block_t hideAtEdgeRequestHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t fullscreenRequestHandler;
 @property (nonatomic, copy, nullable) dispatch_block_t closeRequestHandler;
+// Called (asynchronously on main) when a display change takes this shell
+// out of the landscape workspace, before the front display reports where the
+// user went; the worker decides whether the landscape host was left (453).
+@property (nonatomic, copy, nullable) void (^landscapeWorkspaceExitHandler)(NSString *reason);
 @property (nonatomic, copy, nullable) dispatch_block_t
     keyboardDismissRequestHandler;
 @property (nonatomic, copy, nullable) MFSmallWindowInteractionEventHandler
@@ -76,6 +80,11 @@ typedef void (^MFSmallWindowInteractionEventHandler)(
 @property (nonatomic, assign, getter=isQuickSessionDockTransitionActive)
     BOOL quickSessionDockTransitionActive;
 @property (nonatomic, assign, readonly) BOOL landscapeWorkspaceActive;
+// YES once this attachment has been laid out in the landscape workspace, and
+// still YES after a display change moved it out (the home screen is
+// portrait, so the live flag is already NO when the front display reports
+// the home screen). Reset when the host view is detached (452).
+@property (nonatomic, assign, readonly) BOOL landscapeWorkspaceEverActive;
 @property (nonatomic, assign, readonly) BOOL liveFullscreenPresentation;
 // Visual-only yield; the Scene and execution protection remain retained.
 - (BOOL)yieldEmptyFullscreenCanvasToNativeTarget;

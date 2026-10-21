@@ -36,6 +36,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)handleSystemTopDragState:(UIGestureRecognizerState)state
                       translation:(CGPoint)translation;
 
+// 463 (B35): the carrier window never rotates with UIKit. A display
+// orientation change under a shell schedules a reconcile that re-bases the
+// mounted keyboard through the display-basis geometry; a mapping that cannot
+// be re-based dismisses the keyboard instead (462's rule as the fallback).
+// Returns YES when a keyboard was mounted and a reconcile was scheduled.
+- (BOOL)handleDisplayChangeForReason:(NSString *)reason;
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;
 
 @end

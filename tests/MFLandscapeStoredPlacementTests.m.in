@@ -7,7 +7,7 @@
 #include <assert.h>
 #include <math.h>
 static NSMutableDictionary *Prefs;
-static CGRect Display;
+static CGRect Display,Safe;
 static NSUInteger Writes;
 static BOOL Stable=YES;
 static CGFloat const MFSmallWindowMinimumScale=.4,MFSmallWindowMaximumScale=1.12;
@@ -31,7 +31,7 @@ static CGFloat MFClamp(CGFloat v,CGFloat lo,CGFloat hi){return fmin(fmax(v,lo),h
 @implementation Window @end
 static CGPoint MFSmallWindowPhysicalPointForView(View*v,CGPoint p){(void)v;return p;}
 static CGPoint MFSmallWindowViewPointForPhysicalPoint(View*v,CGPoint p){(void)v;return p;}
-static CGRect MFSmallWindowPhysicalSafeBoundsForView(View*v){(void)v;return Display;}
+static CGRect MFSmallWindowPhysicalSafeBoundsForView(View*v){(void)v;return CGRectIsEmpty(Safe)?Display:Safe;}
 static CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(NSString*c,NSString*b,CGFloat d){(void)b;return Prefs[c]?[Prefs[c] doubleValue]:d;}
 static BOOL MFSetSmallWindowGlobalGeometryPreferenceValues(NSDictionary<NSString*,NSNumber*>*v){[Prefs addEntriesFromDictionary:v];Writes++;return YES;}
 /* LANDSCAPE_COMPONENT */
@@ -66,11 +66,12 @@ int main(void){@autoreleasepool{
     NSString*yKey=MFShellLandscapeGeometryComponent(@"CenterYRatio",p.targetContentSize);
     NSString*sKey=MFShellLandscapeGeometryComponent(@"Scale",p.targetContentSize);
     NSString*rKey=MFShellLandscapeGeometryComponent(@"HorizontalGapRevision",p.targetContentSize);
+    NSString*sRev=MFShellLandscapeGeometryComponent(@"ScaleRevision",p.targetContentSize);
     double legacy=d.x+122+g.availableSlotFrame.width*.5;
     double avatarRight=g.quickDockRailFrame.x+(g.quickDockRailFrame.width+g.landscapeDockAvatarDiameter)*.5;
     double roleScale=scaleIndex?.8:1;
     double oldGap=legacy-g.shellSize.width*roleScale*.5-avatarRight;
-    Prefs=[@{xKey:@((legacy-d.x)/d.width),yKey:@.42,sKey:@(roleScale),@"CenterXRatio":@.7,@"MiniCenterYRatio":@.8} mutableCopy];Writes=0;
+    Prefs=[@{xKey:@((legacy-d.x)/d.width),yKey:@.42,sKey:@(roleScale),sRev:@451,@"CenterXRatio":@.7,@"MiniCenterYRatio":@.8} mutableCopy];Writes=0;
     p.normalCenter=CGPointMake(g.lightweightCenter.x,g.lightweightCenter.y);
     [p reloadGlobalLightweightGeometry];
     near(p.normalCenter.x-g.shellSize.width*roleScale*.5-avatarRight,oldGap*.5);
@@ -80,15 +81,15 @@ int main(void){@autoreleasepool{
     double once=p.normalCenter.x;[p reloadGlobalLightweightGeometry];near(p.normalCenter.x,once);assert(Writes==1);
     // An intentional edit, including a move back to the former position, stays put.
     Prefs[xKey]=@((legacy-d.x)/d.width);[p reloadGlobalLightweightGeometry];near(p.normalCenter.x,legacy);
-    Prefs=[@{xKey:@.65,yKey:@.42,sKey:@(roleScale)} mutableCopy];Writes=0;[p reloadGlobalLightweightGeometry];
+    Prefs=[@{xKey:@.65,yKey:@.42,sKey:@(roleScale),sRev:@451} mutableCopy];Writes=0;[p reloadGlobalLightweightGeometry];
     near(p.normalCenter.x,d.x+d.width*.65);assert([Prefs[rKey] intValue]==348);
     // A 347 placement that already took effect is not halved a second time.
-    Prefs=[@{xKey:@((g.lightweightCenter.x-d.x)/d.width),sKey:@1} mutableCopy];Writes=0;[p reloadGlobalLightweightGeometry];near(p.normalCenter.x,g.lightweightCenter.x);
+    Prefs=[@{xKey:@((g.lightweightCenter.x-d.x)/d.width),sKey:@1,sRev:@451} mutableCopy];Writes=0;[p reloadGlobalLightweightGeometry];near(p.normalCenter.x,g.lightweightCenter.x);
     // New/empty settings use the new default; no reset of portrait/Mini profiles.
     Prefs=[NSMutableDictionary new];Writes=0;p.normalCenter=CGPointMake(g.lightweightCenter.x,g.lightweightCenter.y);[p reloadGlobalLightweightGeometry];near(p.normalCenter.x,g.lightweightCenter.x);
     // A retained scale without a saved X must use the new visible LEFT edge,
     // not a center calculated for scale=1 which would widen the gap again.
-    Prefs=[@{sKey:@(roleScale),yKey:@.42} mutableCopy];Writes=0;
+    Prefs=[@{sKey:@(roleScale),sRev:@451,yKey:@.42} mutableCopy];Writes=0;
     p.normalCenter=CGPointMake(g.lightweightCenter.x,g.lightweightCenter.y);
     [p reloadGlobalLightweightGeometry];
     near(p.normalCenter.x-g.shellSize.width*roleScale*.5-avatarRight,g.landscapeDockVisibleGap);
@@ -99,5 +100,34 @@ int main(void){@autoreleasepool{
     // Provisional display geometry cannot persist a migration.
     Prefs=[@{xKey:@((legacy-d.x)/d.width)} mutableCopy];Writes=0;Stable=NO;[p reloadGlobalLightweightGeometry];assert(Writes==0);Stable=YES;
   }
-  puts("PASS actual Presenter restore: saved 346 default gap halves, scale/Y/portrait/Mini preserved, 347 not re-halved, user moves preserved, repeat/reopen idempotent, provisional write rejected");
+  // 451: the landscape workspace slot (display minus 5pt margins, 383pt tall) is
+  // the scale ceiling; the safe area keeps the 21pt home-indicator inset and
+  // clamped every restore to (372-10)/383 = 0.945, which was then persisted as
+  // if the user had chosen it. That artifact restores to the default once.
+  {
+    Display=CGRectMake(0,0,852,393);Safe=CGRectMake(59,0,734,372);
+    MFSmallWindowGeometryRect d={0,0,852,393};
+    MFSmallWindowPresentationGeometry g=MFSmallWindowCalculatePresentationGeometry(d,d,(MFSmallWindowGeometrySize){393,852},1,.5,.5,-1);
+    Presenter*p=[Presenter new];p.overlayWindow=[Window new];p.overlayWindow.screen=[Screen new];p.overlayWindow.screen.coordinateSpace=[View new];
+    p.overlayWindow.screen.coordinateSpace.bounds=Display;p.overlayWindow.rootViewController=[Controller new];p.overlayWindow.rootViewController.view=[View new];
+    p.shellView=[View new];p.shellView.bounds=CGRectMake(0,0,g.shellSize.width,g.shellSize.height);
+    p.geometryBundleIdentifier=@"com.tencent.xin";p.landscapeWorkspaceActive=YES;p.targetContentSize=CGSizeMake(393,852);p.presentationGeometry=g;
+    NSString*xKey=MFShellLandscapeGeometryComponent(@"CenterXRatio",p.targetContentSize);
+    NSString*rKey=MFShellLandscapeGeometryComponent(@"HorizontalGapRevision",p.targetContentSize);
+    NSString*sKey=MFShellLandscapeGeometryComponent(@"Scale",p.targetContentSize);
+    NSString*sRev=MFShellLandscapeGeometryComponent(@"ScaleRevision",p.targetContentSize);
+    // a. nothing stored: full height, nothing written
+    Prefs=[@{xKey:@.2433,rKey:@348} mutableCopy];Writes=0;[p reloadGlobalLightweightGeometry];near(p.currentScale,1);assert(Writes==0);
+    // b. any pre-451 stored scale (here the persisted 0.945 clamp) restores to 1 and is rewritten once with its revision
+    Prefs[sKey]=@(362.0/383.0);Writes=0;[p reloadGlobalLightweightGeometry];near(p.currentScale,1);
+    assert(Writes==1&&[Prefs[sRev] intValue]==451&&fabs([Prefs[sKey] doubleValue]-1)<.0001);
+    Writes=0;[p reloadGlobalLightweightGeometry];near(p.currentScale,1);assert(Writes==0);
+    // c. a scale chosen after 451 is kept; a pre-451 0.8 is reset like the artifact
+    Prefs[sKey]=@.8;[Prefs removeObjectForKey:sRev];Writes=0;[p reloadGlobalLightweightGeometry];near(p.currentScale,1);assert(Writes==1&&[Prefs[sRev] intValue]==451);
+    Prefs[sKey]=@.8;Prefs[sRev]=@451;Writes=0;[p reloadGlobalLightweightGeometry];near(p.currentScale,.8);assert(Writes==0);
+    // d. a stored scale above the slot is bounded by the slot, not by the safe area
+    Prefs[sKey]=@1.1;[p reloadGlobalLightweightGeometry];near(p.currentScale,1);
+    Safe=CGRectZero;
+  }
+  puts("PASS actual Presenter restore: saved 346 default gap halves, scale/Y/portrait/Mini preserved, 347 not re-halved, user moves preserved, repeat/reopen idempotent, provisional write rejected, 451 slot ceiling and clamp-artifact reset");
 }return 0;}

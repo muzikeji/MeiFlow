@@ -10,6 +10,25 @@ int main(void){
  assert(MFSmallWindowVerticalSlotCount(52,383)==7);
  assert(MFSmallWindowVerticalSlotCount(52,317)==6);
  assert(MFSmallWindowVerticalSlotCount(40,270)==6);
+ // 450: the landscape Dock rail (52pt wide, avatars <=41.4pt) shows at most eight
+ // 44pt slots; seven left 13pt between avatars on the 383pt rail, nine would
+ // drop the slot under the 44pt touch target.
+ assert(MFSmallWindowDockVerticalSlotCount(383)==8);
+ assert(MFSmallWindowDockVerticalSlotCount(351)==7);
+ assert(MFSmallWindowDockVerticalSlotCount(300)==6);
+ assert(MFSmallWindowDockVerticalSlotCount(1000)==8);
+ assert(MFSmallWindowDockVerticalSlotCount(0)==1);
+ // 460 (B34): the root-view-to-display mapping of the last committed landscape
+ // layout is compared with the current one; a rotation that completed after an
+ // early reflow turns identity into 180° and must relayout. Sub-point noise
+ // from the coordinate conversion is not a change.
+ assert(MFSmallWindowRotationBasisAgrees(1,0,0,1, 1,0,0,1));
+ assert(!MFSmallWindowRotationBasisAgrees(1,0,0,1, -1,0,0,-1));
+ assert(MFSmallWindowRotationBasisAgrees(0,1,-1,0, 0,1,-1,0));
+ assert(!MFSmallWindowRotationBasisAgrees(0,1,-1,0, 0,-1,1,0));
+ assert(MFSmallWindowRotationBasisAgrees(1,0,0,1, 0.9999,0.0001,-0.0001,1.0001));
+ assert(!MFSmallWindowRotationBasisAgrees(1,0,0,1, NAN,0,0,1));
+ near(383.0/MFSmallWindowDockVerticalSlotCount(383),47.875);
  near(MFSmallWindowVerticalSlotPitch(40,383)*8,383);
  for(int landscape=0;landscape<2;landscape++)for(int target=0;target<2;target++){
   MFSmallWindowGeometryRect d=landscape?(MFSmallWindowGeometryRect){0,0,852,393}:(MFSmallWindowGeometryRect){0,0,393,852};

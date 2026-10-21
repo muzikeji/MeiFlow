@@ -579,6 +579,27 @@
         MFSmallWindowOpenRouteName(openRoute)] ?: @"rejected";
     resolutionDetails[@"ownerDecision"] = ownerDecision;
     resolutionDetails[@"directExistingSceneContractAvailable"] = @(directExistingSceneContractAvailable);
+    if ((exactExistingBackgroundTask || exactRetainedBackgroundTask) && uniqueIdentity) {
+        // 456 (B32): which condition kept an exact background Scene off the
+        // direct route (Douyin took the cross-aspect bootstrap with a
+        // lifecycle identical to WeChat's).
+        NSDictionary<NSString *, id> *gate =
+            [MFExistingSceneSessionProvider resumeGateDiagnosticsForScene:targetScene
+                                                                   handle:targetHandle
+                                                            clientProcess:targetClientProcess];
+        resolutionDetails[@"existingSceneResumeGate"] = gate;
+        if (![gate[@"canResume"] boolValue]) {
+            NSMutableArray<NSString *> *failed = [NSMutableArray array];
+            for (NSString *key in @[@"mainThread", @"identifierValid", @"identifierMatchesHandle",
+                                    @"handleSceneMatches", @"clientProcessMatches", @"managerSceneMatches",
+                                    @"legacy", @"processRunning", @"notForeground", @"geometryValid",
+                                    @"updateTransactionClassPresent"]) {
+                if (![gate[key] boolValue]) [failed addObject:key];
+            }
+            NSLog(@"[MeiFlow] small-window existing-scene-resume-gate-v456 bundle=%@ failed=%@ settings=%@ orientation=%@",
+                  bundleIdentifier ?: @"", [failed componentsJoinedByString:@","], gate[@"settingsClass"], gate[@"orientation"]);
+        }
+    }
     resolutionDetails[@"directColdSceneContractAvailable"] = @(directColdSceneContractAvailable);
     resolutionDetails[@"ownerDecisionReason"] = usesExactOwnerHandoff ?
         @"exact-current-workspace-scene-capability-verified" :
@@ -864,6 +885,14 @@
         MFSmallWindowCoordinator *callbackCoordinator = weakCallbackCoordinator;
         if ([self validateCallbackContext:context generation:callbackGeneration coordinator:callbackCoordinator]) {
             [self.router requestRoleChangeForWorker:self action:MFSmallWindowRoleActionYieldToWorkspace];
+        }
+    };
+    presenter.landscapeWorkspaceExitHandler = ^(NSString *exitReason) {
+        __strong typeof(weakSelf) self = weakSelf;
+        MFSmallWindowSessionContext *context = weakCallbackContext;
+        MFSmallWindowCoordinator *callbackCoordinator = weakCallbackCoordinator;
+        if ([self validateCallbackContext:context generation:callbackGeneration coordinator:callbackCoordinator]) {
+            [self handleLandscapeWorkspaceExitForReason:exitReason];
         }
     };
     presenter.minimizeRequestHandler = ^{

@@ -158,6 +158,21 @@ MF_LIVE_OBJECTS_TRACK(MFSmallWindowShellRootController)
         }
     });
 }
+// 461 (B34): the overlay window never rotates with UIKit (the launcher window
+// has been portrait-locked since 458). A 180° flip of a landscape App rotated
+// this window in two 90° parts through the portrait size: that animation was
+// the black canvas with a shell open, and each part re-laid the shell out.
+// The window stays in the screen's fixed coordinate space; the landscape
+// placement already goes through the display-space helpers (physical points,
+// safe bounds, basis transforms, resize vectors), so a flip repositions the
+// shell through the front-display and bridge events without any window
+// animation.
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskPortrait;
+}
+- (BOOL)shouldAutorotate {
+    return NO;
+}
 
 @end
 
@@ -274,6 +289,7 @@ MF_LIVE_OBJECTS_TRACK(MFSmallWindowShellRootController)
 @property (nonatomic, assign) NSUInteger lightweightSystemTargetGeneration;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *lightweightSystemRegistrationDetails;
 @property (nonatomic, assign, readwrite) BOOL landscapeWorkspaceActive;
+@property (nonatomic, assign, readwrite) BOOL landscapeWorkspaceEverActive;
 @property (nonatomic, assign) UIInterfaceOrientation
     landscapeWorkspaceOrientation;
 @property (nonatomic, assign) CGRect landscapeDisplayBounds;
@@ -316,6 +332,10 @@ MF_LIVE_OBJECTS_TRACK(MFSmallWindowShellRootController)
     *displayCoordinateMappingDetails;
 @property (nonatomic, assign) BOOL displayWorkspaceReflowInProgress;
 @property (nonatomic, assign) BOOL displayWorkspaceReflowPending;
+// 460 (B34): mapping of the last committed landscape layout; a different
+// mapping at the next scene-size update forces a relayout.
+@property (nonatomic, assign) CGAffineTransform committedDisplayMappingTransform;
+@property (nonatomic, assign) BOOL committedDisplayMappingValid;
 @property (nonatomic, assign) BOOL hiddenBootstrapDisplayReflowAuthorized;
 @property (nonatomic, copy) NSString *displayWorkspaceEvidenceSignature;
 
@@ -358,6 +378,9 @@ MF_LIVE_OBJECTS_TRACK(MFSmallWindowShellRootController)
 - (void)reconcileQuickSessionDockJointEnvelopeAnimated:(BOOL)animated;
 - (CGAffineTransform)shellTransformForScale:(CGFloat)scale;
 - (void)updateForSceneSize:(CGSize)size reason:(NSString *)reason;
+- (void)recordDisplayWorkspaceReflowOutcome:(NSString *)outcome
+                                     reason:(NSString *)reason
+                                    details:(NSDictionary<NSString *, id> *)details;
 - (void)schedulePendingContentLayout;
 - (void)rememberContentLayoutProfile;
 - (MFSmallWindowPresentationGeometry)currentPresentationGeometryForDisplayBounds:
@@ -2428,12 +2451,40 @@ static NSString *MFSmallWindowInputContractName(
             self.overlayWindow.rootViewController.view, self.normalCenter);
         CGRect safe = MFSmallWindowPhysicalSafeBoundsForView(self.overlayWindow.rootViewController.view);
         CGSize shellSize = self.shellView.bounds.size;
+        // 451: the landscape workspace slot (display minus 5pt margins, the
+        // same ceiling the geometry engine laid the shell out for) bounds the
+        // scale. The safe area keeps the 21pt home-indicator inset, so clamping
+        // to it shrank every restore to (372 - 10) / 383 = 0.945 and the
+        // window never came back full height (device 2026-10-20). The safe
+        // area stays the fallback while the geometry is not valid.
+        MFSmallWindowGeometryRect slot = self.presentationGeometry.availableSlotFrame;
+        BOOL slotValid = self.presentationGeometry.valid && slot.width > 0.0 && slot.height > 0.0;
+        CGFloat ceilingWidth = slotValid ? slot.width : safe.size.width - 10.0;
+        CGFloat ceilingHeight = slotValid ? slot.height : safe.size.height - 10.0;
         CGFloat maximumScale = MAX(MFSmallWindowMinimumScale,
-            MIN(MFSmallWindowMaximumScale, MIN((safe.size.width - 10.0) / shellSize.width,
-                                               (safe.size.height - 10.0) / shellSize.height)));
-        self.currentScale = MFClamp(MFSmallWindowGlobalGeometryPreferenceCGFloat(
-            MFShellLandscapeGeometryComponent(@"Scale", self.targetContentSize), self.geometryBundleIdentifier, 1.0),
-            MFSmallWindowMinimumScale, maximumScale);
+            MIN(MFSmallWindowMaximumScale, MIN(ceilingWidth / shellSize.width,
+                                               ceilingHeight / shellSize.height)));
+        NSString *scaleComponent = MFShellLandscapeGeometryComponent(@"Scale", self.targetContentSize);
+        NSString *scaleRevisionComponent = MFShellLandscapeGeometryComponent(@"ScaleRevision", self.targetContentSize);
+        CGFloat storedScale = MFSmallWindowGlobalGeometryPreferenceCGFloat(scaleComponent, self.geometryBundleIdentifier, 1.0);
+        CGFloat scaleRevision = MFSmallWindowGlobalGeometryPreferenceCGFloat(scaleRevisionComponent, self.geometryBundleIdentifier, 0);
+        // The old clamp was persisted as if the user had chosen it, and the
+        // safe area it was computed from is not reproducible at restore time
+        // (device 2026-10-20: the layout guide was not laid out yet, so a
+        // value-based match never fired). A stored scale from before this
+        // revision therefore restores to the default once and the revision is
+        // written; scales chosen after that are kept (user decision: the
+        // landscape placement defaults to full height).
+        BOOL legacyScale = (!isfinite(scaleRevision) || scaleRevision < 451) &&
+            isfinite(storedScale) && fabs(storedScale - 1.0) > 0.0005;
+        if (legacyScale) storedScale = 1.0;
+        self.currentScale = MFClamp(storedScale, MFSmallWindowMinimumScale, maximumScale);
+        if (legacyScale) {
+            BOOL written = MFSetSmallWindowGlobalGeometryPreferenceValues(@{scaleComponent: @(self.currentScale),
+                                                                             scaleRevisionComponent: @451});
+            NSLog(@"[MeiFlow] landscape-scale-restore-v451 bundle=%@ legacyScale=%.4f restored=%.4f profileCommitted=%d",
+                self.geometryBundleIdentifier, MFSmallWindowGlobalGeometryPreferenceCGFloat(scaleComponent, self.geometryBundleIdentifier, 1.0), self.currentScale, written);
+        }
         NSString *xComponent = MFShellLandscapeGeometryComponent(@"CenterXRatio", self.targetContentSize);
         NSString *revisionComponent = MFShellLandscapeGeometryComponent(@"HorizontalGapRevision", self.targetContentSize);
         CGFloat savedX = MFSmallWindowGlobalGeometryPreferenceCGFloat(xComponent, self.geometryBundleIdentifier, NAN);
@@ -2518,7 +2569,19 @@ static NSString *MFSmallWindowInputContractName(
         }
         return NO;
     }
-    CGRect sceneBounds = windowScene.coordinateSpace.bounds;
+    // 459 (B34): SpringBoard's main scene coordinate space lagged the display
+    // on the device (2026-10-20 17:47:11: scene 852×393 on a 393×852 home
+    // screen), so the overlay window was built in the wrong space and the
+    // portrait layout fell 90° off until the input contract failed.
+    // 461: the window is portrait-locked and built in the screen's fixed
+    // coordinate space; the lightweight (portrait-display) layout works in
+    // that same space, the landscape workspace converts through the display.
+    UIScreen *attachScreen = windowScene.screen ?: UIScreen.mainScreen;
+    CGRect windowFixedBounds = attachScreen.fixedCoordinateSpace.bounds;
+    if (CGRectIsEmpty(windowFixedBounds)) {
+        windowFixedBounds = windowScene.coordinateSpace.bounds;
+    }
+    CGRect sceneBounds = windowFixedBounds;
     CGSize nativeHostSize = hostView.bounds.size;
     if (CGRectIsEmpty(sceneBounds) ||
         nativeHostSize.width <= 0.0 || nativeHostSize.height <= 0.0) {
@@ -2532,16 +2595,30 @@ static NSString *MFSmallWindowInputContractName(
     MFOpenTimelineMark(@"attach:start");
     MFPassThroughWindow *window = [[MFPassThroughWindow alloc]
         initWithWindowScene:windowScene];
-    window.frame = sceneBounds;
+    window.frame = windowFixedBounds;
     window.backgroundColor = UIColor.clearColor;
+    // 455 (B32): same as the launcher window — an opaque-flagged transparent
+    // window snapshots black while UIKit rotates it with SpringBoard's scene.
+    window.opaque = NO;
     window.windowLevel = MFSmallWindowStablePresentationBaseWindowLevel();
     window.accessibilityIdentifier = MFSmallWindowShellWindowAccessibilityIdentifier;
 
     MFSmallWindowShellRootController *rootController = [MFSmallWindowShellRootController new];
     rootController.view.backgroundColor = UIColor.clearColor;
+    rootController.view.opaque = NO;
     rootController.view.frame = window.bounds;
     window.rootViewController = rootController;
     window.passThroughBackgroundView = rootController.view;
+    if (!CGSizeEqualToSize(window.bounds.size, windowFixedBounds.size)) {
+        [self recordDisplayWorkspaceReflowOutcome:@"overlay-window-display-mismatch"
+                                           reason:@"attach"
+                                          details:@{
+            @"windowBounds": NSStringFromCGRect(window.bounds),
+            @"fixedBounds": NSStringFromCGRect(windowFixedBounds),
+            @"displayBounds": NSStringFromCGRect(attachScreen.coordinateSpace.bounds),
+            @"sceneBounds": NSStringFromCGRect(windowScene.coordinateSpace.bounds)
+        }];
+    }
     MFOpenTimelineMark(@"attach:window");
 
     NSString *geometryBundleIdentifier = request.bundleIdentifier ?: @"";
@@ -2982,12 +3059,15 @@ static NSString *MFSmallWindowInputContractName(
     self.targetContentSize = targetContentSize;
     self.portraitLandscapeCardActive = portraitLandscapeCardActive;
     self.landscapeWorkspaceActive = landscapeWorkspaceActive;
+    if (landscapeWorkspaceActive) self.landscapeWorkspaceEverActive = YES;
     self.landscapeWorkspaceOrientation = displayOrientation;
     self.landscapeDisplayBounds = displayBounds;
     self.landscapeWorkspaceGeometry = landscapeGeometry;
     self.presentationGeometry = presentationGeometry;
     self.displayCoordinateMappingDetails = landscapeWorkspaceActive ?
         (initialDisplayMapping ?: @{}) : @{};
+    self.committedDisplayMappingValid = landscapeWorkspaceActive && displayCoordinateMappingReady;
+    self.committedDisplayMappingTransform = initialDisplayTransform;
     self.displayWorkspaceReflowPending = NO;
     self.hiddenBootstrapDisplayReflowAuthorized = NO;
     self.currentScale = lightweightGeometry.scale;
@@ -3102,6 +3182,24 @@ static NSString *MFSmallWindowInputContractName(
 
 - (void)updateForSceneSize:(CGSize)size {
     [self updateForSceneSize:size reason:@"scene-size-change"];
+}
+
+// 459 (B34): reflow outcomes were MFVerboseLog only, so the layouts made
+// during a flip could not be checked afterwards. Each outcome change and each
+// commit goes into the session record through the interaction event handler
+// directly: emitInteractionEvent: schedules a content layout pass, which
+// would re-enter the reflow.
+- (void)recordDisplayWorkspaceReflowOutcome:(NSString *)outcome
+                                     reason:(NSString *)reason
+                                    details:(NSDictionary<NSString *, id> *)details {
+    NSMutableDictionary<NSString *, id> *expanded = [details mutableCopy] ?: [NSMutableDictionary dictionary];
+    expanded[@"outcome"] = outcome ?: @"";
+    expanded[@"reason"] = reason ?: @"";
+    expanded[@"committed"] = @([outcome isEqualToString:@"committed"]);
+    MFSmallWindowInteractionEventHandler handler = self.interactionEventHandler;
+    if (handler != nil) {
+        handler(@"display-workspace-reflow", [expanded copy]);
+    }
 }
 
 - (void)reconcileDisplayWorkspaceForReason:(NSString *)reason {
@@ -3357,14 +3455,14 @@ static NSString *MFSmallWindowInputContractName(
     BOOL shrinkPreviewOwned=[self captureShrinkPreviewForReflowCard:&shrinkCard velocity:&shrinkVelocity
                                                          generation:&shrinkGeneration];
     @try {
-    CGSize previousSceneSize = self.overlayWindow.bounds.size;
-    if (!CGSizeEqualToSize(previousSceneSize, size)) {
-        self.overlayWindow.frame = CGRectMake(
-            0.0, 0.0, size.width, size.height);
-    }
-
     UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
     CGRect displayBounds = screen.coordinateSpace.bounds;
+    // 461 (B34): the overlay window is portrait-locked and keeps its fixed
+    // frame; `size` is the window's own size from a layout pass and sizes
+    // nothing. Display orientation changes reach this method through the
+    // front-display and bridge events and are detected below (orientation,
+    // display bounds, mapping).
+    CGSize previousSceneSize = self.overlayWindow.bounds.size;
     if (self.liveFullscreenPresentation) {
         if (!CGRectEqualToRect(displayBounds,self.fullscreenDisplayBounds)) {
             self.fullscreenDisplayBounds=displayBounds;
@@ -3403,6 +3501,14 @@ static NSString *MFSmallWindowInputContractName(
         if (![signature isEqualToString:
                 self.displayWorkspaceEvidenceSignature ?: @""]) {
             self.displayWorkspaceEvidenceSignature = signature;
+            [self recordDisplayWorkspaceReflowOutcome:@"deferred-orientation-bounds-transitional"
+                                               reason:reason
+                                              details:@{
+                @"orientationResolved": @(orientationResolved),
+                @"orientation": @(orientation),
+                @"displayBounds": NSStringFromCGRect(displayBounds),
+                @"sceneSize": NSStringFromCGSize(size)
+            }];
             MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=0 orientationResolved=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ failure=orientation-bounds-transitional clientSurfaceRotationApplied=0 businessMutation=0",
                   reason ?: @"unknown",
                   orientationResolved,
@@ -3439,6 +3545,17 @@ static NSString *MFSmallWindowInputContractName(
         if (![signature isEqualToString:
                 self.displayWorkspaceEvidenceSignature ?: @""]) {
             self.displayWorkspaceEvidenceSignature = signature;
+            [self recordDisplayWorkspaceReflowOutcome:@"deferred-presentation-role"
+                                               reason:reason
+                                              details:@{
+                @"displayBounds": NSStringFromCGRect(displayBounds),
+                @"sceneSize": NSStringFromCGSize(size),
+                @"presentationMode": @(self.presentationMode),
+                @"clientSurfaceFrozen": @(self.clientSurfaceFrozen),
+                @"quickDockTransition": @(self.quickSessionDockTransitionActive),
+                @"panTransition": @(panTransitionActive),
+                @"miniTransition": @(miniTransitionActive)
+            }];
             MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ presentation=%lu compact=%d edgeHidden=%d clientSurfaceFrozen=%d quickDockTransition=%d panTransition=%d miniTransition=%d failure=presentation-role-defers-reflow clientSurfaceRotationApplied=0 businessMutation=0",
                   reason ?: @"unknown",
                   (long)orientation,
@@ -3504,12 +3621,40 @@ static NSString *MFSmallWindowInputContractName(
         self.landscapeDisplayBounds, displayBounds);
     BOOL portraitCardChanged =
         self.portraitLandscapeCardActive != desiredPortraitLandscapeCard;
+    // 460 (B34): a reflow triggered by the foreground bridge before UIKit
+    // rotated the window placed the shell for that instant; after the
+    // rotation nothing else reads as changed, and the shell stayed on the far
+    // side (device 2026-10-20 18:06:14). The root-view-to-display mapping of
+    // the last commit is compared with the current one.
+    BOOL mappingChanged = NO;
+    if (desiredLandscapeWorkspace && self.landscapeWorkspaceActive &&
+        self.committedDisplayMappingValid) {
+        CGAffineTransform currentMapping = CGAffineTransformIdentity;
+        if (MFSmallWindowResolveDisplayTransformForView(
+                self.overlayWindow.rootViewController.view, screen,
+                &currentMapping, NULL)) {
+            CGAffineTransform committed = self.committedDisplayMappingTransform;
+            mappingChanged = !MFSmallWindowRotationBasisAgrees(
+                currentMapping.a, currentMapping.b, currentMapping.c, currentMapping.d,
+                committed.a, committed.b, committed.c, committed.d);
+        }
+    }
     if (!sceneSizeChanged && !workspaceChanged && !orientationChanged &&
-        !displayBoundsChanged && !portraitCardChanged && !contentChanged) {
+        !displayBoundsChanged && !portraitCardChanged && !contentChanged && !mappingChanged) {
         self.displayWorkspaceReflowPending = NO;
         // Root attachment/safe-area readiness can finish without a size change.
         [self reconcileQuickSessionDockJointEnvelopeAnimated:NO];
         return;
+    }
+    // 463 (B35): a display orientation change is handed to the keyboard
+    // carrier, which re-bases a mounted keyboard through its display-basis
+    // geometry (its window is portrait-locked since 463) and dismisses it
+    // only when the re-base cannot run.
+    BOOL keyboardDisplayChangeScheduled = NO;
+    if ((orientationChanged || displayBoundsChanged) &&
+        self.landscapeWorkspaceOrientation != UIInterfaceOrientationUnknown) {
+        keyboardDisplayChangeScheduled = [[MFKeyboardCarrierController sharedController]
+            handleDisplayChangeForReason:reason];
     }
 
     CGRect sceneBounds = self.overlayWindow.bounds;
@@ -3544,6 +3689,15 @@ static NSString *MFSmallWindowInputContractName(
             if (![signature isEqualToString:
                     self.displayWorkspaceEvidenceSignature ?: @""]) {
                 self.displayWorkspaceEvidenceSignature = signature;
+                [self recordDisplayWorkspaceReflowOutcome:@"deferred-landscape-mapping"
+                                                   reason:reason
+                                                  details:@{
+                    @"geometryReady": @(landscapeGeometry.valid),
+                    @"mappingReady": @(mappingResolved),
+                    @"displayBounds": NSStringFromCGRect(displayBounds),
+                    @"sceneSize": NSStringFromCGSize(size),
+                    @"mapping": mappingDetails ?: @{}
+                }];
                 MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ geometryReady=%d mappingReady=%d mapping=%@ failure=landscape-geometry-or-coordinate-mapping-unavailable clientSurfaceRotationApplied=0 businessMutation=0",
                       reason ?: @"unknown",
                       (long)orientation,
@@ -3692,11 +3846,14 @@ static NSString *MFSmallWindowInputContractName(
             convertPoint:physicalCenter
             fromCoordinateSpace:screen.coordinateSpace];
         self.landscapeWorkspaceActive = YES;
+        self.landscapeWorkspaceEverActive = YES;
         self.landscapeWorkspaceOrientation = orientation;
         self.landscapeDisplayBounds = displayBounds;
         self.landscapeWorkspaceGeometry = landscapeGeometry;
         self.portraitLandscapeCardActive = NO;
         self.displayCoordinateMappingDetails = mappingDetails ?: @{};
+        self.committedDisplayMappingTransform = displayTransform;
+        self.committedDisplayMappingValid = YES;
         self.currentScale = 1.0;
         self.quickSessionDockView.layoutAxis =
             MFQuickSessionDockLayoutAxisVertical;
@@ -3713,6 +3870,7 @@ static NSString *MFSmallWindowInputContractName(
         shellCenter = CGPointMake(
             lightweightGeometry.shellCenterX,
             lightweightGeometry.shellCenterY);
+        BOOL exitedLandscapeWorkspace = self.landscapeWorkspaceActive;
         self.landscapeWorkspaceActive = NO;
         self.landscapeWorkspaceOrientation = orientation;
         self.landscapeDisplayBounds = displayBounds;
@@ -3720,7 +3878,17 @@ static NSString *MFSmallWindowInputContractName(
             (MFSmallWindowLandscapeWorkspaceGeometry){0};
         self.portraitLandscapeCardActive =
             desiredPortraitLandscapeCard;
+        // 453: the display left landscape while this shell was hosted beside
+        // a landscape App. Hand the decision to the worker outside this
+        // layout pass; it runs about a second before the front display
+        // reports the home screen.
+        if (exitedLandscapeWorkspace && self.landscapeWorkspaceExitHandler != nil) {
+            void (^exitHandler)(NSString *) = self.landscapeWorkspaceExitHandler;
+            NSString *exitReason = reason ?: @"";
+            dispatch_async(dispatch_get_main_queue(), ^{ exitHandler(exitReason); });
+        }
         self.displayCoordinateMappingDetails = @{};
+        self.committedDisplayMappingValid = NO;
         self.currentScale = lightweightGeometry.scale;
         self.quickSessionDockView.layoutAxis =
             MFQuickSessionDockLayoutAxisHorizontal;
@@ -3813,6 +3981,26 @@ static NSString *MFSmallWindowInputContractName(
         NSStringFromCGRect(shellFrameAfter),
         NSStringFromCGRect(contentFrameAfter)];
     self.displayWorkspaceEvidenceSignature = signature;
+    [self recordDisplayWorkspaceReflowOutcome:@"committed"
+                                       reason:reason
+                                      details:@{
+        @"oldLandscapeWorkspace": @(oldLandscapeWorkspace),
+        @"newLandscapeWorkspace": @(desiredLandscapeWorkspace),
+        @"orientation": @(orientation),
+        @"displayBounds": NSStringFromCGRect(displayBounds),
+        @"sceneSize": NSStringFromCGSize(size),
+        @"windowBounds": NSStringFromCGRect(self.overlayWindow.bounds),
+        @"shellBefore": NSStringFromCGRect(shellFrameBefore),
+        @"shellAfter": NSStringFromCGRect(shellFrameAfter),
+        @"contentBefore": NSStringFromCGRect(contentFrameBefore),
+        @"contentAfter": NSStringFromCGRect(contentFrameAfter),
+        @"presentationScale": @(presentationScale),
+        @"mappingReady": @(!desiredLandscapeWorkspace || [mappingDetails[@"resolved"] boolValue]),
+        @"shellIdentityPreserved": @(shellIdentityPreserved),
+        @"hostIdentityPreserved": @(hostIdentityPreserved),
+        @"mappingChanged": @(mappingChanged),
+        @"keyboardDisplayChangeScheduled": @(keyboardDisplayChangeScheduled)
+    }];
     MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=1 stableDisplayBasis=1 oldLandscapeWorkspace=%d newLandscapeWorkspace=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ targetContentSize=%@ nativeHostSize=%@ shellBefore=%@ shellAfter=%@ contentBefore=%@ contentAfter=%@ presentationScale=%.6f mappingReady=%d shellIdentityPreserved=%d hostIdentityPreserved=%d inputContractSatisfied=%d clientSurfaceRotationApplied=0 businessMutation=presenter-layout-only",
           reason ?: @"unknown",
           oldLandscapeWorkspace,
@@ -5127,6 +5315,7 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     self.hostRevealed = NO;
     self.clientSurfaceFrozen = NO;
     self.landscapeWorkspaceActive = NO;
+    self.landscapeWorkspaceEverActive = NO;
     self.landscapeWorkspaceOrientation = UIInterfaceOrientationUnknown;
     self.landscapeDisplayBounds = CGRectZero;
     self.landscapeWorkspaceGeometry =
@@ -5137,6 +5326,7 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     self.targetContentSize = CGSizeZero;
     self.portraitLandscapeCardActive = NO;
     self.displayCoordinateMappingDetails = @{};
+    self.committedDisplayMappingValid = NO;
     self.displayWorkspaceReflowInProgress = NO;
     self.displayWorkspaceReflowPending = NO;
     self.hiddenBootstrapDisplayReflowAuthorized = NO;
