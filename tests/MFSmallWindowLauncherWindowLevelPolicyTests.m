@@ -4,7 +4,7 @@
 #include <stdio.h>
 
 #import "../SmallWindow/Interaction/MFSmallWindowLauncherController.h"
-#import "../SmallWindow/Service/MFSmallWindowEnvironment.h"
+#import "../SmallWindow/System/MFSmallWindowEnvironment.h"
 
 static void MFAssertOffset(
     MFSmallWindowLauncherWindowLevelState state,

@@ -651,18 +651,9 @@
 - (void)clearLegacyReportKeys {
 // Remove obsolete report keys from older releases; normal preferences are
 // intentionally left untouched.
-CFPreferencesSetAppValue(
-    MFSmallWindowProductionReportKey,
-    NULL,
-    MFSmallWindowPreferencesDomain
-);
-CFPreferencesSetAppValue(
-    MFSmallWindowProductionReportHistoryKey,
-    NULL,
-    MFSmallWindowPreferencesDomain
-);
-BOOL legacyReportKeysRemoved =
-    CFPreferencesAppSynchronize(MFSmallWindowPreferencesDomain);
+MFPreferencesSetValue((__bridge NSString *)MFSmallWindowProductionReportKey, nil);
+MFPreferencesSetValue((__bridge NSString *)MFSmallWindowProductionReportHistoryKey, nil);
+BOOL legacyReportKeysRemoved = MFPreferencesSynchronizeDomain(nil);
 NSLog(@"[MeiFlow] small-window report-store stage=legacy-keys-cleared synchronized=%@",
       legacyReportKeysRemoved ? @"yes" : @"no");
 }

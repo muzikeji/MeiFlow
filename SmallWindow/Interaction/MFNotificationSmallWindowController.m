@@ -34,35 +34,30 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
     ];
     NSArray<NSString *> *childSelectors =
         MFNotificationObjectGraphChildSelectors();
-    NSMutableArray<id> *queue = [NSMutableArray arrayWithObject:rootObject];
-    NSHashTable *visited = [NSHashTable hashTableWithOptions:
-        NSHashTableObjectPointerPersonality];
-    for (NSUInteger index = 0; index < queue.count && index < 28; index += 1) {
-        id object = queue[index];
-        if (object == nil || [visited containsObject:object]) {
-            continue;
-        }
-        [visited addObject:object];
+    __block NSString *sectionIdentifier = nil;
+    MFNotificationObjectGraphWalk(rootObject, 28, NSUIntegerMax,
+        ^BOOL(id object, __unused NSString *path, __unused NSUInteger depth,
+              __unused BOOL childrenAllowed, MFNotificationObjectGraphEnqueue enqueue) {
         for (NSString *selectorName in identifierSelectors) {
             id identifier = MFNotificationObjectByCallingSelector(
                 object, selectorName);
             if ([identifier isKindOfClass:NSString.class] &&
                 [(NSString *)identifier length] > 0) {
-                return identifier;
+                sectionIdentifier = identifier;
+                return NO;
             }
         }
         for (NSString *selectorName in childSelectors) {
             id child = MFNotificationObjectByCallingSelector(
                 object, selectorName);
-            if (child != nil && child != object &&
-                ![child isKindOfClass:NSString.class] &&
-                ![child isKindOfClass:NSNumber.class] &&
-                queue.count < 28) {
-                [queue addObject:child];
+            if (![child isKindOfClass:NSString.class] &&
+                ![child isKindOfClass:NSNumber.class]) {
+                enqueue(child, nil);
             }
         }
-    }
-    return nil;
+        return YES;
+    });
+    return sectionIdentifier;
 }
 
 @interface MFNotificationSmallWindowController ()

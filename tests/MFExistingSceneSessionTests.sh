@@ -22,7 +22,7 @@ cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -framework CoreGraphic
     -I "$MF_EXISTING_ROOT/tests/fixtures/ExistingSceneUIKit" -I "$MF_EXISTING_ROOT" -I "$MF_EXISTING_TMP" \
     -I "$MF_EXISTING_ROOT/SmallWindow/Core" -I "$MF_EXISTING_ROOT/SmallWindow/Geometry" \
     -I "$MF_EXISTING_ROOT/SmallWindow/Presentation" -I "$MF_EXISTING_ROOT/SmallWindow/Scene" \
-    -I "$MF_EXISTING_ROOT/SmallWindow/Service" \
+    -I "$MF_EXISTING_ROOT/SmallWindow/Service" -I "$MF_EXISTING_ROOT/SmallWindow/System" \
     "$MF_EXISTING_ROOT/tests/MFExistingSceneSessionTests.m" \
     "$MF_EXISTING_ROOT/SmallWindow/Core/MFSmallWindowRequest.m" \
     "$MF_EXISTING_ROOT/SmallWindow/Core/MFSmallWindowCoordinator.m" \

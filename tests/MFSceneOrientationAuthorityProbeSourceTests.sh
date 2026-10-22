@@ -8,7 +8,7 @@ MF_PROBE_HEADER="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOrientationAuthorityPr
 MF_WORKSPACE_OBSERVER="$MF_PROJECT_DIR/SmallWindow/Scene/MFWorkspaceRouteObserver.m"
 MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m"
 MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
-MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowEnvironment.m"
+MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowOverlayState.m"
 MF_POLICY="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOrientationEvidencePolicy.c"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 

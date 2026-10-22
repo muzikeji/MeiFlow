@@ -14,7 +14,7 @@ MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
 MF_SERVICE_SOURCE=$(mktemp /private/tmp/mf-small-window-hard-boundary.XXXXXX)
 # D20: the observers and handlers are installed by the composition root.
 MF_COMPOSITION_SOURCE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowComposition.m"
-trap 'rm -f "$MF_SERVICE_SOURCE"' EXIT HUP INT TERM
+trap 'rm -f "$MF_SERVICE_SOURCE" "$MF_ENVIRONMENT_HEADER" "$MF_ENVIRONMENT_SOURCE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" \
     > "$MF_SERVICE_SOURCE"
@@ -30,8 +30,11 @@ MF_LIGHTWEIGHT_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWind
 MF_SURFACE_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSurfaceLease.c"
 MF_PRESENTATION_GEOMETRY_SOURCE="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c"
 MF_CORNER_RECOGNIZER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m"
-MF_ENVIRONMENT_HEADER="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowEnvironment.h"
-MF_ENVIRONMENT_SOURCE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowEnvironment.m"
+# Audit D2 (2026-10-22): the environment is three units now; the pins below read them as one text.
+MF_ENVIRONMENT_HEADER=$(mktemp /private/tmp/mf-small-window-environment-header.XXXXXX)
+MF_ENVIRONMENT_SOURCE=$(mktemp /private/tmp/mf-small-window-environment-source.XXXXXX)
+cat "$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowSystemAdaptation.h" "$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowOverlayState.h" "$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowPreferences.h" > "$MF_ENVIRONMENT_HEADER"
+cat "$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowSystemAdaptation.m" "$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowOverlayState.m" "$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowPreferences.m" > "$MF_ENVIRONMENT_SOURCE"
 MF_TASK_BRIDGE_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
 MF_SCENE_EXECUTION_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneExecutionLease.m"
 MF_SCENE_PRESENTATION_LEASE_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFScenePresentationLease.m"

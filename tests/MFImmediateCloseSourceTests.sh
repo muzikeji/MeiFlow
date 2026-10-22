@@ -9,8 +9,8 @@ MF_PRESENTING="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowPresenting.
 MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
 MF_COORDINATOR_HEADER="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowCoordinator.h"
 MF_COORDINATOR="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowCoordinator.m"
-MF_ENVIRONMENT_HEADER="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowEnvironment.h"
-MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowEnvironment.m"
+MF_ENVIRONMENT_HEADER="$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowOverlayState.h"
+MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowOverlayState.m"
 MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-immediate-close.XXXXXX)
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM

@@ -9,6 +9,7 @@ trap 'rm -f "$MF_TEST_BINARY"' EXIT HUP INT TERM
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -framework Foundation -I "$MF_PROJECT_DIR" \
     "$MF_PROJECT_DIR/Runtime/MFAppClientFlags.m" \
+    "$MF_PROJECT_DIR/Runtime/MFPreferences.m" \
     "$MF_TEST_DIR/MFAppClientFlagsTests.m" \
     -o "$MF_TEST_BINARY"
 

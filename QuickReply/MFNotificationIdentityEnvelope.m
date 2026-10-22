@@ -291,28 +291,12 @@ MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatform platform, id rootObje
     NSArray<NSString *> *childSelectors =
         [MFNotificationObjectGraphChildSelectors()
             arrayByAddingObjectsFromArray:@[@"context", @"userInfo"]];
-    NSMutableArray<NSDictionary<NSString *, id> *> *queue =
-        [NSMutableArray arrayWithObject:@{
-            @"object": rootObject,
-            @"depth": @0
-        }];
-    NSHashTable *visited = [NSHashTable hashTableWithOptions:
-        NSHashTableObjectPointerPersonality];
     NSMutableArray<NSString *> *candidates = [NSMutableArray array];
 
-    for (NSUInteger index = 0;
-         index < queue.count &&
-             index < MFNotificationEnvelopeMaximumNodeCount;
-         index += 1) {
-        NSDictionary<NSString *, id> *entry = queue[index];
-        id object = entry[@"object"];
-        NSUInteger depth = [entry[@"depth"] unsignedIntegerValue];
-        if (object == nil || [visited containsObject:object]) {
-            continue;
-        }
-        [visited addObject:object];
-        resolution.visitedNodeCount += 1;
-
+    resolution.visitedNodeCount = MFNotificationObjectGraphWalk(rootObject,
+        MFNotificationEnvelopeMaximumNodeCount, MFNotificationEnvelopeMaximumDepth,
+        ^BOOL(id object, __unused NSString *path, __unused NSUInteger depth,
+              BOOL childrenAllowed, MFNotificationObjectGraphEnqueue enqueueChild) {
         if ([object isKindOfClass:NSDictionary.class]) {
             NSDictionary *dictionary = object;
             NSUInteger namespaceCount =
@@ -327,28 +311,22 @@ MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatform platform, id rootObje
                 }
             }
         }
-        if (depth >= MFNotificationEnvelopeMaximumDepth) {
+        if (!childrenAllowed) {
             resolution.traversalTruncated =
                 resolution.traversalTruncated ||
                 MFNotificationIdentityHasTraversableChild(
                     object, childSelectors);
-            continue;
+            return YES;
         }
 
         void (^enqueue)(id) = ^(id child) {
             if (!MFNotificationIdentityObjectIsTraversable(child) ||
-                child == object ||
-                queue.count >= MFNotificationEnvelopeMaximumNodeCount) {
-                if (MFNotificationIdentityObjectIsTraversable(child) &&
-                    child != object) {
-                    resolution.traversalTruncated = YES;
-                }
+                child == object) {
                 return;
             }
-            [queue addObject:@{
-                @"object": child,
-                @"depth": @(depth + 1)
-            }];
+            if (!enqueueChild(child, nil)) {
+                resolution.traversalTruncated = YES;
+            }
         };
 
         if ([object isKindOfClass:NSDictionary.class]) {
@@ -366,7 +344,7 @@ MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatform platform, id rootObje
                 enqueue(value);
                 childCount += 1;
             }
-            continue;
+            return YES;
         }
         if ([object isKindOfClass:NSArray.class]) {
             NSUInteger childCount = 0;
@@ -383,7 +361,7 @@ MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatform platform, id rootObje
                 enqueue(value);
                 childCount += 1;
             }
-            continue;
+            return YES;
         }
         for (NSString *selectorName in childSelectors) {
             id child = MFNotificationIdentityReadObject(
@@ -392,10 +370,8 @@ MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatform platform, id rootObje
                 enqueue(child);
             }
         }
-    }
-    if (queue.count > MFNotificationEnvelopeMaximumNodeCount) {
-        resolution.traversalTruncated = YES;
-    }
+        return YES;
+    });
     resolution.ambiguous = resolution.validEnvelopeCount != 1;
     if (!resolution.traversalTruncated &&
         resolution.validEnvelopeCount == 1 &&

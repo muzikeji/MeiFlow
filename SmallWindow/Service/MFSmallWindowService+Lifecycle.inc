@@ -303,6 +303,18 @@ static void MFFullscreenShrinkFixedFingerSample(
 // is one continuous card (see MFFullscreenShrinkTakeover). Returns YES when
 // SpringBoard's gesture should stay in flight until the live hand-over and
 // then finish as its own Home animation (MFHomeGestureContinuation).
+// The dylib's one preferences.changed observer re-posts on the main thread
+// (audit D18); this is the small window's response.
+- (void)handlePreferencesDidChangeNotification:(NSNotification *)notification {
+    (void)notification;
+    MFSmallWindowSynchronizePreferences();
+    [self.routingComponent.launcherController reloadPreferences];
+    [self reconcileKeyboardExternalizationStateForReason:@"preference-changed"];
+    if (!MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) {
+        [self closeActiveWindowWithReason:@"preference-disabled"];
+    }
+}
+
 - (BOOL)beginFullscreenShrinkTakeoverForGesture:(MFFullscreenShrinkGestureRecognizer *)gesture {
     NSString *bundleIdentifier = gesture.latchedBundleIdentifier;
     if (!NSThread.isMainThread || bundleIdentifier.length == 0) return NO;
@@ -382,13 +394,6 @@ static void MFFullscreenShrinkFixedFingerSample(
     // root's; every callback hands its event to one method here (audit D20).
     [MFSmallWindowComposition installForService:self];
 
-    CFNotificationCenterRef center = CFNotificationCenterGetDarwinNotifyCenter();
-    CFNotificationCenterAddObserver(center,
-                                    NULL,
-                                    MFSmallWindowServicePreferencesCallback,
-                                    MFSmallWindowPreferencesChangedNotification,
-                                    NULL,
-                                    CFNotificationSuspensionBehaviorDeliverImmediately);
     NSLog(@"[MeiFlow] small-window service stage=started fullscreenContract=%@",
           MFSystemWorkspaceOpenContractAvailable() ? @"available" : @"unavailable");
     if (self.routerMode) {

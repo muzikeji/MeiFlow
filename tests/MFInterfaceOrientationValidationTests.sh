@@ -9,7 +9,7 @@ python3 - "$MF_ORIENTATION_ROOT" "$MF_ORIENTATION_TMP/production.inc" <<'PY'
 from pathlib import Path
 import re, sys
 root = Path(sys.argv[1])
-env = (root / 'SmallWindow/Service/MFSmallWindowEnvironment.m').read_text()
+env = (root / 'SmallWindow/System/MFSmallWindowSystemAdaptation.m').read_text()
 provider = (root / 'SmallWindow/Scene/MFIOS17SceneSessionProvider.m').read_text()
 start = env.index('BOOL MFResolveMainDisplayInterfaceOrientation(')
 end = env.index('\nMFFrontmostApplicationResolutionState MFResolveFrontmostApplication(', start)

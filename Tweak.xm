@@ -21,7 +21,7 @@
 #import "QuickReply/MFWeChatQuickReplyEntry.h"
 #import "SmallWindow/Presentation/MFKeyboardCarrierController.h"
 #import "SmallWindow/Service/MFSmallWindowService.h"
-#import "SmallWindow/Service/MFSmallWindowEnvironment.h"
+#import "SmallWindow/System/MFSmallWindowEnvironment.h"
 #import "Runtime/MFSceneStateBridge.h"
 #import "Runtime/MFAppClientPolicy.h"
 #import "Runtime/MFAppClientFlags.h"

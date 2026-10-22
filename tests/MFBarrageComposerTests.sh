@@ -132,5 +132,5 @@ int main(void) { @autoreleasepool {
 EOF
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreFoundation \
     -I "$MF_ROOT/Barrage" -I "$MF_ROOT/Runtime" \
-    "$MF_ROOT/Barrage/MFBarrageComposer.m" "$MF_ROOT/Barrage/MFBarragePreferences.m" "$MF_ROOT/Barrage/MFBarrageCoalescer.m" "$MF_TMP/test.m" -o "$MF_TMP/test"
+    "$MF_ROOT/Barrage/MFBarrageComposer.m" "$MF_ROOT/Barrage/MFBarragePreferences.m" "$MF_ROOT/Runtime/MFPreferences.m" "$MF_ROOT/Barrage/MFBarrageCoalescer.m" "$MF_TMP/test.m" -o "$MF_TMP/test"
 "$MF_TMP/test"

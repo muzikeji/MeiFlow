@@ -14,6 +14,6 @@ cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT/
  "$MF_ROOT/tests/MFQuickItemDiscoveryLifetimeTests.m" "$MF_TMP/provider.o" \
  "$MF_ROOT/SmallWindow/Interaction/MFSmallWindowQuickItem.m" \
  "$MF_ROOT/Runtime/MFSmallWindowFunctionCatalog.m" \
- "$MF_ROOT/SmallWindow/Interaction/MFSmallWindowAppCatalog.m" -o "$MF_TMP/test"
+ "$MF_ROOT/SmallWindow/Interaction/MFSmallWindowAppCatalog.m" "$MF_ROOT/Runtime/MFPreferences.m" -o "$MF_TMP/test"
 if [ "$#" -eq 0 ]; then set -- queued in-flight current; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE" "$MF_TMP"; done

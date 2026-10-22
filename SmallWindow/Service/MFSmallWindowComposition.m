@@ -12,6 +12,7 @@
 #import "../../Runtime/MFSceneStateBridge.h"
 #import "../../Runtime/MFVerboseLogging.h"
 #import "../../Runtime/MFSystemLockState.h"
+#import "../../Runtime/MFPreferences.h"
 
 @implementation MFSmallWindowComposition
 
@@ -58,6 +59,11 @@
     // observer re-posts com.apple.springboard.lockstate on the main thread;
     // the launcher and the keyboard carrier observe the same notification.
     uint32_t lockRegistration = MFSystemLockStateStartObserving();
+    // One preferences.changed observation for the dylib (audit D18); the
+    // barrage cache and the App client flags observe the same notification.
+    MFPreferencesStartObservingChanges();
+    [notificationCenter addObserver:service selector:@selector(handlePreferencesDidChangeNotification:)
+        name:MFPreferencesDidChangeNotification object:nil];
     [notificationCenter addObserver:service selector:@selector(handleSystemLockStateDidChangeNotification:)
         name:MFSystemLockStateDidChangeNotification object:nil];
     NSLog(@"[MeiFlow] small-window lock-state stage=registered registrationStatus=%u tokenAvailable=%d stateSemanticsApplied=0 behaviorMutated=0",

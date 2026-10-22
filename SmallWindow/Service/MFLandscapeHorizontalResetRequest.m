@@ -1,4 +1,5 @@
 #import "MFLandscapeHorizontalResetRequest.h"
+#import "../../Runtime/MFPreferences.h"
 
 #import "Runtime/MFConstants.h"
 #import "Runtime/MFLandscapeHorizontalReset.h"
@@ -45,8 +46,7 @@ static void MFLandscapeHorizontalResetRequested(__unused CFNotificationCenterRef
 }
 
 - (id)copyValueForKey:(NSString *)key {
-    return CFBridgingRelease(CFPreferencesCopyAppValue((__bridge CFStringRef)key,
-                                                       (__bridge CFStringRef)self.domain));
+    return MFPreferencesCopyValueInDomain(self.domain, key);
 }
 
 - (BOOL)isFloatingActive {
@@ -61,7 +61,7 @@ static void MFLandscapeHorizontalResetRequested(__unused CFNotificationCenterRef
 
 - (void)handleRequest {
     NSAssert(NSThread.isMainThread, @"Landscape reset requests belong to SpringBoard main");
-    CFPreferencesAppSynchronize((__bridge CFStringRef)self.domain);
+    MFPreferencesSynchronizeDomain(self.domain);
     NSString *identifier = [self copyValueForKey:MFLandscapeHorizontalResetRequestKey];
     if (![identifier isKindOfClass:NSString.class] || identifier.length == 0 || identifier.length > 64) return;
     NSDictionary *result = [self copyValueForKey:MFLandscapeHorizontalResetResultKey];
@@ -113,9 +113,8 @@ static void MFLandscapeHorizontalResetRequested(__unused CFNotificationCenterRef
     }
     NSDictionary *result = @{@"requestIdentifier": self.pendingIdentifier ?: @"", @"status": status,
                              @"removedCount": @(removed), @"reason": reason ?: @"", @"at": NSDate.date};
-    CFPreferencesSetAppValue((__bridge CFStringRef)MFLandscapeHorizontalResetResultKey,
-                             (__bridge CFPropertyListRef)result, (__bridge CFStringRef)self.domain);
-    BOOL synced = CFPreferencesAppSynchronize((__bridge CFStringRef)self.domain);
+    MFPreferencesSetValueInDomain(self.domain, MFLandscapeHorizontalResetResultKey, result);
+    BOOL synced = MFPreferencesSynchronizeDomain(self.domain);
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                                          CFSTR(MF_NOTIFY_LANDSCAPE_HORIZONTAL_RESET_STATUS), NULL, NULL, true);
     NSLog(@"[MeiFlow] landscape-horizontal-reset stage=%@ removedCount=%lu reason=%@ synced=%d",

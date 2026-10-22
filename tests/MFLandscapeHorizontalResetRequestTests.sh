@@ -6,7 +6,7 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 TMP=$(mktemp -d /private/tmp/mf-horizontal-reset-request.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$ROOT" \
-    "$ROOT/SmallWindow/Service/MFLandscapeHorizontalResetRequest.m" \
+    "$ROOT/SmallWindow/Service/MFLandscapeHorizontalResetRequest.m" "$MF_PROJECT_DIR/Runtime/MFPreferences.m" \
     "$ROOT/tests/MFLandscapeHorizontalResetRequestTests.m" -o "$TMP/test"
 "$TMP/test"
 python3 - "$ROOT" <<'PY'

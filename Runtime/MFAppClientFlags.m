@@ -1,4 +1,5 @@
 #import "MFAppClientFlags.h"
+#import "MFPreferences.h"
 #import "MFConstants.h"
 
 static BOOL MFAppClientFlagsBool(id value, BOOL defaultValue) {
@@ -41,27 +42,24 @@ uint32_t MFAppClientFlagsPublish(MFAppClientFlags flags) {
 }
 
 static void MFAppClientFlagsPublishFromPreferences(void) {
-    CFStringRef domain = CFSTR(MF_PREFERENCES_DOMAIN);
-    CFPreferencesAppSynchronize(domain);
-    id verbose = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("DiagnosticsVerboseLogging"), domain));
-    id keyboard = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("KeyboardExternalizationEnabled"), domain));
-    id barrage = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("BarrageEnabled"), domain));
+    MFPreferencesSynchronize();
+    id verbose = MFPreferencesCopyValue(@"DiagnosticsVerboseLogging");
+    id keyboard = MFPreferencesCopyValue(@"KeyboardExternalizationEnabled");
+    id barrage = MFPreferencesCopyValue(@"BarrageEnabled");
     MFAppClientFlagsPublish(MFAppClientFlagsFromPreferenceValues(verbose, keyboard, barrage));
-}
-
-static void MFAppClientFlagsPreferencesChanged(__unused CFNotificationCenterRef center, __unused void *observer,
-                                               __unused CFNotificationName name, __unused const void *object,
-                                               __unused CFDictionaryRef userInfo) {
-    dispatch_async(dispatch_get_main_queue(), ^{ MFAppClientFlagsPublishFromPreferences(); });
 }
 
 void MFAppClientFlagsStartPublishing(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         MFAppClientFlagsPublishFromPreferences();
-        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL,
-                                        MFAppClientFlagsPreferencesChanged,
-                                        CFSTR("com.xcode.meiflow/preferences.changed"), NULL,
-                                        CFNotificationSuspensionBehaviorCoalesce);
+        // The dylib's one preferences.changed observer (audit D18); republish on
+        // the main thread as before.
+        MFPreferencesStartObservingChanges();
+        [NSNotificationCenter.defaultCenter addObserverForName:MFPreferencesDidChangeNotification object:nil
+                                                         queue:NSOperationQueue.mainQueue
+                                                    usingBlock:^(__unused NSNotification *notification) {
+            MFAppClientFlagsPublishFromPreferences();
+        }];
     });
 }

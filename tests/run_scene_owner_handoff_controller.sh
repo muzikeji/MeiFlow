@@ -13,6 +13,7 @@ cc -fobjc-arc -Wall -Wextra -Werror \
     -I"$MF_PROJECT_DIR/SmallWindow/Scene" \
     -I"$MF_PROJECT_DIR/SmallWindow/Presentation" \
     -I"$MF_PROJECT_DIR/SmallWindow/Service" \
+    -I"$MF_PROJECT_DIR/SmallWindow/System" \
     -DMF_SCENE_OWNER_HANDOFF_CONTROLLER_ENABLE_TEST_API=1 \
     -DMF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY=1 \
     -framework Foundation -framework QuartzCore \

@@ -16,13 +16,15 @@ MeiFlow_CFLAGS = -fobjc-arc -Wall -Wextra \
 	-I$(THEOS_PROJECT_DIR)/SmallWindow/Scene \
 	-I$(THEOS_PROJECT_DIR)/SmallWindow/Presentation \
 	-I$(THEOS_PROJECT_DIR)/SmallWindow/Interaction \
-	-I$(THEOS_PROJECT_DIR)/SmallWindow/Service
+	-I$(THEOS_PROJECT_DIR)/SmallWindow/Service \
+	-I$(THEOS_PROJECT_DIR)/SmallWindow/System
 
 MF_RUNTIME_FILES = \
 	Runtime/Diagnostics/MFDiagnosticIdentityReporter.m \
 	Runtime/MFAsyncOperationPolicy.c \
 	Runtime/MFRuntimeSupport.m \
 	Runtime/MFAppClientFlags.m \
+	Runtime/MFPreferences.m \
 	Runtime/MFInterprocessBridgeCore.m \
 	Runtime/MFSceneStateBridge.m \
 	Runtime/MFKeyboardStateBridge.m \
@@ -204,7 +206,9 @@ MF_SMALL_WINDOW_INTERACTION_FILES = \
 	SmallWindow/Interaction/MFNotificationSmallWindowController.m
 
 MF_SMALL_WINDOW_SERVICE_FILES = \
-	SmallWindow/Service/MFSmallWindowEnvironment.m \
+	SmallWindow/System/MFSmallWindowSystemAdaptation.m \
+	SmallWindow/System/MFSmallWindowOverlayState.m \
+	SmallWindow/System/MFSmallWindowPreferences.m \
 	Runtime/MFSystemLockState.m \
 	SmallWindow/Service/MFSmallWindowReportStore.m \
 	SmallWindow/Service/MFSmallWindowRouter.m \

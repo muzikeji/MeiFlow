@@ -1,4 +1,5 @@
 #import "MFSmallWindowAppCatalog.h"
+#import "../../Runtime/MFPreferences.h"
 #import "../../Runtime/MFConstants.h"
 
 NSString * const MFSmallWindowAppCatalogPreferencesDomain =
@@ -76,25 +77,15 @@ NSString *MFSmallWindowFunctionIdentifierFromQuickItemIdentifier(
 @implementation MFSmallWindowCFPreferencesCatalogStorage
 
 - (id)catalogValueForPreferencesDomain:(NSString *)preferencesDomain {
-    CFStringRef domain = (__bridge CFStringRef)preferencesDomain;
-    CFPreferencesAppSynchronize(domain);
-    CFPropertyListRef copiedValue = CFPreferencesCopyAppValue(
-        (__bridge CFStringRef)MFSmallWindowAppCatalogPreferenceKey,
-        domain
-    );
-    return copiedValue == NULL ? nil : CFBridgingRelease(copiedValue);
+    MFPreferencesSynchronizeDomain(preferencesDomain);
+    return MFPreferencesCopyValueInDomain(preferencesDomain, MFSmallWindowAppCatalogPreferenceKey);
 }
 
 - (BOOL)writeCatalogValue:(NSDictionary<NSString *, id> *)catalogValue
       forPreferencesDomain:(NSString *)preferencesDomain
                      error:(NSError **)error {
-    CFStringRef domain = (__bridge CFStringRef)preferencesDomain;
-    CFPreferencesSetAppValue(
-        (__bridge CFStringRef)MFSmallWindowAppCatalogPreferenceKey,
-        (__bridge CFPropertyListRef)catalogValue,
-        domain
-    );
-    BOOL synchronized = CFPreferencesAppSynchronize(domain);
+    MFPreferencesSetValueInDomain(preferencesDomain, MFSmallWindowAppCatalogPreferenceKey, catalogValue);
+    BOOL synchronized = MFPreferencesSynchronizeDomain(preferencesDomain);
     if (!synchronized && error != NULL) {
         *error = [NSError
             errorWithDomain:MFSmallWindowAppCatalogErrorDomain

@@ -64,6 +64,7 @@
 #import "MFSceneTaskLifecycleBridge.h"
 #import "Runtime/MFAsyncOperationPolicy.h"
 #import "../../Runtime/MFSystemLockState.h"
+#import "../../Runtime/MFPreferences.h"
 #import "MFWorkspaceHandoffTransaction.h"
 #import "MFWorkspaceVisualHandoff.h"
 #import "MFWorkspaceRouteObserver.h"
@@ -73,10 +74,6 @@
 #import "MFSmallWindowWorkerExecution.h"
 #import "MFLandscapeHorizontalResetRequest.h"
 
-static CFStringRef const MFSmallWindowPreferencesChangedNotification =
-    CFSTR(MF_PREFERENCES_CHANGED_NOTIFICATION);
-static CFStringRef const MFSmallWindowPreferencesDomain =
-    CFSTR(MF_PREFERENCES_DOMAIN);
 static CFStringRef const MFSmallWindowProductionReportKey =
     CFSTR("SmallWindowProductionReport");
 static CFStringRef const MFSmallWindowProductionReportHistoryKey =
@@ -404,6 +401,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 - (void)handleSystemAppSwitcherStateDidChangeNotification:
     (NSNotification *)notification;
 - (void)handleSystemLockStateDidChangeNotification:(NSNotification *)notification;
+- (void)handlePreferencesDidChangeNotification:(NSNotification *)notification;
 - (void)handleLockStateDiagnosticNotification;
 - (void)captureLockStateDiagnosticSequence:(NSUInteger)sequence
                                 sampleIndex:(NSUInteger)sampleIndex;
@@ -685,25 +683,6 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
                                                             record:
         (nullable MFSmallWindowSessionRecord *)record;
 @end
-
-static void MFSmallWindowServicePreferencesCallback(
-    __unused CFNotificationCenterRef center,
-    __unused void *observer,
-    __unused CFStringRef name,
-    __unused const void *object,
-    __unused CFDictionaryRef userInfo
-) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        MFSmallWindowService *service = [MFSmallWindowService sharedService];
-        MFSmallWindowSynchronizePreferences();
-        [service.routingComponent.launcherController reloadPreferences];
-        [service reconcileKeyboardExternalizationStateForReason:
-            @"preference-changed"];
-        if (!MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) {
-            [service closeActiveWindowWithReason:@"preference-disabled"];
-        }
-    });
-}
 
 @implementation MFSmallWindowService
 

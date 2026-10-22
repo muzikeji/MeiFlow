@@ -6,7 +6,7 @@ trap 'rm -rf "$MF_HOME_TMP"' EXIT HUP INT TERM
 python3 - "$MF_HOME_ROOT" "$MF_HOME_TMP/test.m" <<'PY'
 from pathlib import Path
 import sys
-r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Service/MFSmallWindowEnvironment.m').read_text();a=s.index('static BOOL MFNativeHomeMethodMatches(');b=s.index('BOOL MFReturnToHomeScreenWithCompletion(',a)
+r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/System/MFSmallWindowSystemAdaptation.m').read_text();a=s.index('static BOOL MFNativeHomeMethodMatches(');b=s.index('BOOL MFReturnToHomeScreenWithCompletion(',a)
 fixture='''#import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import <objc/message.h>

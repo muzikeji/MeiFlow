@@ -44,7 +44,7 @@ prefix=prefix.replace('@implementation MFKeyboardCarrierController\n','@implemen
 out.write_text(prefix+(root/'tests/MFSmallWindowKeyboardOwnershipTests.m.in').read_text())
 PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics \
- -I "$MF_ROOT/tests/fixtures/SystemGestureUIKit" -I "$MF_ROOT/SmallWindow/Interaction" -I "$MF_ROOT/SmallWindow/Geometry" \
+ -I "$MF_ROOT/tests/fixtures/SystemGestureUIKit" -I "$MF_ROOT/SmallWindow/Interaction" -I "$MF_ROOT/SmallWindow/System" -I "$MF_ROOT/SmallWindow/Geometry" \
  "$MF_ROOT/SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m" \
  "$MF_ROOT/SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m" \
  "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowInteractionGeometry.c" \

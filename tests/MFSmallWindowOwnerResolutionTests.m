@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "../SmallWindow/Service/MFSmallWindowEnvironment.h"
+#import "../SmallWindow/System/MFSmallWindowEnvironment.h"
 
 #include <assert.h>
 #include <stdio.h>

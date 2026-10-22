@@ -6,7 +6,7 @@ trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
 python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PY'
 from pathlib import Path
 import sys
-r=Path(sys.argv[1]);s=(r/'SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc').read_text();e=(r/'SmallWindow/Service/MFSmallWindowEnvironment.h').read_text();ea=e.index('typedef NS_ENUM(NSUInteger, MFSmallWindowOwnerResolutionDisposition)');eb=e.index('};',ea)+2
+r=Path(sys.argv[1]);s=(r/'SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc').read_text();e=(r/'SmallWindow/System/MFSmallWindowSystemAdaptation.h').read_text();ea=e.index('typedef NS_ENUM(NSUInteger, MFSmallWindowOwnerResolutionDisposition)');eb=e.index('};',ea)+2
 if 'BOOL exactRetainedBackgroundTask = retainedIdentityMatches' in s:
  a=s.index('    BOOL exactRetainedBackgroundTask = retainedIdentityMatches');b=s.index('    BOOL exactExistingBackgroundTask',a);body=s[a:b]
 else:

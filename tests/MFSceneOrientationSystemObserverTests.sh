@@ -9,7 +9,7 @@ void MSHookMessageEx(Class cls, SEL selector, IMP replacement, IMP *original);
 HEADER
 cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics \
     -I "$MF_SYSTEM_ORIENTATION_TMP" -I "$MF_SYSTEM_ORIENTATION_ROOT" \
-    -I "$MF_SYSTEM_ORIENTATION_ROOT/SmallWindow/Service" \
+    -I "$MF_SYSTEM_ORIENTATION_ROOT/SmallWindow/Service" -I "$MF_SYSTEM_ORIENTATION_ROOT/SmallWindow/System" \
     "$MF_SYSTEM_ORIENTATION_ROOT/tests/MFSceneOrientationSystemObserverTests.m" \
     -o "$MF_SYSTEM_ORIENTATION_TMP/test"
 "$MF_SYSTEM_ORIENTATION_TMP/test"

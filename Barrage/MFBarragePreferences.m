@@ -1,8 +1,8 @@
 #import "MFBarragePreferences.h"
+#import "../Runtime/MFPreferences.h"
 
 #import "../Runtime/MFConstants.h"
 
-static NSString *const MFBarragePreferencesChangedNotification = @"com.xcode.meiflow/preferences.changed";
 static NSString *const MFBarrageSourceKeyPrefix = @"BarrageSource.";
 
 @interface MFBarragePreferences ()
@@ -11,12 +11,6 @@ static NSString *const MFBarrageSourceKeyPrefix = @"BarrageSource.";
 @property (nonatomic, assign, readwrite) NSUInteger reloadCount;
 @end
 
-static void MFBarragePreferencesChanged(__unused CFNotificationCenterRef center, void *observer,
-                                        __unused CFNotificationName name, __unused const void *object,
-                                        __unused CFDictionaryRef userInfo) {
-    MFBarragePreferences *preferences = (__bridge MFBarragePreferences *)observer;
-    dispatch_async(dispatch_get_main_queue(), ^{ [preferences reload]; });
-}
 
 @implementation MFBarragePreferences
 
@@ -25,10 +19,11 @@ static void MFBarragePreferencesChanged(__unused CFNotificationCenterRef center,
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         shared = [[self alloc] initWithDomain:MF_NS(MF_PREFERENCES_DOMAIN)];
-        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
-                                        (__bridge const void *)shared, MFBarragePreferencesChanged,
-                                        (__bridge CFStringRef)MFBarragePreferencesChangedNotification,
-                                        NULL, CFNotificationSuspensionBehaviorCoalesce);
+        // The dylib's one preferences.changed observer (audit D18) re-posts on
+        // the main thread; the cache reloads there as before.
+        MFPreferencesStartObservingChanges();
+        [NSNotificationCenter.defaultCenter addObserver:shared selector:@selector(reload)
+                                                   name:MFPreferencesDidChangeNotification object:nil];
     });
     return shared;
 }
@@ -45,10 +40,8 @@ static void MFBarragePreferencesChanged(__unused CFNotificationCenterRef center,
 
 // Every Barrage* key of the domain, in one cfprefsd round trip.
 - (void)reload {
-    CFStringRef domain = (__bridge CFStringRef)self.domain;
-    CFPreferencesAppSynchronize(domain);
-    NSDictionary *all = CFBridgingRelease(CFPreferencesCopyMultiple(NULL, domain,
-        kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
+    MFPreferencesSynchronizeDomain(self.domain);
+    NSDictionary *all = MFPreferencesCopyAllInDomain(self.domain);
     NSMutableDictionary<NSString *, id> *values = [NSMutableDictionary dictionary];
     for (id key in all) {
         if (![key isKindOfClass:NSString.class] || ![key hasPrefix:@"Barrage"]) continue;

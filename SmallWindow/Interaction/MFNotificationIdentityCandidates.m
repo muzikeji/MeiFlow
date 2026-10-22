@@ -194,14 +194,6 @@ MFNotificationIdentityDiagnosticInternal(
         @"launchBundleID", @"peerUid", @"peerUID", @"peerUin",
         @"peerUIN", @"groupCode", @"friendUin", @"senderUin"
     ];
-    NSMutableArray<NSDictionary<NSString *, id> *> *queue =
-        [NSMutableArray arrayWithObject:@{
-            @"object": rootObject,
-            @"path": @"root",
-            @"depth": @0
-        }];
-    NSHashTable *visited = [NSHashTable hashTableWithOptions:
-        NSHashTableObjectPointerPersonality];
     NSMutableArray<NSString *> *schema = [NSMutableArray array];
     NSMutableArray<NSString *> *matchedPaths = [NSMutableArray array];
     NSMutableSet<NSString *> *matchedHandles = [NSMutableSet set];
@@ -348,43 +340,24 @@ MFNotificationIdentityDiagnosticInternal(
         }
     };
 
-    for (NSUInteger queueIndex = 0;
-         queueIndex < queue.count &&
-             queueIndex < MFWeChatNotificationMaximumNodeCount;
-         queueIndex += 1) {
-        NSDictionary<NSString *, id> *entry = queue[queueIndex];
-        id object = entry[@"object"];
-        NSString *path = entry[@"path"];
-        NSUInteger depth = [entry[@"depth"] unsignedIntegerValue];
-        if (object == nil || [visited containsObject:object]) {
-            continue;
-        }
-        [visited addObject:object];
+    __block NSUInteger visitedNodeCount = 0;
+    visitedNodeCount = MFNotificationObjectGraphWalk(rootObject,
+        MFWeChatNotificationMaximumNodeCount, MFWeChatNotificationMaximumDepth,
+        ^BOOL(id object, NSString *path, __unused NSUInteger depth,
+              BOOL childrenAllowed, MFNotificationObjectGraphEnqueue enqueue) {
         MFWeChatNotificationAppendSchema(schema, path, object);
 
         if ([object isKindOfClass:NSString.class]) {
             inspectCandidate(object, path, NO);
-            continue;
+            return YES;
         }
         if ([object isKindOfClass:NSURL.class]) {
             inspectURL(object, path);
-            continue;
+            return YES;
         }
-        if (depth >= MFWeChatNotificationMaximumDepth) {
-            continue;
+        if (!childrenAllowed) {
+            return YES;
         }
-
-        void (^enqueue)(id, NSString *) = ^(id child, NSString *childPath) {
-            if (child == nil || child == object ||
-                queue.count >= MFWeChatNotificationMaximumNodeCount) {
-                return;
-            }
-            [queue addObject:@{
-                @"object": child,
-                @"path": childPath,
-                @"depth": @(depth + 1)
-            }];
-        };
 
         if ([object isKindOfClass:NSDictionary.class]) {
             NSUInteger childIndex = 0;
@@ -398,7 +371,7 @@ MFNotificationIdentityDiagnosticInternal(
                 enqueue(value, [path stringByAppendingFormat:@".%@", keyName]);
                 childIndex += 1;
             }
-            continue;
+            return YES;
         }
         if ([object isKindOfClass:NSArray.class] ||
             [object isKindOfClass:NSSet.class]) {
@@ -411,7 +384,7 @@ MFNotificationIdentityDiagnosticInternal(
                 enqueue(values[childIndex], [path stringByAppendingFormat:
                     @"[%lu]", (unsigned long)childIndex]);
             }
-            continue;
+            return YES;
         }
 
         for (NSString *selectorName in objectSelectors) {
@@ -432,7 +405,8 @@ MFNotificationIdentityDiagnosticInternal(
                 selectorName];
             enqueue(value, valuePath);
         }
-    }
+        return YES;
+    });
 
     NSArray<NSString *> *sortedHandles = [matchedHandles.allObjects
         sortedArrayUsingSelector:@selector(compare:)];
@@ -449,7 +423,7 @@ MFNotificationIdentityDiagnosticInternal(
         }
     }
     NSMutableDictionary<NSString *, id> *result = [@{
-        @"visitedNodeCount": @(visited.count),
+        @"visitedNodeCount": @(visitedNodeCount),
         @"stringCandidateCount": @(stringCandidateCount),
         @"URLComponentCandidateCount": @(URLComponentCandidateCount),
         @"uniqueMatchCount": @(sortedHandles.count),

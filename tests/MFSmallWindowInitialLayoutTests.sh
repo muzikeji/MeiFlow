@@ -11,7 +11,7 @@ def method(signature):
  a=s.index(signature,s.index('@implementation MFSmallWindowShellPresenter'));b=s.find('\n- (',a+2);return s[a:b if b>=0 else len(s)]
 body='\n'.join(method(x) for x in ['- (BOOL)hasStableGeometryCoordinateSpace {', '- (CGPoint)clampedCenter:', '- (void)reconcileQuickSessionDockJointEnvelopeAnimated:', '- (void)rememberContentLayoutProfile {','- (void)persistGeometry {','- (void)reloadGlobalLightweightGeometry {','- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer\n        shouldReceiveTouch:'])
 m=(r/'SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m').read_text();m=m[m.index('CGPoint MFSmallWindowPhysicalPointForView('):]
-e=(r/'SmallWindow/Service/MFSmallWindowEnvironment.m').read_text();a=e.index('CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(');b=e.index('\nvoid MFSetSmallWindowGlobalGeometryPreferenceCGFloat',a);pref=e[a:b]
+e=(r/'SmallWindow/System/MFSmallWindowPreferences.m').read_text();a=e.index('CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(');b=e.index('\nvoid MFSetSmallWindowGlobalGeometryPreferenceCGFloat',a);pref=e[a:b]
 p=s[s.index('static NSString *MFShellLandscapeGeometryComponent('):s.index('static CGRect MFShellIndicatorFrame')]
 fixture=(r/'tests/MFSmallWindowInitialLayoutTests.m.in').read_text()
 out.write_text(fixture.replace('/* PRODUCTION_MAPPER */',m).replace('/* PRODUCTION_PREF */',pref).replace('/* PROFILE */',p).replace('/* METHODS */',body))
