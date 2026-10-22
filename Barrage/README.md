@@ -1,6 +1,6 @@
 # Barrage
 
-更新：2026-10-22（基线 `1.0.4-002`）。把微信、QQ、抖音、抖音极速版的通知，以弹幕形式绘制在当前全屏横屏 App 的窗口上。
+更新：2026-10-22（基线 `1.0.4-003`）。把微信、QQ、抖音、抖音极速版的通知，以弹幕形式绘制在当前全屏横屏 App 的窗口上。
 
 ```text
 SpringBoard  BBServer publishBulletin（Tweak.xm hook）

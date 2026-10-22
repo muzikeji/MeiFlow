@@ -1,6 +1,6 @@
 # SmallWindow
 
-更新：2026-10-22（基线 `1.0.4-002`）。在 SpringBoard 中托管真实 App Scene，提供轻量 / Mini / 贴边三种浮动角色，以及与系统全屏的双向交接。全部代码运行在 SpringBoard。
+更新：2026-10-22（基线 `1.0.4-003`）。在 SpringBoard 中托管真实 App Scene，提供轻量 / Mini / 贴边三种浮动角色，以及与系统全屏的双向交接。全部代码运行在 SpringBoard。
 
 ## 子目录
 

@@ -1,6 +1,6 @@
 # prefs（MeiFlowPrefs.bundle）
 
-更新：2026-10-21。设置 App 中的 MeiFlow 页面。
+更新：2026-10-22（基线 `1.0.4-003`）。设置 App 中的 MeiFlow 页面。
 
 | 文件 | 职责 |
 | --- | --- |
@@ -10,7 +10,7 @@
 | `MFUserGuideController` | 居中卡片：`UIScrollView` 分页 + `UIPageControl` + 关闭 / 下一页，OverFullScreen 半透明背景，深浅色跟随系统，最后一页附当前包版本；关闭时把内容版本写入 `UserGuideSeenVersion` |
 | `Resources/BarrageSources.plist`、`Resources/BarrageStyle.plist` | 弹幕来源（4 个开关）与弹幕样式（轨道数、高度、滚动速度、内容颜色）二级页 |
 | `MFSettingsSubpageController` | 通用二级页：按链接条目的 `MFPlistName` 加载同名 plist |
-| `MFIntegerSliderCell` | 整数滑块：按整数取值，右侧自带足够宽的数值标签（427，弹幕高度；系统 `showValue` 标签宽度固定、显示小数会被截断） |
+| `MFIntegerSliderCell` | 整数滑块：按整数取值；两行排版（2026-10-22 用户反馈）：第一行标题 + 右侧等宽数值，第二行滑杆，行高 76（plist `height` 与 `MFIntegerSliderRowHeight` 同值）。427 起取代系统 `showValue` 标签（宽度固定、显示小数会被截断）；系统滑杆单元不画标题 |
 | `MFRootListController` | 根页；`viewDidAppear` 里 `presentUserGuideIfNeeded`（装机后第一次打开自动弹出使用说明，有别的弹窗时让位）与“使用说明”行的 `showUserGuide`；脚注版本由 `MFCandidatePackageVersion`（control 的 Version，含构建号）替换 plist 中的 0.8.8；“重置所有设置”（发 `factory-reset.request`）、“恢复横屏默认横向位置”（写请求 `LandscapeHorizontalResetRequest` 并发通知，由 SpringBoard 执行，轮询 3 秒显示结果） |
 | `MFConversationBlacklistPlatformsController` | 三平台会话黑名单，按假名偏好列出并恢复（429 起只有假名路径）；名字与头像经 SpringBoard 会话端口实时预览 |
 | `MFQQBlacklistLivePreviewClient` | 黑名单预览客户端（名字带 QQ，实际三平台共用）：`MFBlacklistPreviewConfiguration` 按平台给出端口与 libSandy profile（抖音 430 起；各 profile 都允许设置 App） |
