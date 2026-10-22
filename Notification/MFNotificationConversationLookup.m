@@ -7,11 +7,11 @@
 #include <stdlib.h>
 
 #import "MFNotificationIdentityCandidates.h"
-#import "QuickReply/MFDouyinSessionIdentity.h"
-#import "QuickReply/MFNotificationIdentityChallenge.h"
-#import "QuickReply/MFPlatformQuickReplyTransport.h"
-#import "QuickReply/MFNotificationIdentityEnvelope.h"
-#import "QuickReply/MFQuickReplyPlatform.h"
+#import "QuickReply/Shared/MFDouyinSessionIdentity.h"
+#import "QuickReply/Shared/MFNotificationIdentityChallenge.h"
+#import "QuickReply/Shared/MFPlatformQuickReplyTransport.h"
+#import "QuickReply/Shared/MFNotificationIdentityEnvelope.h"
+#import "QuickReply/Shared/MFQuickReplyPlatform.h"
 
 static NSString *const MFLookupWeChatBundleIdentifier = MF_NS(MF_BUNDLE_ID_WECHAT);
 static NSString *const MFLookupQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);

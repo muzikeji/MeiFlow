@@ -6,7 +6,7 @@ trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
 python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PYCODE'
 from pathlib import Path
 import sys
-root,out=map(Path,sys.argv[1:]);s=(root/'QuickReply/MFPlatformQuickReplyTransport.m').read_text()
+root,out=map(Path,sys.argv[1:]);s=(root/'QuickReply/Shared/MFPlatformQuickReplyTransport.m').read_text()
 a=s.index('static void MFPlatformClientFinishCommand(');b=s.index('static void MFPlatformCommandDarwinCallback',a)
 globals='\n'.join(line for line in s.splitlines() if line.startswith('static ') and ('MFPlatformClientFetchDeferred;' in line or 'MFPlatformClientLastCompletedActivation' in line))
 out.write_text((root/'tests/MFPlatformAcknowledgementTests.m.in').read_text().replace('/* PRODUCTION_COMMANDS */','static void MFPlatformClientFetchCommand(void);\n'+globals+'\n'+s[a:b]))

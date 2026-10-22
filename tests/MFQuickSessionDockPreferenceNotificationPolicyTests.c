@@ -1,4 +1,4 @@
-#include "QuickReply/MFQuickSessionDockPreferenceNotificationPolicy.h"
+#include "QuickReply/SpringBoard/MFQuickSessionDockPreferenceNotificationPolicy.h"
 
 #include <assert.h>
 #include <stdio.h>

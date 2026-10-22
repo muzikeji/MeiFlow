@@ -8,8 +8,8 @@ trap 'rm -f "$MF_TEST_BINARY"' EXIT HUP INT TERM
 
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityMaterial.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityEnvelope.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFNotificationIdentityMaterial.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFNotificationIdentityEnvelope.m" \
     "$MF_TEST_DIR/MFWeChatNotificationIdentityEnvelopeTests.m" \
     -o "$MF_TEST_BINARY"
 

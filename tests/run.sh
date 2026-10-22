@@ -525,42 +525,42 @@ cc -fobjc-arc -Wall -Wextra -Werror \
 
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPlatform.m" \
     "$MF_TEST_DIR/MFQuickReplyPlatformTests.m" \
     -o "$MF_QUICK_REPLY_PLATFORM_TEST_BINARY"
 "$MF_QUICK_REPLY_PLATFORM_TEST_BINARY"
 
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFABIContractMetadata.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFABIContractMetadata.m" \
     "$MF_TEST_DIR/MFABIContractMetadataTests.m" \
     -o "$MF_ABI_CONTRACT_METADATA_TEST_BINARY"
 "$MF_ABI_CONTRACT_METADATA_TEST_BINARY"
 
 cc -DMF_ABI_CAPABILITY_RESOLVER_TESTING -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFABICapabilityResolver.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFABICapabilityResolver.m" \
     "$MF_TEST_DIR/MFABICapabilityResolverTests.m" \
     -o "$MF_ABI_CAPABILITY_RESOLVER_TEST_BINARY"
 "$MF_ABI_CAPABILITY_RESOLVER_TEST_BINARY"
 
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyLiveDisplayState.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m" \
     "$MF_TEST_DIR/MFQuickReplyLiveDisplayStateTests.m" \
     -o "$MF_LIVE_DISPLAY_STATE_TEST_BINARY"
 "$MF_LIVE_DISPLAY_STATE_TEST_BINARY"
 
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockInteractionPolicy.m" \
+    "$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockInteractionPolicy.m" \
     "$MF_TEST_DIR/MFQuickSessionDockInteractionPolicyTests.m" \
     -o "$MF_DOCK_INTERACTION_POLICY_TEST_BINARY"
 "$MF_DOCK_INTERACTION_POLICY_TEST_BINARY"
 
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFQQLiveDisplayNativeKey.m" \
+    "$MF_PROJECT_DIR/QuickReply/App/MFQQLiveDisplayNativeKey.m" \
     "$MF_TEST_DIR/MFQQLiveDisplayNativeKeyTests.m" \
     -o "$MF_QQ_LIVE_NATIVE_KEY_TEST_BINARY"
 "$MF_QQ_LIVE_NATIVE_KEY_TEST_BINARY"
@@ -568,24 +568,24 @@ cc -fobjc-arc -Wall -Wextra -Werror \
 cc -fobjc-arc -Wall -Wextra -Werror \
     -DMF_QQ_DISPLAY_CAPABILITY_TESTING \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFABICapabilityResolver.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFQQDisplayCapabilityRegistry.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFABICapabilityResolver.m" \
+    "$MF_PROJECT_DIR/QuickReply/App/MFQQDisplayCapabilityRegistry.m" \
     "$MF_TEST_DIR/MFQQDisplayCapabilityRegistryTests.m" \
     -o "$MF_QQ_DISPLAY_CAPABILITY_TEST_BINARY"
 "$MF_QQ_DISPLAY_CAPABILITY_TEST_BINARY"
 
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.m" \
+    "$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickReplyDockProjectionPolicy.m" \
     "$MF_TEST_DIR/MFQuickReplyDockProjectionTests.m" \
     -o "$MF_QUICK_REPLY_PROJECTION_TEST_BINARY"
 "$MF_QUICK_REPLY_PROJECTION_TEST_BINARY"
 
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyLiveDisplayState.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFQQBlacklistLivePreview.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFQQBlacklistLivePreview.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m" \
     "$MF_TEST_DIR/MFQuickReplyTransportBoundaryTests.m" \
     -o "$MF_QUICK_REPLY_TRANSPORT_BOUNDARY_TEST_BINARY"
 "$MF_QUICK_REPLY_TRANSPORT_BOUNDARY_TEST_BINARY"
@@ -650,6 +650,7 @@ sh "$MF_TEST_DIR/MFSystemLockStateObserverSourceTests.sh"
 sh "$MF_TEST_DIR/MFPreferencesSourceTests.sh"
 sh "$MF_TEST_DIR/run_preferences_unit.sh"
 sh "$MF_TEST_DIR/MFNotificationObjectGraphWalkerSourceTests.sh"
+sh "$MF_TEST_DIR/MFQuickReplyProcessDirectorySourceTests.sh"
 sh "$MF_TEST_DIR/MFSettingsActionSelectorTests.sh"
 sh "$MF_TEST_DIR/run_small_window_function_catalog.sh"
 sh "$MF_TEST_DIR/run_app_shortcut_performer.sh"

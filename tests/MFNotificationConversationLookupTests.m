@@ -1,6 +1,6 @@
 #import "../Notification/MFNotificationConversationLookup.h"
-#import "../QuickReply/MFDouyinSessionIdentity.h"
-#import "../QuickReply/MFNotificationIdentityChallenge.h"
+#import "../QuickReply/Shared/MFDouyinSessionIdentity.h"
+#import "../QuickReply/Shared/MFNotificationIdentityChallenge.h"
 
 #import <Foundation/Foundation.h>
 

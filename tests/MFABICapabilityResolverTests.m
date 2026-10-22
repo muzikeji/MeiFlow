@@ -2,7 +2,7 @@
 #import <dlfcn.h>
 #import <objc/runtime.h>
 
-#import "../QuickReply/MFABICapabilityResolver.h"
+#import "../QuickReply/Shared/MFABICapabilityResolver.h"
 
 #include <assert.h>
 

@@ -3,8 +3,8 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFWeChatContextProvider.m"
-MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatContextProvider.h"
+MF_SOURCE="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatContextProvider.m"
+MF_HEADER="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatContextProvider.h"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {
@@ -24,7 +24,7 @@ excludes() {
 
 [ -f "$MF_SOURCE" ] || fail "context-provider implementation is missing"
 [ -f "$MF_HEADER" ] || fail "context-provider header is missing"
-contains "$MF_MAKEFILE" 'QuickReply/MFWeChatContextProvider.m' \
+contains "$MF_MAKEFILE" 'QuickReply/WeChat/MFWeChatContextProvider.m' \
     "context provider must be linked into the production tweak"
 contains "$MF_SOURCE" 'MMContextManager' \
     "provider must inspect the app-owned context manager"

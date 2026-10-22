@@ -2,7 +2,7 @@
 #import <dlfcn.h>
 #import <objc/runtime.h>
 
-#import "../QuickReply/MFDouyinRuntimeCapability.h"
+#import "../QuickReply/App/MFDouyinRuntimeCapability.h"
 
 #include <assert.h>
 

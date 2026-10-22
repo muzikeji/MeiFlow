@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "../QuickReply/MFQuickReplyLiveDisplayState.h"
+#import "../QuickReply/Shared/MFQuickReplyLiveDisplayState.h"
 
 @interface MFQuickReplyLiveDisplayState (SelectionDeltaTesting)
 - (BOOL)applySelectedClientRecordID:(nullable NSString *)clientRecordID

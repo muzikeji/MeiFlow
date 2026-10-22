@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "../QuickReply/MFQuickSessionDockInteractionPolicy.h"
+#import "../QuickReply/SpringBoard/MFQuickSessionDockInteractionPolicy.h"
 
 extern NSString * _Nullable MFQuickSessionDockSelectionAfterCompletion(
     BOOL liveDisplayChannel,

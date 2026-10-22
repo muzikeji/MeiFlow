@@ -8,11 +8,11 @@ trap 'rm -f "$MF_TEST_BINARY"' EXIT HUP INT TERM
 
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFABIContractMetadata.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityMaterial.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityEnvelope.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceProtobuf.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceIdentity.m" "$MF_PROJECT_DIR/Runtime/MFPrivateABI.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFABIContractMetadata.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFNotificationIdentityMaterial.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFNotificationIdentityEnvelope.m" \
+    "$MF_PROJECT_DIR/QuickReply/Extension/MFQQNotificationServiceProtobuf.m" \
+    "$MF_PROJECT_DIR/QuickReply/Extension/MFQQNotificationServiceIdentity.m" "$MF_PROJECT_DIR/Runtime/MFPrivateABI.m" \
     "$MF_TEST_DIR/MFQQNotificationServiceIdentityTests.m" \
     -o "$MF_TEST_BINARY"
 

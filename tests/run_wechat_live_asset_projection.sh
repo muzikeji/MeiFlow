@@ -9,7 +9,7 @@ python3 - "$MF_PROJECT_DIR" "$MF_OUTPUT/test.m" <<'PY'
 from pathlib import Path
 import os, re, subprocess, sys
 root, output = map(Path,sys.argv[1:])
-path='QuickReply/MFWeChatLiveDisplayProducer.m'
+path='QuickReply/WeChat/MFWeChatLiveDisplayProducer.m'
 ref=os.environ.get('MF_LIVE_ASSET_BASELINE')
 s=subprocess.check_output(['git','show',f'{ref}:{path}'],cwd=root,text=True) if ref else (root/path).read_text()
 a=s.index('    NSUInteger avatarCacheEvicted =')
@@ -80,9 +80,9 @@ int main(void) { @autoreleasepool {
 }return 0;}
 ''')
 PY
-cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -I "$MF_PROJECT_DIR/QuickReply" \
-    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyLiveDisplayState.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFWeChatStableSessionPseudonym.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayItemBuilder.m" \
+cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -I "$MF_PROJECT_DIR/QuickReply/Shared" -I "$MF_PROJECT_DIR/QuickReply/SpringBoard" -I "$MF_PROJECT_DIR/QuickReply/WeChat" -I "$MF_PROJECT_DIR/QuickReply/App" -I "$MF_PROJECT_DIR/QuickReply/Extension" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m" \
+    "$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatStableSessionPseudonym.m" \
+    "$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatLiveDisplayItemBuilder.m" \
     "$MF_OUTPUT/test.m" -o "$MF_OUTPUT/test"
 "$MF_OUTPUT/test"

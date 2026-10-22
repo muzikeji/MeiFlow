@@ -3,12 +3,12 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_PRODUCER="$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayProducer.m"
-MF_EXTENSION="$MF_PROJECT_DIR/QuickReply/MFWeChatNotificationServiceIdentity.m"
+MF_PRODUCER="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatLiveDisplayProducer.m"
+MF_EXTENSION="$MF_PROJECT_DIR/QuickReply/Shared/MFWeChatNotificationServiceIdentity.m"
 MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
 MF_SMALL_WINDOW="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Router.inc"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
-MF_ROUTER="$MF_PROJECT_DIR/QuickReply/MFWeChatSourceRelativeRouter.m"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+MF_ROUTER="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatSourceRelativeRouter.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {
@@ -111,7 +111,7 @@ for required in \
         fail "source-relative route/settle contract is missing: $required"
 done
 
-grep -Fq 'QuickReply/MFWeChatNotificationIdentityActivationPolicy.m' \
+grep -Fq 'QuickReply/WeChat/MFWeChatNotificationIdentityActivationPolicy.m' \
     "$MF_MAKEFILE" || fail 'activation policy is absent from the compile set'
 if grep -Fq 'MFWeChatNotificationIdentityDryRunPolicy.m' "$MF_MAKEFILE"; then
     fail 'retired dry-run policy remains in the compile set'

@@ -1,4 +1,4 @@
-#import "../QuickReply/MFQQNotificationIdentityActivationPolicy.h"
+#import "../QuickReply/App/MFQQNotificationIdentityActivationPolicy.h"
 
 #import <Foundation/Foundation.h>
 

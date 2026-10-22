@@ -1,4 +1,4 @@
-#include "../QuickReply/MFGlobalDockActivationPolicy.h"
+#include "../QuickReply/App/MFGlobalDockActivationPolicy.h"
 
 #include <stdio.h>
 #include <stdlib.h>

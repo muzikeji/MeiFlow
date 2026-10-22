@@ -3,8 +3,8 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 
 fail() {
     echo "MFQQ realtime nickname 232 source test failed: $1" >&2

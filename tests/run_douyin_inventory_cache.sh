@@ -8,7 +8,7 @@ trap 'rm -f "$MF_TEST_BINARY"' EXIT HUP INT TERM
 
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFDouyinInventoryCache.m" \
+    "$MF_PROJECT_DIR/QuickReply/App/MFDouyinInventoryCache.m" \
     "$MF_TEST_DIR/MFDouyinInventoryCacheTests.m" \
     -o "$MF_TEST_BINARY"
 

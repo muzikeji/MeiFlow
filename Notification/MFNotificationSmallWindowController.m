@@ -1,8 +1,8 @@
 #import "MFNotificationGesturePolicy.h"
 #import "../Runtime/MFPrivateABI.h"
 #import "../Runtime/MFConstants.h"
-#import "QuickReply/MFNotificationUnreadQueue.h"
-#import "QuickReply/MFNotificationObjectGraph.h"
+#import "QuickReply/SpringBoard/MFNotificationUnreadQueue.h"
+#import "QuickReply/Shared/MFNotificationObjectGraph.h"
 #import "MFNotificationSmallWindowController.h"
 #import "MFNotificationBannerDismissal.h"
 
@@ -15,8 +15,8 @@
 #import "MFNotificationWindowOpening.h"
 #import "../Runtime/MFPreferences.h"
 #import "../Runtime/MFSystemLockState.h"
-#import "QuickReply/MFPlatformQuickReplyTransport.h"
-#import "QuickReply/MFQuickReplyPlatform.h"
+#import "QuickReply/Shared/MFPlatformQuickReplyTransport.h"
+#import "QuickReply/Shared/MFQuickReplyPlatform.h"
 
 static NSTimeInterval const MFNotificationUnreadResolutionTimeToLive = 4.0;
 

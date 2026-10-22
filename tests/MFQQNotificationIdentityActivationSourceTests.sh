@@ -3,11 +3,11 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
-MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
 MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
-MF_EXTENSION="$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceIdentity.m"
+MF_EXTENSION="$MF_PROJECT_DIR/QuickReply/Extension/MFQQNotificationServiceIdentity.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {
@@ -67,7 +67,7 @@ if grep -Fq 'dry-run-c2c-match' "$MF_TRANSPORT"; then
     fail 'transport still accepts the retired dry-run reason'
 fi
 
-grep -Fq 'QuickReply/MFQQNotificationIdentityActivationPolicy.m' \
+grep -Fq 'QuickReply/App/MFQQNotificationIdentityActivationPolicy.m' \
     "$MF_MAKEFILE" || fail 'activation policy is absent from the compile set'
 if grep -Fq 'MFQQNotificationIdentityDryRunPolicy.m' "$MF_MAKEFILE"; then
     fail 'retired dry-run policy remains in the compile set'

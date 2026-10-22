@@ -1421,6 +1421,7 @@ static const char *const MFProbeSelectors[] = {
     "handlePandaOrbPan:",
     "handlePinGesture:",
     "handlePlatformTransportSnapshot:",
+    "handlePreferencesDidChangeNotification:",
     "handleReorderGesture:",
     "handleResolvesToSameObject",
     "handleSaveSuspendMethodTypes",
@@ -1433,6 +1434,8 @@ static const char *const MFProbeSelectors[] = {
     "handleSuspendSaveAttempted",
     "handleSuspendSaveExceptionName",
     "handleSuspendSaveSucceeded",
+    "handleSystemLockStateDidChangeNotification:",
+    "handleSystemLockStateNotification:",
     "handleToken",
     "handleTopDrag:",
     "handlerConnected",
@@ -1664,6 +1667,7 @@ static const char *const MFProbeSelectors[] = {
     "inputSuppressedForTransition",
     "installAttemptCount",
     "installed",
+    "installedHooks",
     "instance",
     "integerGetterContractComplete",
     "integerGetters",
@@ -2349,6 +2353,7 @@ static const char *const MFProbeSelectors[] = {
     "originClass",
     "originPresentationState",
     "originState",
+    "originalCaptured",
     "originalRequestPreserved",
     "originalReturned",
     "originalSerializedBytes",
@@ -2710,6 +2715,7 @@ static const char *const MFProbeSelectors[] = {
     "rawApplicationCount",
     "rawFiles",
     "rawProgress",
+    "rawState",
     "rawStderrBytes",
     "rawSystemBytes",
     "rawTranslation",
@@ -2807,6 +2813,7 @@ static const char *const MFProbeSelectors[] = {
     "releasedCenter",
     "relevantApplicationPresenter",
     "relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:",
+    "reload",
     "remoteSurfaceRevealAllowed",
     "removedCount",
     "removedValues",
@@ -3461,6 +3468,7 @@ static const char *const MFProbeSelectors[] = {
     "systemGlobalGestureRouterInstalled",
     "systemInputOwner",
     "systemLifecycleReadback",
+    "systemLockStateDidChange:",
     "systemLocked",
     "systemObserver",
     "systemOccluded",
@@ -3826,7 +3834,7 @@ static const char *const MFProbeSelectors[] = {
     "zeroBusinessMutation",
     "zeroMutation"
 };
-static const unsigned MFProbeSelectorsCount = 3695;
+static const unsigned MFProbeSelectorsCount = 3703;
 static const char *const MFProbeIvars[] = {
     "_activeDisplaySwitcherController",
     "_backgroundingAppSceneEntities",

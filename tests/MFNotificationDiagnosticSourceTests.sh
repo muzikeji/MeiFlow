@@ -120,7 +120,7 @@ for contract in \
     '[bundleIdentifier isEqualToString:' \
     'return MFQuickReplyPlatformUnknown;'
 do
-    contains "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m" "$contract" \
+    contains "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPlatform.m" "$contract" \
         "shared platform mapping is not an exact bundle comparison: $contract"
 done
 

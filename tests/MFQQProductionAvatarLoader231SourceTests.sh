@@ -5,10 +5,10 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_CONTROL="$MF_PROJECT_DIR/control"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
-MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
-MF_LOADER="$MF_PROJECT_DIR/QuickReply/MFQQAvatarProductionLoader.inc"
-MF_PIPELINE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyAvatarPipeline.inc"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc"
+MF_LOADER="$MF_PROJECT_DIR/QuickReply/App/MFQQAvatarProductionLoader.inc"
+MF_PIPELINE="$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyAvatarPipeline.inc"
 
 fail() {
     echo "MFQQ production avatar loader 231 source test failed: $1" >&2

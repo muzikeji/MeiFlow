@@ -3,19 +3,19 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_DOCK_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.h"
-MF_DOCK_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.m"
-MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
-MF_PREFERENCE_NOTIFICATION_POLICY_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockPreferenceNotificationPolicy.h"
-MF_PREFERENCE_NOTIFICATION_POLICY_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockPreferenceNotificationPolicy.c"
-MF_PROJECTION_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.h"
-MF_PROJECTION_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyDockProjectionPolicy.m"
+MF_DOCK_HEADER="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockView.h"
+MF_DOCK_SOURCE="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockView.m"
+MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockCoordinator.m"
+MF_PREFERENCE_NOTIFICATION_POLICY_HEADER="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockPreferenceNotificationPolicy.h"
+MF_PREFERENCE_NOTIFICATION_POLICY_SOURCE="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockPreferenceNotificationPolicy.c"
+MF_PROJECTION_HEADER="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickReplyDockProjectionPolicy.h"
+MF_PROJECTION_SOURCE="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickReplyDockProjectionPolicy.m"
 MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.h"
 MF_PRESENTER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
 MF_LIGHTWEIGHT_GEOMETRY_HEADER="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowLightweightGeometry.h"
 MF_PRESENTATION_METRICS_HEADER="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowPresentationMetrics.h"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_LIMITS="$MF_PROJECT_DIR/QuickReply/MFQuickReplyLimits.h"
+MF_LIMITS="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLimits.h"
 MF_PREFS_ROOT="$MF_PROJECT_DIR/prefs/Resources/Root.plist"
 MF_PREFS_MAKEFILE="$MF_PROJECT_DIR/prefs/Makefile"
 MF_BLACKLIST_PLATFORMS_CONTROLLER="$MF_PROJECT_DIR/prefs/MFConversationBlacklistPlatformsController.m"
@@ -435,7 +435,7 @@ assert_method_excludes "$MF_COORDINATOR" \
 count_exactly "$MF_COORDINATOR" 'CFNotificationCenterAddObserver(' 1 \
     "the global observer hub must register exactly the pseudonym preference channel"
 count_exactly "$MF_MAKEFILE" \
-    'QuickReply/MFQuickSessionDockPreferenceNotificationPolicy.c' 1 \
+    'QuickReply/SpringBoard/MFQuickSessionDockPreferenceNotificationPolicy.c' 1 \
     "Makefile must link the tested preference notification routing policy once"
 contains "$MF_PREFS_MAKEFILE" 'MFConversationBlacklistPlatformsController.m' \
     "preferences bundle must compile the platform blacklist hierarchy"
@@ -452,7 +452,7 @@ fi
 
 # Presenter integration is one sibling accessory in the existing full-screen
 # transparent overlay. It must not resize the shell or add a second window.
-count_exactly "$MF_MAKEFILE" 'QuickReply/MFQuickSessionDockView.m' 1 \
+count_exactly "$MF_MAKEFILE" 'QuickReply/SpringBoard/MFQuickSessionDockView.m' 1 \
     "Makefile must link exactly one Dock view implementation"
 contains "$MF_PRESENTER_HEADER" '- (void)applyQuickSessionDockSnapshot:' \
     "Presenter must expose the typed Dock snapshot boundary"

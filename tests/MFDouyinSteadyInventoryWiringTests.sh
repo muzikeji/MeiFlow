@@ -11,7 +11,7 @@ from pathlib import Path
 import sys
 
 root, source_root, output = map(Path, sys.argv[1:])
-source = (source_root / "QuickReply/MFDouyinQuickReplyAdapter.inc").read_text()
+source = (source_root / "QuickReply/App/MFDouyinQuickReplyAdapter.inc").read_text()
 template = (root / "tests/MFDouyinSteadyInventoryWiringTests.m.in").read_text()
 
 preflight_prefix_gate = """if (!refreshState.hasCommittedFullInventory &&
@@ -73,8 +73,8 @@ output.write_text(generated)
 PYCODE
 
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
-    -I "$MF_ROOT/QuickReply" \
+    -I "$MF_ROOT/QuickReply/Shared" -I "$MF_ROOT/QuickReply/SpringBoard" -I "$MF_ROOT/QuickReply/WeChat" -I "$MF_ROOT/QuickReply/App" -I "$MF_ROOT/QuickReply/Extension" \
     "$MF_TMP/test.m" \
-    "$MF_ROOT/QuickReply/MFDouyinInventoryRefreshPolicy.c" \
+    "$MF_ROOT/QuickReply/App/MFDouyinInventoryRefreshPolicy.c" \
     -o "$MF_TMP/test"
 "$MF_TMP/test"

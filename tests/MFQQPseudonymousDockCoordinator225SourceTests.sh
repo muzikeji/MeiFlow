@@ -3,8 +3,8 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
-MF_VIEW="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockView.m"
+MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockCoordinator.m"
+MF_VIEW="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockView.m"
 
 fail() {
     echo "MFQQPseudonymousDockCoordinator225 source test failed: $1" >&2
@@ -15,7 +15,7 @@ require() {
     grep -Fq "$2" "$1" || fail "$3"
 }
 
-require "$MF_COORDINATOR" '#import "MFQuickReplyPseudonymPreferences.h"' \
+require "$MF_COORDINATOR" '#import "../Shared/MFQuickReplyPseudonymPreferences.h"' \
     'coordinator does not import the pseudonymous preference boundary'
 require "$MF_COORDINATOR" 'NSString *pseudonymKeyID' \
     'coordinator does not retain the current key ID'

@@ -7,7 +7,7 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 python3 - "$ROOT" <<'PY'
 import pathlib, re, sys
 r = pathlib.Path(sys.argv[1])
-probe = (r / 'QuickReply/MFPlatformConversationABIDiagnosticProbe.m').read_text()
+probe = (r / 'QuickReply/App/MFPlatformConversationABIDiagnosticProbe.m').read_text()
 start = probe[probe.index('- (void)startPassiveForPlatform:'):]
 assert start.index('if (!MFVerboseLoggingEnabled()) {') < start.index('self.started = YES;'), \
     'the ABI census starts only with verbose diagnostics'
@@ -64,7 +64,7 @@ diagnostics = (r / 'SmallWindow/Service/MFSmallWindowService+Diagnostics.inc').r
 pulse = block_after(diagnostics, '- (void)handleAppDiagnosticPulse:', 300)
 assert 'if(!MFVerboseLoggingEnabled())return;' in pulse, 'App pulses are ignored without verbose diagnostics'
 assert 'NSLog(@"[MeiFlow] app-lifecycle-surface' not in diagnostics
-route = (r / 'QuickReply/MFQQRemoteNotificationRoute.m').read_text()
+route = (r / 'QuickReply/App/MFQQRemoteNotificationRoute.m').read_text()
 assert 'NSUInteger expectedCount = MFVerboseLoggingEnabled() ? 3 : 1;' in route, \
     'only the production basic route hook installs without verbose diagnostics'
 note = block_after(route, '                  userInfo:(id)userInfo {', 200)

@@ -6,7 +6,7 @@ trap 'rm -rf "$MF_DOCK_TMP"' EXIT HUP INT TERM
 python3 - "$MF_DOCK_ROOT" "$MF_DOCK_TMP/test.m" <<'PYTEST'
 from pathlib import Path
 import sys
-r,out=map(Path,sys.argv[1:]);s=(r/'QuickReply/MFQuickSessionDockView.m').read_text()
+r,out=map(Path,sys.argv[1:]);s=(r/'QuickReply/SpringBoard/MFQuickSessionDockView.m').read_text()
 def method(name):
  a=s.index(name);b=s.index('\n- (',a+2);return s[a:b]
 methods='\n'.join(method(x) for x in ('- (BOOL)pointInside:','- (void)handleBlacklistGesture:','- (BOOL)gestureRecognizerShouldBegin:','- (void)scrollViewWillEndDragging:'))

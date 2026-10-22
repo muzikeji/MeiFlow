@@ -19,11 +19,11 @@ require() {
 
 require "$MF_PROFILE" '<string>com.apple.Preferences</string>' \
     'Preferences is not allowed to connect to the QQ preview port'
-require "$MF_MAIN_MAKEFILE" 'QuickReply/MFQQBlacklistLivePreview.m' \
+require "$MF_MAIN_MAKEFILE" 'QuickReply/Shared/MFQQBlacklistLivePreview.m' \
     'SpringBoard target does not compile the QQ preview filter'
 require "$MF_PREFS_MAKEFILE" 'MFQQBlacklistLivePreviewClient.m' \
     'Preferences target does not compile the asynchronous preview client'
-require "$MF_PREFS_MAKEFILE" '../QuickReply/MFQQBlacklistLivePreview.m' \
+require "$MF_PREFS_MAKEFILE" '../QuickReply/Shared/MFQQBlacklistLivePreview.m' \
     'Preferences target does not compile the strict preview contract'
 require "$MF_CONTROLLER" 'MFQuickReplyFetchBlacklistLivePreview(' \
     'QQ settings do not fetch the current avatar and nickname asynchronously'

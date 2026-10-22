@@ -1,4 +1,4 @@
-#import "QuickReply/MFNotificationUnreadQueue.h"
+#import "QuickReply/SpringBoard/MFNotificationUnreadQueue.h"
 #import "Notification/MFNotificationGesturePolicy.h"
 #import "SmallWindow/Geometry/MFSmallWindowPresentationMetrics.h"
 #import "SmallWindow/Geometry/MFSmallWindowPresentationGeometry.h"

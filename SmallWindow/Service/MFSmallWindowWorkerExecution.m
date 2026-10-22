@@ -4,8 +4,8 @@
 #import "MFSmallWindowSessionContext.h"
 #import "MFSmallWindowCoordinator.h"
 #import "MFSmallWindowShellPresenter.h"
-#import "QuickReply/MFQuickReplyPlatform.h"
-#import "QuickReply/MFQuickSessionDockCoordinator.h"
+#import "QuickReply/Shared/MFQuickReplyPlatform.h"
+#import "QuickReply/SpringBoard/MFQuickSessionDockCoordinator.h"
 
 @interface MFSmallWindowWorkerExecutionIdentityResult ()
 @property (nonatomic, assign, readwrite, getter=isValid) BOOL valid;

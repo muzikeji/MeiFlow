@@ -6,11 +6,11 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_CONTROL="$MF_PROJECT_DIR/control"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_PREFS_MAKEFILE="$MF_PROJECT_DIR/prefs/Makefile"
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
-MF_LIVE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyLiveDisplayState.m"
-MF_PREFERENCES="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPseudonymPreferences.m"
-MF_ACTIVATION="$MF_PROJECT_DIR/QuickReply/MFQuickReplyActivationPipeline.inc"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+MF_LIVE="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m"
+MF_PREFERENCES="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPseudonymPreferences.m"
+MF_ACTIVATION="$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyActivationPipeline.inc"
 
 fail() {
     echo "MFQQPersistentDock225 source test failed: $1" >&2
@@ -31,12 +31,12 @@ reject() {
 
 require_regex "$MF_CONTROL" '^Version: [0-9]+\.[0-9]+\.[0-9]+-[0-9]+$' \
     'candidate version is outside the numbered package series'
-for file in MFQQStableSessionPseudonym.m MFQuickReplyPseudonymPreferences.m; do
+for file in App/MFQQStableSessionPseudonym.m Shared/MFQuickReplyPseudonymPreferences.m; do
     require "$MF_MAKEFILE" "QuickReply/$file" \
         "main target does not compile $file"
 done
 require "$MF_PREFS_MAKEFILE" \
-    '../QuickReply/MFQuickReplyPseudonymPreferences.m' \
+    '../QuickReply/Shared/MFQuickReplyPseudonymPreferences.m' \
     'Preferences bundle cannot clear QQ v2 blacklist'
 require "$MF_TRANSPORT" '@"publish-live-display-v2"' \
     'QQ live protocol is not v2'

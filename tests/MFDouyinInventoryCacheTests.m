@@ -1,4 +1,4 @@
-#import "../QuickReply/MFDouyinInventoryCache.h"
+#import "../QuickReply/App/MFDouyinInventoryCache.h"
 
 #import <Foundation/Foundation.h>
 #include <sys/stat.h>

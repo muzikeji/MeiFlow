@@ -3,9 +3,9 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_POLICY="$MF_PROJECT_DIR/QuickReply/MFGlobalDockActivationPolicy.c"
-MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFGlobalDockActivationCoordinator.m"
-MF_PIPELINE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyActivationPipeline.inc"
+MF_POLICY="$MF_PROJECT_DIR/QuickReply/App/MFGlobalDockActivationPolicy.c"
+MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/App/MFGlobalDockActivationCoordinator.m"
+MF_PIPELINE="$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyActivationPipeline.inc"
 
 fail() {
     echo "MFQQOffTabNativeSurface224 source test failed: $1" >&2

@@ -1,6 +1,6 @@
 #import "MFQQBlacklistLivePreviewClient.h"
 
-#import "../QuickReply/MFQQBlacklistLivePreview.h"
+#import "../QuickReply/Shared/MFQQBlacklistLivePreview.h"
 
 #import <CoreFoundation/CoreFoundation.h>
 #import "../Runtime/MFConstants.h"

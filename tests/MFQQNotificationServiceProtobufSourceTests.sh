@@ -3,9 +3,9 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_DECODER_HEADER="$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceProtobuf.h"
-MF_DECODER_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceProtobuf.m"
-MF_IDENTITY_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceIdentity.m"
+MF_DECODER_HEADER="$MF_PROJECT_DIR/QuickReply/Extension/MFQQNotificationServiceProtobuf.h"
+MF_DECODER_SOURCE="$MF_PROJECT_DIR/QuickReply/Extension/MFQQNotificationServiceProtobuf.m"
+MF_IDENTITY_SOURCE="$MF_PROJECT_DIR/QuickReply/Extension/MFQQNotificationServiceIdentity.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {
@@ -58,7 +58,7 @@ for forbidden in QQSharedDataManager currentChatListDoc \
     fi
 done
 
-grep -Fq 'QuickReply/MFQQNotificationServiceProtobuf.m' "$MF_MAKEFILE" ||
+grep -Fq 'QuickReply/Extension/MFQQNotificationServiceProtobuf.m' "$MF_MAKEFILE" ||
     fail 'the pure protobuf probe is absent from the production compile set'
 
 echo 'MFQQNotificationServiceProtobuf source tests passed'

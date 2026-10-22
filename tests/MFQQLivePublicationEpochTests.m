@@ -1,5 +1,5 @@
 // QQ live publication epochs against the real shared live publication
-// (QuickReply/MFQuickReplyLivePublication.inc, 434) with a stand-in
+// (QuickReply/App/MFQuickReplyLivePublication.inc, 434) with a stand-in
 // transport; the currency rules are the QQ call site's (checked by
 // run_qq_live_publication_epoch.sh).
 #import <Foundation/Foundation.h>
@@ -39,7 +39,7 @@ static BOOL MFTransportRefuses;
 @implementation Harness
 - (void)rememberServerHandleMappings:(NSArray *)mappings { self.rememberedMappings = mappings; self.rememberCalls += 1; }
 - (void)publishSessions { self.publishSessionsCalls += 1; }
-#include "../QuickReply/MFQuickReplyLivePublication.inc"
+#include "../QuickReply/App/MFQuickReplyLivePublication.inc"
 - (void)submitQQ:(NSArray *)items sessions:(NSDictionary *)sessions available:(BOOL)available {
     uint64_t inventoryRevision = self.qqDisplayInventoryRevision;
     NSString *pseudonymKeyID = [self.keyID copy];

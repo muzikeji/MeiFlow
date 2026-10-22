@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract MeiFlow's private-ABI touchpoints from the source into a probe manifest.
 
-Collected from Runtime/, SmallWindow/, Barrage/, QuickReply/ and Tweak.xm:
+Collected from Runtime/, SmallWindow/, Barrage/, QuickReply/, Notification/ and Tweak.xm:
   classes   : ObjC class-name literals with system prefixes (SB, FB, FBS, RBS, UI, _UI, BB, BK, UN, Fig, ...)
   selectors : selector literals (@"name:" / @selector(...) / NSSelectorFromString / %hook method heads)
   encodings : (selector, type encoding) pairs that appear in one statement
@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(sys.argv[1]).resolve()
 OUT = Path(sys.argv[2]).resolve()
-SCAN_DIRS = ["Runtime", "SmallWindow", "Barrage", "QuickReply"]
+SCAN_DIRS = ["Runtime", "SmallWindow", "Barrage", "QuickReply", "Notification"]
 SCAN_FILES = ["Tweak.xm"]
 SUFFIXES = {".m", ".h", ".inc", ".xm", ".c"}
 CLASS_PREFIXES = ("SB", "FB", "FBS", "RBS", "BS", "BK", "BB", "UN", "UI", "_UI", "LS", "AX", "Fig", "CA", "CM", "PS", "SA", "NC", "TU", "_SB", "AV")

@@ -14,7 +14,7 @@ require() {
     grep -Fq "$2" "$1" || fail "$3"
 }
 
-require "$MF_CONTROLLER" '#import "../QuickReply/MFQuickReplyPseudonymPreferences.h"' \
+require "$MF_CONTROLLER" '#import "../QuickReply/Shared/MFQuickReplyPseudonymPreferences.h"' \
     'QQ settings do not import pseudonymous preferences'
 require "$MF_CONTROLLER" 'MFQuickReplyPseudonymPreferencesForBundleIdentifier(bundleIdentifier)' \
     'QQ settings lack a platform-isolated branch'

@@ -3,8 +3,8 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceIdentity.h"
-MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceIdentity.m"
+MF_HEADER="$MF_PROJECT_DIR/QuickReply/Extension/MFQQNotificationServiceIdentity.h"
+MF_SOURCE="$MF_PROJECT_DIR/QuickReply/Extension/MFQQNotificationServiceIdentity.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_FILTER="$MF_PROJECT_DIR/MeiFlow.plist"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
@@ -51,9 +51,9 @@ done
 
 grep -Fq 'com.tencent.mqq.notificationService' "$MF_FILTER" ||
     fail 'the exact QQ Notification Service bundle is absent from the injection filter'
-grep -Fq 'QuickReply/MFQQNotificationServiceIdentity.m' "$MF_MAKEFILE" ||
+grep -Fq 'QuickReply/Extension/MFQQNotificationServiceIdentity.m' "$MF_MAKEFILE" ||
     fail 'the E0 probe is absent from the production compile set'
-grep -Fq '#import "QuickReply/MFQQNotificationServiceIdentity.h"' \
+grep -Fq '#import "QuickReply/Extension/MFQQNotificationServiceIdentity.h"' \
     "$MF_TWEAK" || fail 'the composition root does not import the E0 probe'
 
 MF_EXTENSION_REGION=$(sed -n \

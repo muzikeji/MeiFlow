@@ -8,7 +8,7 @@ python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PYCODE'
 from pathlib import Path
 import sys
 root,out=map(Path,sys.argv[1:])
-s=(root/'QuickReply/MFPlatformQuickReplyTransport.m').read_text()
+s=(root/'QuickReply/Shared/MFPlatformQuickReplyTransport.m').read_text()
 a=s.index('static void MFPlatformClientFetchCommand(void) {')
 b=s.index('static void MFPlatformCommandDarwinCallback',a)
 helper=''

@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "../QuickReply/MFQuickReplyDockProjectionPolicy.h"
+#import "../QuickReply/SpringBoard/MFQuickReplyDockProjectionPolicy.h"
 
 static void MFAssert(BOOL condition, NSString *message) {
     if (!condition) {

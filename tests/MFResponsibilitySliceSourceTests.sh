@@ -3,8 +3,8 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_PLATFORM_ROOT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
-MF_ABI_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
+MF_PLATFORM_ROOT="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+MF_ABI_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/App/MFPlatformConversationABIDiagnosticProbe.m"
 MF_SERVICE_ROOT="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m"
 
 fail() {
@@ -50,10 +50,10 @@ done
 [ "$(wc -l < "$MF_PLATFORM_ROOT")" -lt 3000 ] ||
     fail 'platform composition root regrew platform responsibility bodies'
 for owner in MFPlatformObservedABIContracts MFPlatformNativeAccess; do
-    [ -s "$MF_PROJECT_DIR/QuickReply/$owner.m" ] &&
-    [ -s "$MF_PROJECT_DIR/QuickReply/$owner.h" ] ||
+    [ -s "$MF_PROJECT_DIR/QuickReply/App/$owner.m" ] &&
+    [ -s "$MF_PROJECT_DIR/QuickReply/App/$owner.h" ] ||
         fail "independent platform owner is missing: $owner"
-    grep -Fq "QuickReply/$owner.m" "$MF_PROJECT_DIR/Makefile" ||
+    grep -Fq "QuickReply/App/$owner.m" "$MF_PROJECT_DIR/Makefile" ||
         fail "independent platform owner is not compiled: $owner"
 done
 if grep -Eq '^static (void MFPlatformABI189AddContractRow|BOOL MFObservedMethodContract|id MFObservedInvokeObjectGetter)\(' \

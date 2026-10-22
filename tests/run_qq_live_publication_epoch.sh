@@ -11,7 +11,7 @@ trap 'rm -rf "$MF_OUTPUT"' EXIT HUP INT TERM
 python3 - "$MF_PROJECT_DIR" <<'PY'
 import pathlib, sys
 root = pathlib.Path(sys.argv[1])
-runtime = (root / 'QuickReply/MFPlatformQuickReplyRuntime.m').read_text()
+runtime = (root / 'QuickReply/App/MFPlatformQuickReplyRuntime.m').read_text()
 qq = runtime[runtime.index('- (void)publishQQLiveDisplaySessions {'):]
 qq = qq[:qq.index('\n}\n')]
 for needed in (
@@ -21,9 +21,9 @@ for needed in (
     'inventoryAvailable:inventoryAvailable',
 ):
     assert needed in qq, needed
-douyin = (root / 'QuickReply/MFDouyinQuickReplyAdapter+Live.inc').read_text()
+douyin = (root / 'QuickReply/App/MFDouyinQuickReplyAdapter+Live.inc').read_text()
 assert douyin.count('[self submitLiveDisplayItems:items') == 1
-for path in ('QuickReply/MFPlatformQuickReplyRuntime.m', 'QuickReply/MFDouyinQuickReplyAdapter+Live.inc'):
+for path in ('QuickReply/App/MFPlatformQuickReplyRuntime.m', 'QuickReply/App/MFDouyinQuickReplyAdapter+Live.inc'):
     assert 'publishLiveDisplayItems:' not in (root / path).read_text(), path + ' must publish through the shared method'
 print('PASS QQ and Douyin publish through the shared live publication')
 PY

@@ -1,4 +1,4 @@
-#include "QuickReply/MFWeChatAvatarCachePolicy.h"
+#include "QuickReply/WeChat/MFWeChatAvatarCachePolicy.h"
 
 #include <assert.h>
 #include <stdio.h>

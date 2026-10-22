@@ -3,8 +3,8 @@ set -eu
 # Douyin's authoritative-empty inventory is an empty live publication (425):
 # SpringBoard shows no Douyin conversation and stores nothing.
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-ADAPTER="$ROOT/QuickReply/MFDouyinQuickReplyAdapter.inc"
-LIVE="$ROOT/QuickReply/MFDouyinQuickReplyAdapter+Live.inc"
+ADAPTER="$ROOT/QuickReply/App/MFDouyinQuickReplyAdapter.inc"
+LIVE="$ROOT/QuickReply/App/MFDouyinQuickReplyAdapter+Live.inc"
 fail(){ echo "MFDouyin authoritative-empty source test failed: $1" >&2; exit 1; }
 contains(){ grep -Fq -- "$2" "$1" || fail "$3"; }
 python3 - "$ADAPTER" <<'PY' || fail 'Douyin authoritative-empty must publish an empty live inventory'

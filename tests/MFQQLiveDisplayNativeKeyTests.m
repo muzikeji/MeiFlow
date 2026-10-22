@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "../QuickReply/MFQQLiveDisplayNativeKey.h"
+#import "../QuickReply/App/MFQQLiveDisplayNativeKey.h"
 
 static void MFAssert(BOOL condition, NSString *message) {
     if (!condition) {

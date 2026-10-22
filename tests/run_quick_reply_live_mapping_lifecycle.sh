@@ -6,8 +6,8 @@ MF_OUTPUT=$(mktemp /private/tmp/mf-live-mapping-lifecycle.XXXXXX)
 trap 'rm -f "$MF_OUTPUT"' EXIT HUP INT TERM
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyLiveDisplayState.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFWeChatStableSessionPseudonym.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayItemBuilder.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m" \
+    "$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatStableSessionPseudonym.m" \
+    "$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatLiveDisplayItemBuilder.m" \
     "$MF_TEST_DIR/MFQuickReplyLiveMappingLifecycleTests.m" -o "$MF_OUTPUT"
 "$MF_OUTPUT"

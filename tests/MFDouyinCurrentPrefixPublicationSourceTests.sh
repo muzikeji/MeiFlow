@@ -3,10 +3,10 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
-MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFDouyinQuickReplyAdapter.inc"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
-MF_LIVE_STATE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyLiveDisplayState.m"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter.inc"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+MF_LIVE_STATE="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m"
 
 fail() {
     echo "MFDouyinCurrentPrefixPublication source test failed: $1" >&2

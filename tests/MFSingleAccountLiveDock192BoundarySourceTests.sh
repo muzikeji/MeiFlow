@@ -3,12 +3,12 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
-MF_HOOK="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m"
-MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
-MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
-MF_UNREAD="$MF_PROJECT_DIR/QuickReply/MFQuickReplyUnreadPipeline.inc"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+MF_HOOK="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyHookCoordinator.m"
+MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockCoordinator.m"
+MF_UNREAD="$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyUnreadPipeline.inc"
 MF_LIVE_SLICE=$(mktemp /private/tmp/mf-qq-live-slice.XXXXXX)
 trap 'rm -f "$MF_LIVE_SLICE"' EXIT HUP INT TERM
 

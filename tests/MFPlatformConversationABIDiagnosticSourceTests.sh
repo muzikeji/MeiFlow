@@ -3,11 +3,11 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.h"
-MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
-MF_CATALOG="$MF_PROJECT_DIR/QuickReply/MFPlatformObservedABIContracts.m"
-MF_NATIVE_ACCESS="$MF_PROJECT_DIR/QuickReply/MFPlatformNativeAccess.m"
+MF_HEADER="$MF_PROJECT_DIR/QuickReply/App/MFPlatformConversationABIDiagnosticProbe.h"
+MF_SOURCE="$MF_PROJECT_DIR/QuickReply/App/MFPlatformConversationABIDiagnosticProbe.m"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+MF_CATALOG="$MF_PROJECT_DIR/QuickReply/App/MFPlatformObservedABIContracts.m"
+MF_NATIVE_ACCESS="$MF_PROJECT_DIR/QuickReply/App/MFPlatformNativeAccess.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_EXACT_TABLE=$(mktemp /private/tmp/mf-platform-abi-189-table.XXXXXX)
@@ -65,9 +65,9 @@ count_exactly() {
 # This observer is compiled as a passive child of the centralized runtime;
 # the historical getter diagnostic is deliberately absent from production.
 contains "$MF_MAKEFILE" \
-    'QuickReply/MFPlatformConversationABIDiagnosticProbe.m' \
+    'QuickReply/App/MFPlatformConversationABIDiagnosticProbe.m' \
     'passive ABI observer is not compiled'
-[ "$(grep -Fc 'QuickReply/MFPlatformConversationABIDiagnosticProbe.m' "$MF_MAKEFILE")" -eq 1 ] ||
+[ "$(grep -Fc 'QuickReply/App/MFPlatformConversationABIDiagnosticProbe.m' "$MF_MAKEFILE")" -eq 1 ] ||
     fail 'passive ABI observer must be compiled exactly once'
 reject "$MF_MAKEFILE" \
     'QuickReply/MFPlatformConversationGetterDiagnosticProbe.m' \
@@ -120,7 +120,7 @@ done
 # Exact rows share the unchanged production constants in the independent
 # catalog and are consumed by the passive metadata observer. The
 # table builder owns no receiver and the helper is the only exact extractor.
-contains "$MF_SOURCE" '#import "MFABIContractMetadata.h"' \
+contains "$MF_SOURCE" '#import "../Shared/MFABIContractMetadata.h"' \
     'exact ABI observer does not consume the receiver-free metadata helper'
 contains "$MF_SOURCE" 'MFPlatformABI189ExpectedContracts(' \
     'exact ABI observer does not consume the production-bound table'
@@ -147,8 +147,8 @@ reject "$MF_EXACT_TABLE" '@"collectionView:didSelectItemAtIndexPath:"' \
     'exact table binds the Douyin selection offset to the stale collection selector'
 tr -d '[:space:]' < "$MF_EXACT_TABLE" > "$MF_EXACT_TABLE_COMPACT"
 cat "$MF_NATIVE_ACCESS" \
-    "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m" "$MF_PROJECT_DIR/Runtime/MFPrivateABI.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m" \
+    "$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyHookCoordinator.m" "$MF_PROJECT_DIR/Runtime/MFPrivateABI.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPlatform.m" \
     > "$MF_PRODUCTION"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" "$MF_RUNTIME" \
     >> "$MF_PRODUCTION"

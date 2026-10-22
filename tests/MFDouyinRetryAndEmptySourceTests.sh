@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-SRC="$ROOT/QuickReply/MFDouyinQuickReplyAdapter.inc"
+SRC="$ROOT/QuickReply/App/MFDouyinQuickReplyAdapter.inc"
 fail() { echo "MFDouyinRetryAndEmptySourceTests failed: $1" >&2; exit 1; }
 grep -Fq 'self.douyinFullInventoryLoadFinished &&' "$SRC" ||
   fail "successful full load must be the only terminal guard"

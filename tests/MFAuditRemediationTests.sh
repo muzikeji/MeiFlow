@@ -77,5 +77,5 @@ cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT/
 "$MF_TMP/prepare"
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation "$MF_ROOT/tests/MFResetFailureRecoveryTests.m" -o "$MF_TMP/reset"
 "$MF_TMP/reset"
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" "$MF_ROOT/tests/MFNotificationUnreadQueueTests.m" "$MF_ROOT/QuickReply/MFNotificationUnreadQueue.m" "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c" "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowTransitionGeometry.c" -o "$MF_TMP/queue"
+cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" "$MF_ROOT/tests/MFNotificationUnreadQueueTests.m" "$MF_ROOT/QuickReply/SpringBoard/MFNotificationUnreadQueue.m" "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c" "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowTransitionGeometry.c" -o "$MF_TMP/queue"
 "$MF_TMP/queue"

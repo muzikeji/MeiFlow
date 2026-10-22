@@ -3,9 +3,9 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_COORDINATOR_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.h"
-MF_COORDINATOR_SOURCE="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m"
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_COORDINATOR_HEADER="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyHookCoordinator.h"
+MF_COORDINATOR_SOURCE="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyHookCoordinator.m"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {
@@ -60,7 +60,7 @@ for required in \
     fi
 done
 
-grep -Fq 'QuickReply/MFPlatformQuickReplyHookCoordinator.m' "$MF_MAKEFILE" ||
+grep -Fq 'QuickReply/App/MFPlatformQuickReplyHookCoordinator.m' "$MF_MAKEFILE" ||
     fail 'coordinator implementation is not compiled'
 if grep -Fq '#if 0' "$MF_RUNTIME"; then
     fail 'Runtime still contains unreachable legacy hook ownership'

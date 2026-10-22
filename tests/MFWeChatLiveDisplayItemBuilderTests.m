@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "../QuickReply/MFWeChatLiveDisplayItemBuilder.h"
+#import "../QuickReply/WeChat/MFWeChatLiveDisplayItemBuilder.h"
 
 @interface MFWeChatLiveDisplayItemBuilder (SelectionLookupTesting)
 - (nullable NSString *)existingClientRecordIDForInternalUsername:

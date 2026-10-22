@@ -1,5 +1,5 @@
-#import "../QuickReply/MFQQStableSessionPseudonym.h"
-#import "../QuickReply/MFQuickReplyPseudonymKeyMaterial.h"
+#import "../QuickReply/App/MFQQStableSessionPseudonym.h"
+#import "../QuickReply/Shared/MFQuickReplyPseudonymKeyMaterial.h"
 
 #include <sys/stat.h>
 #include <unistd.h>

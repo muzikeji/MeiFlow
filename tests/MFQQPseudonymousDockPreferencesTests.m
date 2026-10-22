@@ -1,4 +1,4 @@
-#import "../QuickReply/MFQuickReplyPseudonymPreferences.h"
+#import "../QuickReply/Shared/MFQuickReplyPseudonymPreferences.h"
 
 @interface MFQuickReplyPseudonymPreferences (PlatformNamespaceTesting)
 - (nullable instancetype)initWithApplicationID:(NSString *)applicationID

@@ -10,14 +10,14 @@ trap 'rm -f "$MF_TEST_BINARY"' EXIT HUP INT TERM
 # is a stand-in (in the test file).
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -framework Foundation \
-    -I "$MF_PROJECT_DIR" -I "$MF_PROJECT_DIR/SmallWindow/Interaction" -I "$MF_PROJECT_DIR/QuickReply" \
+    -I "$MF_PROJECT_DIR" -I "$MF_PROJECT_DIR/SmallWindow/Interaction" -I "$MF_PROJECT_DIR/QuickReply/Shared" -I "$MF_PROJECT_DIR/QuickReply/SpringBoard" -I "$MF_PROJECT_DIR/QuickReply/WeChat" -I "$MF_PROJECT_DIR/QuickReply/App" -I "$MF_PROJECT_DIR/QuickReply/Extension" \
     "$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPlatform.m" \
     "$MF_PROJECT_DIR/Notification/MFNotificationIdentityCandidates.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityChallenge.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityMaterial.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityEnvelope.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFDouyinSessionIdentity.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFNotificationIdentityChallenge.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFNotificationIdentityMaterial.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFNotificationIdentityEnvelope.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFDouyinSessionIdentity.m" \
     "$MF_TEST_DIR/MFNotificationConversationLookupTests.m" \
     -o "$MF_TEST_BINARY"
 

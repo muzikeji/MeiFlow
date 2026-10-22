@@ -3,8 +3,8 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_PROBE_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyEntry.h"
-MF_PROBE_SOURCE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyEntry.m"
+MF_PROBE_HEADER="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatQuickReplyEntry.h"
+MF_PROBE_SOURCE="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatQuickReplyEntry.m"
 MF_TWEAK_SOURCE="$MF_PROJECT_DIR/Tweak.xm"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
@@ -99,9 +99,9 @@ assert_log_formats_exclude_sensitive_values() {
 
 # Integration is deliberately narrow: the probe is linked once and starts once,
 # only inside the existing non-SpringBoard branch for the exact WeChat process.
-count_exactly "$MF_MAKEFILE" "QuickReply/MFWeChatQuickReplyEntry.m" 1 \
+count_exactly "$MF_MAKEFILE" "QuickReply/WeChat/MFWeChatQuickReplyEntry.m" 1 \
     "Makefile must link exactly one probe implementation"
-count_exactly "$MF_TWEAK_SOURCE" '#import "QuickReply/MFWeChatQuickReplyEntry.h"' 1 \
+count_exactly "$MF_TWEAK_SOURCE" '#import "QuickReply/WeChat/MFWeChatQuickReplyEntry.h"' 1 \
     "Tweak must import the probe exactly once"
 count_exactly "$MF_TWEAK_SOURCE" \
     '[[MFWeChatQuickReplyEntry sharedProbe] start];' 1 \

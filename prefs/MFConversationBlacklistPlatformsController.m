@@ -2,8 +2,8 @@
 #import "../Runtime/MFConstants.h"
 
 #import "MFQQBlacklistLivePreviewClient.h"
-#import "../QuickReply/MFQQBlacklistLivePreview.h"
-#import "../QuickReply/MFQuickReplyPseudonymPreferences.h"
+#import "../QuickReply/Shared/MFQQBlacklistLivePreview.h"
+#import "../QuickReply/Shared/MFQuickReplyPseudonymPreferences.h"
 #import <Preferences/PSSpecifier.h>
 #import <UIKit/UIKit.h>
 

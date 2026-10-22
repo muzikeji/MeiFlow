@@ -1,6 +1,6 @@
-#import "../QuickReply/MFQQNotificationServiceIdentity.h"
-#import "../QuickReply/MFNotificationIdentityEnvelope.h"
-#import "../QuickReply/MFNotificationIdentityMaterial.h"
+#import "../QuickReply/Extension/MFQQNotificationServiceIdentity.h"
+#import "../QuickReply/Shared/MFNotificationIdentityEnvelope.h"
+#import "../QuickReply/Shared/MFNotificationIdentityMaterial.h"
 
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>

@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../QuickReply/MFDouyinInventoryRefreshPolicy.h"
+#include "../QuickReply/App/MFDouyinInventoryRefreshPolicy.h"
 
 typedef struct {
     const char *identities[8];

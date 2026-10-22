@@ -10,7 +10,7 @@ python3 - "$MF_PROJECT_DIR" "$MF_OUTPUT/test.m" <<'PY'
 from pathlib import Path
 import os, subprocess, sys
 root, output = map(Path, sys.argv[1:])
-path = 'QuickReply/MFWeChatLiveDisplayProducer.m'
+path = 'QuickReply/WeChat/MFWeChatLiveDisplayProducer.m'
 ref = os.environ.get('MF_LIVE_EPOCH_BASELINE')
 s = subprocess.check_output(['git','show',f'{ref}:{path}'],cwd=root,text=True) if ref else (root/path).read_text()
 a = s.index('        completion:^(BOOL accepted,',s.index('publishLiveDisplayItems:items'))

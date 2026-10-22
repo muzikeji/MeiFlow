@@ -9,8 +9,8 @@ trap 'rm -f "$MF_OUTPUT"' EXIT HUP INT TERM
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -DMF_WECHAT_DISPLAY_CAPABILITY_TESTING \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFABICapabilityResolver.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFWeChatDisplayCapabilityRegistry.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFABICapabilityResolver.m" \
+    "$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatDisplayCapabilityRegistry.m" \
     "$MF_TEST_DIR/MFWeChatDisplayCapabilityRegistryTests.m" \
     -o "$MF_OUTPUT"
 "$MF_OUTPUT"

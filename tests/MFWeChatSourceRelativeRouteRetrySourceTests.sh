@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-SRC="$ROOT/QuickReply/MFWeChatSourceRelativeRouter.m"
+SRC="$ROOT/QuickReply/WeChat/MFWeChatSourceRelativeRouter.m"
 fail(){ echo "MFWeChat source-relative route retry source test failed: $1" >&2; exit 1; }
 python3 - "$SRC" <<'PYCODE' || exit 1
 from pathlib import Path

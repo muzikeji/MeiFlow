@@ -1,7 +1,7 @@
 #import <Foundation/Foundation.h>
 
 #define MF_WECHAT_DISPLAY_CAPABILITY_TESTING 1
-#import "../QuickReply/MFWeChatDisplayCapabilityRegistry+Private.h"
+#import "../QuickReply/WeChat/MFWeChatDisplayCapabilityRegistry+Private.h"
 
 static void MFAssert(BOOL condition, NSString *message) {
     if (!condition) {

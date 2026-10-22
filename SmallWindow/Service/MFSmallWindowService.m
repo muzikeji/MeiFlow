@@ -13,10 +13,10 @@
 #import "Runtime/MFCameraAccessState.h"
 #import "Barrage/MFBarrageEventBridge.h"
 #import "Runtime/MFKeyboardStateBridge.h"
-#import "QuickReply/MFPlatformQuickReplyTransport.h"
-#import "QuickReply/MFQuickReplyPlatform.h"
-#import "QuickReply/MFQuickSessionDockCoordinator.h"
-#import "QuickReply/MFQuickReplyLimits.h"
+#import "QuickReply/Shared/MFPlatformQuickReplyTransport.h"
+#import "QuickReply/Shared/MFQuickReplyPlatform.h"
+#import "QuickReply/SpringBoard/MFQuickSessionDockCoordinator.h"
+#import "QuickReply/Shared/MFQuickReplyLimits.h"
 
 #import <UIKit/UIKit.h>
 #import <objc/message.h>

@@ -8,8 +8,8 @@ trap 'rm -f "$MF_TEST_BINARY"' EXIT HUP INT TERM
 
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPseudonymKeyMaterial.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFDouyinSessionIdentity.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPseudonymKeyMaterial.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFDouyinSessionIdentity.m" \
     "$MF_TEST_DIR/MFDouyinSessionIdentityTests.m" \
     -o "$MF_TEST_BINARY"
 

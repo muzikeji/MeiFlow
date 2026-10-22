@@ -54,6 +54,30 @@ def resolve(source, include, by_name, include_dirs):
     return matches[0] if len(matches) == 1 else None
 
 
+# Audit D15 (2026-10-22): QuickReply/<process> directories (SpringBoard,
+# WeChat, App = the QQ / Douyin runtime, Extension) import only themselves and
+# QuickReply/Shared. Every other edge between two QuickReply directories is a
+# violation.
+def quick_reply_process_violations(files):
+    include_dirs = [ROOT, ROOT / 'prefs', *(p for p in (ROOT / 'SmallWindow').iterdir() if p.is_dir())]
+    by_name = {}
+    for f in files:
+        by_name.setdefault(f.name, []).append(f)
+    violations = []
+    for f in files:
+        rel = f.relative_to(ROOT).parts
+        if rel[0] != 'QuickReply' or len(rel) < 3 or rel[1] == 'Shared':
+            continue
+        for inc in re.findall(r'#(?:import|include)\s+"([^"]+)"', f.read_text(errors='ignore')):
+            target = resolve(f, inc, by_name, include_dirs)
+            if target is None:
+                continue
+            trel = target.relative_to(ROOT).parts
+            if trel[0] == 'QuickReply' and len(trel) >= 3 and trel[1] not in (rel[1], 'Shared'):
+                violations.append(f'{"/".join(rel)} -> {"/".join(trel)}')
+    return sorted(violations)
+
+
 def edges(files):
     by_name = collections.defaultdict(list)
     for f in files:
@@ -122,6 +146,7 @@ def main():
         'lines': sum(len(f.read_text(errors='replace').splitlines()) for f in files),
         'moduleEdges': [{'from': a, 'to': b, 'edges': n} for (a, b), n in sorted(counts.items(), key=lambda x: (-x[1], x[0]))],
         'duplicatePairs': [{'a': a, 'b': b, 'sharedWindows': n} for (a, b), n in pairs.most_common(limit)],
+        'quickReplyProcessViolations': quick_reply_process_violations(files),
     }
     if '--edges' in sys.argv:
         result['edgeDetail'] = {f'{a} -> {b}': sorted(f'{s} -> {t}' for s, t in v) for (a, b), v in sorted(detail.items())}

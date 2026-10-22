@@ -1,7 +1,7 @@
 #import <Foundation/Foundation.h>
 
-#import "../QuickReply/MFWeChatStableSessionPseudonym.h"
-#import "../QuickReply/MFQuickReplyPseudonymKeyMaterial.h"
+#import "../QuickReply/WeChat/MFWeChatStableSessionPseudonym.h"
+#import "../QuickReply/Shared/MFQuickReplyPseudonymKeyMaterial.h"
 
 #include <sys/stat.h>
 #include <unistd.h>

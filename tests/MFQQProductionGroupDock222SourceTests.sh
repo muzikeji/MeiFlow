@@ -3,9 +3,9 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
-MF_ACTIVATION="$MF_PROJECT_DIR/QuickReply/MFQuickReplyActivationPipeline.inc"
-MF_APPEAR="$MF_PROJECT_DIR/QuickReply/MFDouyinQuickReplyAdapter.inc"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+MF_ACTIVATION="$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyActivationPipeline.inc"
+MF_APPEAR="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter.inc"
 MF_GROUP_CONTRACT=$(mktemp /private/tmp/mf-qq-production-group-contract-222.XXXXXX)
 MF_PUBLISH=$(mktemp /private/tmp/mf-qq-production-group-publish-222.XXXXXX)
 trap 'rm -f "$MF_GROUP_CONTRACT" "$MF_PUBLISH"' EXIT HUP INT TERM

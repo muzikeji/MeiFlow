@@ -3,9 +3,9 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventory.h"
-MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventory.m"
-MF_DISPLAY_REGISTRY="$MF_PROJECT_DIR/QuickReply/MFWeChatDisplayCapabilityRegistry.m"
+MF_HEADER="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatSessionInventory.h"
+MF_SOURCE="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatSessionInventory.m"
+MF_DISPLAY_REGISTRY="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatDisplayCapabilityRegistry.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {
@@ -299,17 +299,17 @@ assert_sequence() {
 [ -f "$MF_SOURCE" ] || fail "probe source is missing"
 [ -f "$MF_HEADER" ] || fail "probe header is missing"
 [ -f "$MF_DISPLAY_REGISTRY" ] || fail "display registry source is missing"
-contains "$MF_MAKEFILE" 'QuickReply/MFWeChatSessionInventory.m' \
+contains "$MF_MAKEFILE" 'QuickReply/WeChat/MFWeChatSessionInventory.m' \
     "probe must be linked"
-contains "$MF_SOURCE" '#import "MFQuickReplyPlatform.h"' \
+contains "$MF_SOURCE" '#import "../Shared/MFQuickReplyPlatform.h"' \
     "inventory must import centralized platform identity"
 contains "$MF_SOURCE" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
     "inventory must use centralized platform process identity"
 contains "$MF_SOURCE" 'MFQuickReplyPlatformWeChat' \
     "inventory must request exact WeChat process identity"
-contains "$MF_SOURCE" '#import "MFABIContractMetadata.h"' \
+contains "$MF_SOURCE" '#import "../Shared/MFABIContractMetadata.h"' \
     "inventory must consume the receiver-free ABI metadata helper"
-contains "$MF_SOURCE" '#import "MFABICapabilityResolver.h"' \
+contains "$MF_SOURCE" '#import "../Shared/MFABICapabilityResolver.h"' \
     "inventory must consume the reviewed receiver-free capability resolver"
 for obsolete in MFInventoryBundleIdentifier MFInventoryVersion \
                 MFInventoryBuild CFBundleShortVersionString \
@@ -394,7 +394,7 @@ excludes "$MF_SOURCE" 'delayMs=6000' \
 contains "$MF_DISPLAY_REGISTRY" 'MFABICapabilityResolve(' \
     "every production private call must use the reviewed ABI resolver"
 # The descriptor dictionary is built by the shared resolver since 436.
-contains "$(dirname "$MF_DISPLAY_REGISTRY")/MFABICapabilityResolver.m" '@"diagnosticOffset": @(diagnosticOffset)' \
+contains "$MF_PROJECT_DIR/QuickReply/Shared/MFABICapabilityResolver.m" '@"diagnosticOffset": @(diagnosticOffset)' \
     "production capabilities must retain diagnostic offset evidence"
 contains "$MF_DISPLAY_REGISTRY" 'owner, types, arguments, image, imagePolicy, diagnosticOffset);' \
     "WeChat descriptors must pass their diagnostic offset to the shared resolver"

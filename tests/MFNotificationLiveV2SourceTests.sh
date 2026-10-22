@@ -6,12 +6,12 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
 MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
-MF_TRANSPORT_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.h"
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
-MF_QQ_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
-MF_WECHAT="$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayProducer.m"
-MF_DOUYIN="$MF_PROJECT_DIR/QuickReply/MFDouyinQuickReplyAdapter.inc"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+MF_TRANSPORT_HEADER="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.h"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+MF_QQ_INVENTORY="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc"
+MF_WECHAT="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatLiveDisplayProducer.m"
+MF_DOUYIN="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter.inc"
 MF_SERVICE=$(mktemp /private/tmp/mf-notification-live-v2-service.XXXXXX)
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
@@ -32,7 +32,7 @@ reject() {
     fi
 }
 
-require "$MF_MAKEFILE" 'QuickReply/MFNotificationIdentityChallenge.m' \
+require "$MF_MAKEFILE" 'QuickReply/Shared/MFNotificationIdentityChallenge.m' \
     'notification token implementation is omitted from the production target'
 require "$MF_NOTIFICATION_LOOKUP" 'MFNotificationIdentityChallengeDiagnostic(' \
     'notification object graphs are not converted to bounded one-time tokens'

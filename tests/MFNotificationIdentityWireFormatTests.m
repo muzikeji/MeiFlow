@@ -5,8 +5,8 @@
 #import <Foundation/Foundation.h>
 #import <CommonCrypto/CommonHMAC.h>
 
-#import "../QuickReply/MFNotificationIdentityEnvelope.h"
-#import "../QuickReply/MFNotificationIdentityMaterial.h"
+#import "../QuickReply/Shared/MFNotificationIdentityEnvelope.h"
+#import "../QuickReply/Shared/MFNotificationIdentityMaterial.h"
 
 #include <stdlib.h>
 #include <sys/stat.h>

@@ -1,4 +1,4 @@
-#import "../QuickReply/MFAppShortcutPerformer.h"
+#import "../QuickReply/App/MFAppShortcutPerformer.h"
 
 #import <Foundation/Foundation.h>
 

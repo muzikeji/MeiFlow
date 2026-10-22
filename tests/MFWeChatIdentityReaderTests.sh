@@ -2,9 +2,9 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-PRODUCER="$ROOT/QuickReply/MFWeChatLiveDisplayProducer.m"
-ROUTER="$ROOT/QuickReply/MFWeChatSourceRelativeRouter.m"
-HELPER="$ROOT/QuickReply/MFWeChatIdentityReader.h"
+PRODUCER="$ROOT/QuickReply/WeChat/MFWeChatLiveDisplayProducer.m"
+ROUTER="$ROOT/QuickReply/WeChat/MFWeChatSourceRelativeRouter.m"
+HELPER="$ROOT/QuickReply/WeChat/MFWeChatIdentityReader.h"
 fail(){ echo "MFWeChat identity reader source test failed: $1" >&2; exit 1; }
 
 test -f "$HELPER" || fail 'shared WeChat identity reader must exist'

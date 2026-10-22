@@ -6,7 +6,7 @@ trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
 python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PY'
 from pathlib import Path
 import sys
-r,out=map(Path,sys.argv[1:]);s=(r/'QuickReply/MFQuickSessionDockCoordinator.m').read_text();a=s.index('- (BOOL)pinHandle:');b=s.index('\n- (',a+3)
+r,out=map(Path,sys.argv[1:]);s=(r/'QuickReply/SpringBoard/MFQuickSessionDockCoordinator.m').read_text();a=s.index('- (BOOL)pinHandle:');b=s.index('\n- (',a+3)
 out.write_text((r/'tests/MFDockPinPersistenceTests.m.in').read_text().replace('/* PIN */',s[a:b]))
 PY
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation "$MF_TMP/test.m" -o "$MF_TMP/test"

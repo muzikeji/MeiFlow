@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-SRC="$ROOT/QuickReply/MFWeChatLiveDisplayProducer.m"
+SRC="$ROOT/QuickReply/WeChat/MFWeChatLiveDisplayProducer.m"
 fail(){ echo "MFWeChat transient inventory source test failed: $1" >&2; exit 1; }
 contains(){ grep -Fq -- "$2" "$1" || fail "$3"; }
 contains "$SRC" 'MFWeChatTransientInventoryRetentionSeconds' \

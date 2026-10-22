@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
-#import "QuickReply/MFPlatformObservedABIContracts.h"
-#import "QuickReply/MFQQDisplayCapabilityRegistry.h"
+#import "QuickReply/App/MFPlatformObservedABIContracts.h"
+#import "QuickReply/App/MFQQDisplayCapabilityRegistry.h"
 #include <assert.h>
 
 int main(void) {

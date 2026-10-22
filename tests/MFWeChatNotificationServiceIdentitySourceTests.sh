@@ -3,8 +3,8 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatNotificationServiceIdentity.h"
-MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFWeChatNotificationServiceIdentity.m"
+MF_HEADER="$MF_PROJECT_DIR/QuickReply/Shared/MFWeChatNotificationServiceIdentity.h"
+MF_SOURCE="$MF_PROJECT_DIR/QuickReply/Shared/MFWeChatNotificationServiceIdentity.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_FILTER="$MF_PROJECT_DIR/MeiFlow.plist"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
@@ -58,9 +58,9 @@ done
 
 grep -Fq 'com.tencent.xin.WeChatNotificationServiceExtension' "$MF_FILTER" ||
     fail 'the exact WeChat Notification Service bundle is absent from the filter'
-grep -Fq 'QuickReply/MFWeChatNotificationServiceIdentity.m' \
+grep -Fq 'QuickReply/Shared/MFWeChatNotificationServiceIdentity.m' \
     "$MF_MAKEFILE" || fail 'the WeChat identity producer is absent from the compile set'
-grep -Fq '#import "QuickReply/MFWeChatNotificationServiceIdentity.h"' \
+grep -Fq '#import "QuickReply/Shared/MFWeChatNotificationServiceIdentity.h"' \
     "$MF_TWEAK" || fail 'the composition root does not import the WeChat identity producer'
 
 MF_EXTENSION_REGION=$(sed -n \

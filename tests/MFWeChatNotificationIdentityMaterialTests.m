@@ -1,5 +1,5 @@
-#import "../QuickReply/MFNotificationIdentityMaterial.h"
-#import "../QuickReply/MFWeChatStableSessionPseudonym.h"
+#import "../QuickReply/Shared/MFNotificationIdentityMaterial.h"
+#import "../QuickReply/WeChat/MFWeChatStableSessionPseudonym.h"
 
 #import <Foundation/Foundation.h>
 

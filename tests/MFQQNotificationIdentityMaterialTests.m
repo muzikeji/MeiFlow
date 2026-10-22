@@ -1,4 +1,4 @@
-#import "../QuickReply/MFNotificationIdentityMaterial.h"
+#import "../QuickReply/Shared/MFNotificationIdentityMaterial.h"
 
 #import <Foundation/Foundation.h>
 

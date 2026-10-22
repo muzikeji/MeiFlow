@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "../QuickReply/MFNotificationIdentityChallenge.h"
+#import "../QuickReply/Shared/MFNotificationIdentityChallenge.h"
 
 #include <string.h>
 

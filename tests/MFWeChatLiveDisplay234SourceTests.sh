@@ -4,14 +4,14 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyEntry.m"
-MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventory.m"
-MF_PRODUCER="$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayProducer.m"
-MF_AVATAR="$MF_PROJECT_DIR/QuickReply/MFWeChatAvatarProvider.m"
-MF_NICKNAME="$MF_PROJECT_DIR/QuickReply/MFWeChatNicknameProvider.m"
-MF_INVENTORY_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventory.h"
-MF_UNREAD="$MF_PROJECT_DIR/QuickReply/MFWeChatUnreadEvents.m"
-MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
+MF_PROBE="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatQuickReplyEntry.m"
+MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatSessionInventory.m"
+MF_PRODUCER="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatLiveDisplayProducer.m"
+MF_AVATAR="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatAvatarProvider.m"
+MF_NICKNAME="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatNicknameProvider.m"
+MF_INVENTORY_HEADER="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatSessionInventory.h"
+MF_UNREAD="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatUnreadEvents.m"
+MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockCoordinator.m"
 MF_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyWeChatV2.plist"
 MF_RUN_REGION=$(mktemp /private/tmp/mf-wechat-inventory-run.XXXXXX)
 MF_START_REGION=$(mktemp /private/tmp/mf-wechat-probe-start.XXXXXX)
@@ -27,10 +27,10 @@ require() {
 }
 
 for file in \
-    QuickReply/MFWeChatStableSessionPseudonym.m \
-    QuickReply/MFWeChatDisplayCapabilityRegistry.m \
-    QuickReply/MFWeChatLiveDisplayItemBuilder.m \
-    QuickReply/MFWeChatLiveDisplayProducer.m; do
+    QuickReply/WeChat/MFWeChatStableSessionPseudonym.m \
+    QuickReply/WeChat/MFWeChatDisplayCapabilityRegistry.m \
+    QuickReply/WeChat/MFWeChatLiveDisplayItemBuilder.m \
+    QuickReply/WeChat/MFWeChatLiveDisplayProducer.m; do
     require "$MF_MAKEFILE" "$file" "main target omits $file"
 done
 require "$MF_PROFILE" 'com.tencent.xin' \

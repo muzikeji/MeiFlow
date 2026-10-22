@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "../QuickReply/MFQuickReplyRetiredData.h"
+#import "../QuickReply/SpringBoard/MFQuickReplyRetiredData.h"
 
 // Real MFQuickReplyRemoveRetiredData against a temporary directory and a
 // throwaway preference domain (429).

@@ -3,8 +3,8 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventory.m"
-MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyEntry.m"
+MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatSessionInventory.m"
+MF_PROBE="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatQuickReplyEntry.m"
 MF_RUN_REGION=$(mktemp /private/tmp/mf-wechat-hotpath-run.XXXXXX)
 MF_START_REGION=$(mktemp /private/tmp/mf-wechat-hotpath-start.XXXXXX)
 trap 'rm -f "$MF_RUN_REGION" "$MF_START_REGION"' EXIT HUP INT TERM

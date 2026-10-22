@@ -7,7 +7,7 @@ python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PYCODE'
 from pathlib import Path
 import sys
 root,out=map(Path,sys.argv[1:])
-source=(root/'QuickReply/MFWeChatLiveDisplayProducer.m').read_text()
+source=(root/'QuickReply/WeChat/MFWeChatLiveDisplayProducer.m').read_text()
 needle='static BOOL MFWeChatDisplayProjectionReady('
 start=source.index(needle)
 end=source.index('\n}\n',start)+3

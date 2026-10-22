@@ -1,12 +1,12 @@
 #import <Foundation/Foundation.h>
 
-#import "../QuickReply/MFPlatformQuickReplyTransport.h"
-#import "../QuickReply/MFQuickReplyPlatform.h"
+#import "../QuickReply/Shared/MFPlatformQuickReplyTransport.h"
+#import "../QuickReply/Shared/MFQuickReplyPlatform.h"
 
 // tests/run.sh links this boundary binary from the platform transport; compile the
 // shared production identity mapping into this target so the real handler is
 // exercised with the same endpoint configuration it uses in SpringBoard.
-#import "../QuickReply/MFQuickReplyPlatform.m"
+#import "../QuickReply/Shared/MFQuickReplyPlatform.m"
 
 @interface MFPlatformQuickReplyTransport (MFQuickReplyTransportBoundaryTests)
 

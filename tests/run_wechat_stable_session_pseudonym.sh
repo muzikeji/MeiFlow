@@ -8,8 +8,8 @@ trap 'rm -f "$MF_OUTPUT"' EXIT HUP INT TERM
 
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPseudonymKeyMaterial.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFWeChatStableSessionPseudonym.m" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPseudonymKeyMaterial.m" \
+    "$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatStableSessionPseudonym.m" \
     "$MF_TEST_DIR/MFWeChatStableSessionPseudonymTests.m" \
     -o "$MF_OUTPUT"
 "$MF_OUTPUT"

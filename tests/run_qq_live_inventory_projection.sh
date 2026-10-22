@@ -9,12 +9,12 @@ python3 - "$MF_PROJECT_DIR" "$MF_OUTPUT/test.m" <<'PY'
 from pathlib import Path
 import sys
 root, output = map(Path, sys.argv[1:])
-runtime=(root/'QuickReply/MFPlatformQuickReplyRuntime.m').read_text()
+runtime=(root/'QuickReply/App/MFPlatformQuickReplyRuntime.m').read_text()
 a=runtime.index('@interface MFPlatformQuickReplyRuntime ()')
 b=runtime.index('@end',a)
 for name in ('qqLiveInventoryAvailable','lastCompletedLiveDisplayInventoryAvailable'):
     assert name in runtime[a:b], f'{name} must be owned by Runtime, not Session'
-s=(root/'QuickReply/MFQQQuickReplyAdapter+Inventory.inc').read_text()
+s=(root/'QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc').read_text()
 a=s.index('- (BOOL)refreshQQLiveDisplayInventoryFromController:')
 s=s[a:]
 a=s.index('    if (![contacts isKindOfClass:NSArray.class]')
@@ -95,9 +95,9 @@ int main(void) { @autoreleasepool {
 }return 0;}
 ''')
 PY
-cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -I "$MF_PROJECT_DIR/QuickReply" \
-    "$MF_PROJECT_DIR/QuickReply/MFQuickReplyLiveDisplayState.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFQQLiveDisplayNativeKey.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFQQStableSessionPseudonym.m" \
+cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -I "$MF_PROJECT_DIR/QuickReply/Shared" -I "$MF_PROJECT_DIR/QuickReply/SpringBoard" -I "$MF_PROJECT_DIR/QuickReply/WeChat" -I "$MF_PROJECT_DIR/QuickReply/App" -I "$MF_PROJECT_DIR/QuickReply/Extension" \
+    "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m" \
+    "$MF_PROJECT_DIR/QuickReply/App/MFQQLiveDisplayNativeKey.m" \
+    "$MF_PROJECT_DIR/QuickReply/App/MFQQStableSessionPseudonym.m" \
     "$MF_OUTPUT/test.m" -o "$MF_OUTPUT/test"
 "$MF_OUTPUT/test"

@@ -34,7 +34,7 @@
 #import "MFSmallWindowRequest.h"
 #import "MFSystemMiniGestureRecognizer.h"
 #import "MFSystemLightweightGestureRecognizer.h"
-#import "QuickReply/MFQuickSessionDockView.h"
+#import "QuickReply/SpringBoard/MFQuickSessionDockView.h"
 
 static NSErrorDomain const MFSmallWindowShellErrorDomain =
     @"com.xcode.meiflow.flyme-shell";

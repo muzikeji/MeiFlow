@@ -1,5 +1,5 @@
 #import <Foundation/Foundation.h>
-#import "../QuickReply/MFQuickReplyPlatform.h"
+#import "../QuickReply/Shared/MFQuickReplyPlatform.h"
 
 #include <assert.h>
 

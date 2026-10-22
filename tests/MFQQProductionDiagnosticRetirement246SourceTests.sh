@@ -4,8 +4,8 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
-MF_ACTIVATION="$MF_PROJECT_DIR/QuickReply/MFQuickReplyActivationPipeline.inc"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+MF_ACTIVATION="$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyActivationPipeline.inc"
 
 fail() {
     echo "MFQQ production diagnostic retirement 246 source test failed: $1" >&2

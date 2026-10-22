@@ -3,19 +3,19 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
-MF_PLATFORM_ROOT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+MF_PLATFORM_ROOT="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 MF_ADAPTER=$(mktemp /private/tmp/mf-platform-production.XXXXXX)
 MF_SERVICE=$(mktemp /private/tmp/mf-platform-small-window.XXXXXX)
 MF_TRANSPORT_MUTATION=$(mktemp /private/tmp/mf-platform-transport-mutation.XXXXXX)
-MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m"
+MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyHookCoordinator.m"
 trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE" "$MF_TRANSPORT_MUTATION"' EXIT HUP INT TERM
 # Inspect the runtime and its explicit stateless native-access/catalog owners.
-cat "$MF_PROJECT_DIR/QuickReply/MFQuickReplyRuntimeValues.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFPlatformObservedABIContracts.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFPlatformNativeAccess.m" > "$MF_ADAPTER"
+cat "$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyRuntimeValues.m" \
+    "$MF_PROJECT_DIR/QuickReply/App/MFPlatformObservedABIContracts.m" \
+    "$MF_PROJECT_DIR/QuickReply/App/MFPlatformNativeAccess.m" > "$MF_ADAPTER"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m" \
+    "$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m" \
     >> "$MF_ADAPTER"
 cat "$MF_HOOK_COORDINATOR" >> "$MF_ADAPTER"
 MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
@@ -23,11 +23,11 @@ MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationL
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_SESSION="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
-MF_RETIRED_DATA="$MF_PROJECT_DIR/QuickReply/MFQuickReplyRetiredData.m"
-MF_PLATFORM="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m"
-MF_PLATFORM_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.h"
+MF_RETIRED_DATA="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickReplyRetiredData.m"
+MF_PLATFORM="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPlatform.m"
+MF_PLATFORM_HEADER="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPlatform.h"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_ABI_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
+MF_ABI_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/App/MFPlatformConversationABIDiagnosticProbe.m"
 MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
 MF_WECHAT_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReply.plist"
 MF_QQ_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyQQ.plist"
@@ -310,7 +310,7 @@ require "$MF_RETIRED_DATA" 'MeiFlowQuickReplySpringBoard' \
     "retired Store directory is not removed at SpringBoard start"
 for value in 'sessions-douyin-v1.plist' 'sessions-v2.plist' 'sessions-qq-v1.plist'; do
     if git -C "$MF_PROJECT_DIR" grep -q -F "$value" -- '*.m' '*.h' '*.inc' '*.xm' '*.c' \
-            ':!tests' ':!QuickReply/MFQuickReplyRetiredData.*'; then
+            ':!tests' ':!QuickReply/SpringBoard/MFQuickReplyRetiredData.*'; then
         echo "MFPlatform QuickReply production source test failed: a production file still names $value" >&2
         exit 1
     fi
@@ -347,9 +347,9 @@ reject "$MF_DOUYIN_PROFILE" 'com.tencent.mqq' \
 require "$MF_SERVICE" 'MFQuickReplyPlatformFromBundleIdentifier' \
     "Dock ownership must use the shared platform mapping"
 
-require "$MF_MAKEFILE" 'QuickReply/MFPlatformQuickReplyRuntime.m' \
+require "$MF_MAKEFILE" 'QuickReply/App/MFPlatformQuickReplyRuntime.m' \
     'production adapter is not compiled'
-require "$MF_MAKEFILE" 'QuickReply/MFPlatformConversationABIDiagnosticProbe.m' \
+require "$MF_MAKEFILE" 'QuickReply/App/MFPlatformConversationABIDiagnosticProbe.m' \
     'passive ABI diagnostic is not compiled'
 if grep -Fq 'QuickReply/MFPlatformConversationGetterDiagnosticProbe.m' \
         "$MF_MAKEFILE"; then
@@ -359,7 +359,7 @@ fi
 
 require "$MF_ADAPTER" '#import "MFPlatformConversationABIDiagnosticProbe.h"' \
     'runtime does not own the passive ABI observer integration'
-require "$MF_ADAPTER" '#import "MFABIContractMetadata.h"' \
+require "$MF_ADAPTER" '#import "../Shared/MFABIContractMetadata.h"' \
     'runtime does not consume receiver-free metadata for returned-shape evidence'
 require "$MF_ADAPTER" 'startPassiveForPlatform:self.platform' \
     'runtime does not start the passive ABI observer after platform selection'

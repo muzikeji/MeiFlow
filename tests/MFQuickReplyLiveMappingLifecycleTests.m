@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
-#import "../QuickReply/MFQuickReplyLiveDisplayState.h"
-#import "../QuickReply/MFWeChatLiveDisplayItemBuilder.h"
+#import "../QuickReply/Shared/MFQuickReplyLiveDisplayState.h"
+#import "../QuickReply/WeChat/MFWeChatLiveDisplayItemBuilder.h"
 
 @interface MFQuickReplyLiveDisplayClientRegistry (CurrentInventoryContract)
 - (BOOL)replaceCurrentNativeSessionKeys:(NSArray *)nativeSessionKeys;

@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
-#import "QuickReply/MFPlatformNativeAccess.h"
+#import "QuickReply/App/MFPlatformNativeAccess.h"
 #include <assert.h>
 
 static NSUInteger MFNativeTestCalls;

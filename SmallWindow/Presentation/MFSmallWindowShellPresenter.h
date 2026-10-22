@@ -1,7 +1,7 @@
 #import <Foundation/Foundation.h>
 
 #import "MFSmallWindowPresenting.h"
-#import "QuickReply/MFQuickSessionDockHosting.h"
+#import "QuickReply/SpringBoard/MFQuickSessionDockHosting.h"
 #import "../Geometry/MFSmallWindowShellInputContractPolicy.h"
 
 NS_ASSUME_NONNULL_BEGIN

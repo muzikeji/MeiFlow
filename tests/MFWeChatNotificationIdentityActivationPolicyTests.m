@@ -1,4 +1,4 @@
-#import "../QuickReply/MFWeChatNotificationIdentityActivationPolicy.h"
+#import "../QuickReply/WeChat/MFWeChatNotificationIdentityActivationPolicy.h"
 
 #import <Foundation/Foundation.h>
 

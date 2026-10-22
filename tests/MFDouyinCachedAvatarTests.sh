@@ -7,7 +7,7 @@ python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PYCODE'
 from pathlib import Path
 import os,sys
 r,out=map(Path,sys.argv[1:]);src=Path(os.environ.get('MF_AVATAR_SOURCE_ROOT',r))
-s=(src/'QuickReply/MFQuickReplyAvatarPipeline.inc').read_text()
+s=(src/'QuickReply/App/MFQuickReplyAvatarPipeline.inc').read_text()
 a=s.index('- (void)enqueueAvatarLoadForSession:');b=s.index('- (void)drainAvatarLoadQueue',a)
 c=s.index('    MFObservedAvatarCaptureHandler handler =',s.index('- (void)startDouyinNativeAvatarLoadForSession:'))
 d=s.index('\n    [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]',c)

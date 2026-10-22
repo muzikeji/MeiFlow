@@ -1,6 +1,6 @@
-#import "../QuickReply/MFWeChatNotificationServiceIdentity.h"
-#import "../QuickReply/MFNotificationIdentityEnvelope.h"
-#import "../QuickReply/MFNotificationIdentityMaterial.h"
+#import "../QuickReply/Shared/MFWeChatNotificationServiceIdentity.h"
+#import "../QuickReply/Shared/MFNotificationIdentityEnvelope.h"
+#import "../QuickReply/Shared/MFNotificationIdentityMaterial.h"
 
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>

@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "../QuickReply/MFQQAvatarParameterBuilder.h"
+#import "../QuickReply/App/MFQQAvatarParameterBuilder.h"
 
 static void MFAssert(BOOL condition, NSString *message) {
     if (!condition) {

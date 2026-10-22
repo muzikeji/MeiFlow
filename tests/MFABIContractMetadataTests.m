@@ -2,7 +2,7 @@
 #import <dlfcn.h>
 #import <objc/runtime.h>
 
-#import "../QuickReply/MFABIContractMetadata.h"
+#import "../QuickReply/Shared/MFABIContractMetadata.h"
 
 #include <assert.h>
 #include <stdint.h>

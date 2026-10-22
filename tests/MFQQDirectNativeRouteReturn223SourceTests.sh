@@ -3,12 +3,12 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_PIPELINE="$MF_PROJECT_DIR/QuickReply/MFQuickReplyActivationPipeline.inc"
-MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFGlobalDockActivationCoordinator.m"
-MF_COORDINATOR_HEADER="$MF_PROJECT_DIR/QuickReply/MFGlobalDockActivationCoordinator.h"
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
-MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m"
-MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/MFDouyinQuickReplyAdapter.inc"
+MF_PIPELINE="$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyActivationPipeline.inc"
+MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/App/MFGlobalDockActivationCoordinator.m"
+MF_COORDINATOR_HEADER="$MF_PROJECT_DIR/QuickReply/App/MFGlobalDockActivationCoordinator.h"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyHookCoordinator.m"
+MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter.inc"
 
 fail() {
     echo "MFQQDirectNativeRouteReturn223 source test failed: $1" >&2

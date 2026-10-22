@@ -3,9 +3,9 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFQQRemoteNotificationRoute.h"
-MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFQQRemoteNotificationRoute.m"
-MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
+MF_HEADER="$MF_PROJECT_DIR/QuickReply/App/MFQQRemoteNotificationRoute.h"
+MF_SOURCE="$MF_PROJECT_DIR/QuickReply/App/MFQQRemoteNotificationRoute.m"
+MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {

@@ -1,4 +1,4 @@
-#include "../QuickReply/MFWeChatSourceRelativeRoutePolicy.h"
+#include "../QuickReply/WeChat/MFWeChatSourceRelativeRoutePolicy.h"
 
 #include <assert.h>
 

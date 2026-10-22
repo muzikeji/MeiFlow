@@ -3,11 +3,11 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_ROOT=$(dirname "$MF_TEST_DIR")
-MF_TRANSPORT="$MF_ROOT/QuickReply/MFPlatformQuickReplyTransport.m"
-MF_PIPELINE="$MF_ROOT/QuickReply/MFQuickReplyActivationPipeline.inc"
-MF_RUNTIME="$MF_ROOT/QuickReply/MFPlatformQuickReplyRuntime.m"
-MF_ROUTER="$MF_ROOT/QuickReply/MFWeChatSourceRelativeRouter.m"
-MF_PRODUCER="$MF_ROOT/QuickReply/MFWeChatLiveDisplayProducer.m"
+MF_TRANSPORT="$MF_ROOT/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+MF_PIPELINE="$MF_ROOT/QuickReply/App/MFQuickReplyActivationPipeline.inc"
+MF_RUNTIME="$MF_ROOT/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+MF_ROUTER="$MF_ROOT/QuickReply/WeChat/MFWeChatSourceRelativeRouter.m"
+MF_PRODUCER="$MF_ROOT/QuickReply/WeChat/MFWeChatLiveDisplayProducer.m"
 MF_OUTCOME="$MF_ROOT/SmallWindow/Service/MFSmallWindowService+NotificationOutcome.inc"
 MF_SERVICE="$MF_ROOT/SmallWindow/Service/MFSmallWindowService.m"
 
@@ -33,9 +33,9 @@ grep -q '\[self sessionForServerHandle:opaqueHandle\]' "$MF_PIPELINE" ||
     fail "QQ / Douyin activation must resolve the handle through SpringBoard's mappings"
 # QQ (runtime) and Douyin (+Live.inc) live replies; the record reply is gone (429).
 # QQ and Douyin share one publication reply (434).
-[ "$(grep -c 'rememberServerHandleMappings:mappings' "$(dirname "$MF_RUNTIME")/MFQuickReplyLivePublication.inc")" = 1 ] &&
+[ "$(grep -c 'rememberServerHandleMappings:mappings' "$MF_ROOT/QuickReply/App/MFQuickReplyLivePublication.inc")" = 1 ] &&
     [ "$(grep -c 'rememberServerHandleMappings:mappings' "$MF_RUNTIME")" = 0 ] &&
-    [ "$(grep -c 'rememberServerHandleMappings:mappings' "$(dirname "$MF_RUNTIME")/MFDouyinQuickReplyAdapter+Live.inc")" = 0 ] ||
+    [ "$(grep -c 'rememberServerHandleMappings:mappings' "$MF_ROOT/QuickReply/App/MFDouyinQuickReplyAdapter+Live.inc")" = 0 ] ||
     fail "the shared publication reply must remember SpringBoard's handle mappings"
 awk '/self.publishInFlight = YES;/{exit} {print}' "$MF_PRODUCER" | tail -6 |
     grep -q 'self.contactsByHandle = @{};' &&
@@ -65,7 +65,7 @@ grep -q 'event=return-context-dropped' "$MF_ROUTER" ||
     fail "a stale WeChat return context must be dropped instead of refusing the route"
 grep -q 'MFQuickReplyNotificationActivationTimeToLive;' "$MF_SERVICE" ||
     fail "SpringBoard activation TTL must come from the shared deadline contract"
-MF_LIMITS="$(dirname "$MF_RUNTIME")/MFQuickReplyLimits.h"
+MF_LIMITS="$MF_ROOT/QuickReply/Shared/MFQuickReplyLimits.h"
 grep -q '#define MFQuickReplyActivationSettleSeconds 3.0' "$MF_LIMITS" &&
     grep -q '#define MFQuickReplyNotificationActivationTimeToLive 6.0' "$MF_LIMITS" ||
     fail "SpringBoard activation TTL must cover the ready wait plus the settle deadline"

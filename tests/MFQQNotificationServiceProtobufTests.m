@@ -1,4 +1,4 @@
-#import "../QuickReply/MFQQNotificationServiceProtobuf.h"
+#import "../QuickReply/Extension/MFQQNotificationServiceProtobuf.h"
 
 #import <Foundation/Foundation.h>
 

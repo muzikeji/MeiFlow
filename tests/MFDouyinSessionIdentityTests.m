@@ -1,5 +1,5 @@
-#import "../QuickReply/MFDouyinSessionIdentity.h"
-#import "../QuickReply/MFQuickReplyPseudonymKeyMaterial.h"
+#import "../QuickReply/Shared/MFDouyinSessionIdentity.h"
+#import "../QuickReply/Shared/MFQuickReplyPseudonymKeyMaterial.h"
 
 #import <Foundation/Foundation.h>
 #include <sys/stat.h>

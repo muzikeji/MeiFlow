@@ -1,4 +1,4 @@
-#include "QuickReply/MFQQInventoryRefreshPolicy.h"
+#include "QuickReply/App/MFQQInventoryRefreshPolicy.h"
 
 #include <assert.h>
 #include <stdio.h>

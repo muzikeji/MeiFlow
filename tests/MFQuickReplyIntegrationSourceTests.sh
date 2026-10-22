@@ -3,20 +3,20 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
-MF_PLATFORM_HEADER="$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.h"
-MF_AVATAR_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatAvatarProvider.h"
-MF_AVATAR="$MF_PROJECT_DIR/QuickReply/MFWeChatAvatarProvider.m"
-MF_NICKNAME_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatNicknameProvider.h"
-MF_NICKNAME="$MF_PROJECT_DIR/QuickReply/MFWeChatNicknameProvider.m"
-MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyEntry.m"
-MF_WECHAT_LIVE_PRODUCER="$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayProducer.m"
-MF_WECHAT_LIVE_BUILDER="$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayItemBuilder.m"
-MF_WECHAT_SOURCE_ROUTER="$MF_PROJECT_DIR/QuickReply/MFWeChatSourceRelativeRouter.m"
-MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventory.m"
-MF_UNREAD="$MF_PROJECT_DIR/QuickReply/MFWeChatUnreadEvents.m"
-MF_PLATFORM_CATALOG="$MF_PROJECT_DIR/QuickReply/MFPlatformObservedABIContracts.m"
-MF_PLATFORM_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
+MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockCoordinator.m"
+MF_PLATFORM_HEADER="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPlatform.h"
+MF_AVATAR_HEADER="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatAvatarProvider.h"
+MF_AVATAR="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatAvatarProvider.m"
+MF_NICKNAME_HEADER="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatNicknameProvider.h"
+MF_NICKNAME="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatNicknameProvider.m"
+MF_PROBE="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatQuickReplyEntry.m"
+MF_WECHAT_LIVE_PRODUCER="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatLiveDisplayProducer.m"
+MF_WECHAT_LIVE_BUILDER="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatLiveDisplayItemBuilder.m"
+MF_WECHAT_SOURCE_ROUTER="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatSourceRelativeRouter.m"
+MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatSessionInventory.m"
+MF_UNREAD="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatUnreadEvents.m"
+MF_PLATFORM_CATALOG="$MF_PROJECT_DIR/QuickReply/App/MFPlatformObservedABIContracts.m"
+MF_PLATFORM_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/App/MFPlatformConversationABIDiagnosticProbe.m"
 MF_SESSION_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
 MF_INTEGRATION_TEMP_DIR=$(mktemp -d /private/tmp/mf-quick-reply-integration-tests.XXXXXX)
 trap 'rm -rf "$MF_INTEGRATION_TEMP_DIR"' EXIT HUP INT TERM
@@ -25,7 +25,7 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_NOTIFICATION_CONTROLLER="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
 MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
@@ -473,7 +473,7 @@ assert_sequence_five "$MF_COORDINATOR" \
 # Avatar provider is the only avatar getter path and fails closed on exact
 # process identity, direct owner, ABI, image and offset before its sole typed
 # invocation.
-contains "$MF_AVATAR" '#import "MFQuickReplyPlatform.h"' \
+contains "$MF_AVATAR" '#import "../Shared/MFQuickReplyPlatform.h"' \
     "avatar provider must import centralized platform identity"
 contains "$MF_AVATAR" \
     'MFWeChatAvatarContactClassName = @"CContact"' \
@@ -500,7 +500,7 @@ contains "$MF_AVATAR" 'MFWeChatAvatarExpectedTypes = "@16@0:8"' \
     "avatar getter ABI must remain exact"
 # The image offset admission lives in the WeChat capability registry (the
 # provider only accepts the implementation the resolver admitted).
-contains "$MF_PROJECT_DIR/QuickReply/MFWeChatDisplayCapabilityRegistry.m" \
+contains "$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatDisplayCapabilityRegistry.m" \
     'MFABICapabilityImagePolicyExact, 13291472)' \
     "avatar getter IMP must retain the inspected image offset 0x00cacfd0 in the capability registry"
 count_exactly "$MF_AVATAR" \
@@ -517,7 +517,7 @@ contains "$MF_AVATAR" 'MFWeChatAvatarEncodedSide = 96.0' \
     "avatar bytes must be normalized to a bounded square"
 contains "$MF_AVATAR" 'MFQuickReplyAvatarByteLimit' \
     "avatar payload must remain capped at the shared 32 KiB limit"
-contains "$MF_NICKNAME" '#import "MFQuickReplyPlatform.h"' \
+contains "$MF_NICKNAME" '#import "../Shared/MFQuickReplyPlatform.h"' \
     "nickname provider must import centralized platform identity"
 contains "$MF_NICKNAME" 'MFQuickReplyCurrentProcessMatchesPlatform(' \
     "nickname provider must use centralized platform process identity"
@@ -551,11 +551,11 @@ done
 
 # WeChat adapter owns private anchors and avatar bytes; the shared transport
 # sees only the immutable value snapshot and returns a bounded ACK reason.
-contains "$MF_INVENTORY" '#import "MFABIContractMetadata.h"' \
+contains "$MF_INVENTORY" '#import "../Shared/MFABIContractMetadata.h"' \
     "WeChat inventory must link the receiver-free ABI metadata boundary"
-contains "$MF_INVENTORY" '#import "MFABICapabilityResolver.h"' \
+contains "$MF_INVENTORY" '#import "../Shared/MFABICapabilityResolver.h"' \
     "WeChat inventory must link the reviewed capability resolver"
-contains "$MF_UNREAD" '#import "MFABICapabilityResolver.h"' \
+contains "$MF_UNREAD" '#import "../Shared/MFABICapabilityResolver.h"' \
     "WeChat unread observation must link the reviewed capability resolver"
 assert_sequence_five "$MF_INVENTORY" \
     'BOOL lookupContract = [displayCapabilities implementationForCapability:' \
@@ -762,11 +762,11 @@ excludes "$MF_SESSION_CONTEXT" 'MFQuickSessionDockCoordinator' \
 # Current production components must be linked exactly once. Keep this final so a
 # missing build-system wire cannot hide a more local contract regression.
 for source in \
-    QuickReply/MFPlatformQuickReplyTransport.m \
-    QuickReply/MFQuickSessionDockCoordinator.m \
-    QuickReply/MFWeChatAvatarProvider.m \
-    QuickReply/MFWeChatLiveDisplayProducer.m \
-    QuickReply/MFWeChatSourceRelativeRouter.m
+    QuickReply/Shared/MFPlatformQuickReplyTransport.m \
+    QuickReply/SpringBoard/MFQuickSessionDockCoordinator.m \
+    QuickReply/WeChat/MFWeChatAvatarProvider.m \
+    QuickReply/WeChat/MFWeChatLiveDisplayProducer.m \
+    QuickReply/WeChat/MFWeChatSourceRelativeRouter.m
 do
     count_exactly "$MF_MAKEFILE" "$source" 1 \
         "Makefile must link exactly one $source"

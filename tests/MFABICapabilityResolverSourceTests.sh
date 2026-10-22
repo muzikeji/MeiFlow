@@ -3,8 +3,8 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFABICapabilityResolver.h"
-MF_SOURCE="$MF_PROJECT_DIR/QuickReply/MFABICapabilityResolver.m"
+MF_HEADER="$MF_PROJECT_DIR/QuickReply/Shared/MFABICapabilityResolver.h"
+MF_SOURCE="$MF_PROJECT_DIR/QuickReply/Shared/MFABICapabilityResolver.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_RUNNER="$MF_TEST_DIR/run.sh"
 MF_ADMISSION=$(mktemp /private/tmp/mf-abi-capability-admission.XXXXXX)
@@ -116,7 +116,7 @@ if grep -Fqi 'offset' "$MF_ADMISSION"; then
     fail 'admission expression must exclude every offset field'
 fi
 
-count_exactly "$MF_MAKEFILE" 'QuickReply/MFABICapabilityResolver.m' 1 \
+count_exactly "$MF_MAKEFILE" 'QuickReply/Shared/MFABICapabilityResolver.m' 1 \
     'resolver Makefile membership must be exactly one'
 count_exactly "$MF_RUNNER" 'MFABICapabilityResolverSourceTests.sh' 1 \
     'resolver source test runner membership must be exactly one'

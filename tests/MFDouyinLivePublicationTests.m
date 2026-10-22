@@ -4,10 +4,10 @@
 #import <Foundation/Foundation.h>
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 
-#import "../QuickReply/MFDouyinInventoryCache.h"
-#import "../QuickReply/MFDouyinSessionIdentity.h"
-#import "../QuickReply/MFNotificationIdentityChallenge.h"
-#import "../QuickReply/MFQuickReplyPseudonymKeyMaterial.h"
+#import "../QuickReply/App/MFDouyinInventoryCache.h"
+#import "../QuickReply/Shared/MFDouyinSessionIdentity.h"
+#import "../QuickReply/Shared/MFNotificationIdentityChallenge.h"
+#import "../QuickReply/Shared/MFQuickReplyPseudonymKeyMaterial.h"
 
 typedef NS_ENUM(NSUInteger, MFQuickReplyPlatform) {
     MFQuickReplyPlatformUnknown = 0, MFQuickReplyPlatformWeChat, MFQuickReplyPlatformQQ, MFQuickReplyPlatformDouyin,
@@ -83,8 +83,8 @@ static MFPlatformQuickReplyClientNotificationIdentityHandler MFHandler;
     session.avatarIsPlaceholder = !realAvatar;
     return session;
 }
-#include "../QuickReply/MFDouyinQuickReplyAdapter+Live.inc"
-#include "../QuickReply/MFQuickReplyLivePublication.inc"
+#include "../QuickReply/App/MFDouyinQuickReplyAdapter+Live.inc"
+#include "../QuickReply/App/MFQuickReplyLivePublication.inc"
 @end
 
 static void MFAssert(BOOL condition, NSString *message) {

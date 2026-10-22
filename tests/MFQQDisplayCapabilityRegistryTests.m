@@ -1,7 +1,7 @@
 #import <Foundation/Foundation.h>
 
 #define MF_QQ_DISPLAY_CAPABILITY_TESTING 1
-#import "../QuickReply/MFQQDisplayCapabilityRegistry+Private.h"
+#import "../QuickReply/App/MFQQDisplayCapabilityRegistry+Private.h"
 
 static void MFAssert(BOOL condition, NSString *message) {
     if (!condition) {

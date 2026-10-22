@@ -3,15 +3,15 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFGlobalDockActivationCoordinator.m"
-MF_WECHAT="$MF_PROJECT_DIR/QuickReply/MFWeChatSourceRelativeRouter.m"
+MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/App/MFGlobalDockActivationCoordinator.m"
+MF_WECHAT="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatSourceRelativeRouter.m"
 MF_PLATFORM=$(mktemp /private/tmp/mf-platform-global-dock.XXXXXX)
 trap 'rm -f "$MF_PLATFORM"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m" \
+    "$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m" \
     > "$MF_PLATFORM"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
-MF_HEADER="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.h"
+MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+MF_HEADER="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.h"
 MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
 MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
@@ -26,7 +26,7 @@ require() {
     fi
 }
 
-require "$MF_MAKEFILE" 'QuickReply/MFGlobalDockActivationCoordinator.m' \
+require "$MF_MAKEFILE" 'QuickReply/App/MFGlobalDockActivationCoordinator.m' \
     'the one production surface coordinator is not compiled'
 if grep -Fq 'MFNativeGlobalTransferObserver' "$MF_MAKEFILE"; then
     echo 'MF global Dock production source test failed: 106 observer remains compiled' >&2

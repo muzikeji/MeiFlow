@@ -6,7 +6,7 @@ trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
 python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PYCODE'
 from pathlib import Path
 import sys,os
-r,out=map(Path,sys.argv[1:]);source=Path(os.environ.get('MF_CONNECTION_SOURCE_ROOT',r));s=(source/'QuickReply/MFPlatformQuickReplyTransport.m').read_text()
+r,out=map(Path,sys.argv[1:]);source=Path(os.environ.get('MF_CONNECTION_SOURCE_ROOT',r));s=(source/'QuickReply/Shared/MFPlatformQuickReplyTransport.m').read_text()
 a=s.index('static BOOL MFPlatformClientHandshake(void) {');b=s.index('static void MFPlatformClientPublishLiveDisplayAttempt(',a)
 handshake=s[a:b]
 a=s.index('static void MFPlatformClientFinishCommand(');b=s.index('static void MFPlatformCommandDarwinCallback',a);commands=s[a:b]

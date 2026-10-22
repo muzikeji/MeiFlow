@@ -9,11 +9,11 @@ python3 - "$MF_PROJECT_DIR" "$MF_ORDER_TMP/order.m" <<'PY'
 from pathlib import Path
 import sys
 root,out=map(Path,sys.argv[1:])
-transport=(root/'QuickReply/MFPlatformQuickReplyTransport.m').read_text()
+transport=(root/'QuickReply/Shared/MFPlatformQuickReplyTransport.m').read_text()
 a=transport.index('static void MFPlatformClientPublishLiveDisplayAttempt(',transport.index('static void MFPlatformClientPublishLiveDisplayAttempt(')+1)
 b=transport.index('static NSDictionary *MFPlatformClientAuthenticatedRequest(NSString *op,',a)
 attempt=transport[a:b]
-producer=(root/'QuickReply/MFWeChatLiveDisplayProducer.m').read_text()
+producer=(root/'QuickReply/WeChat/MFWeChatLiveDisplayProducer.m').read_text()
 a=producer.index('        completion:^(BOOL accepted,',producer.index('publishLiveDisplayItems:items'))
 b=producer.index('    }];',a)
 completion=producer[a:b].replace('        completion:','',1)+'    }'

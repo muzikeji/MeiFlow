@@ -15,7 +15,7 @@ register = body.index('MFNotificationConversationReferenceResolve(')
 queue = body.index('[self.unreadQueue enqueueBundle:')
 assert gate < register < queue, 'the client-generation gate runs before the challenge and the queue'
 assert 'skipped=no-client-generation' in body[gate:register] and 'return;' in body[gate:register]
-transport = (r / 'QuickReply/MFPlatformQuickReplyTransport.m').read_text()
+transport = (r / 'QuickReply/Shared/MFPlatformQuickReplyTransport.m').read_text()
 start = transport.index('+ (BOOL)hasLiveClientGenerationForBundleIdentifier:')
 predicate = transport[start:transport.index('\n}\n', start)]
 assert 'MFPlatformIsUUID(state.generation)' in predicate and 'NSThread.isMainThread' in predicate

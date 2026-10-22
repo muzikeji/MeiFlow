@@ -5,7 +5,7 @@
 # pending lookup once a second, bounded by the command lifetime.
 set -eu
 MF_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-T="$MF_ROOT/QuickReply/MFPlatformQuickReplyTransport.m"
+T="$MF_ROOT/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
 fail() { echo "$1" >&2; exit 1; }
 contains() { grep -Fq -- "$1" "$T" || fail "missing: $2"; }
 contains 'static NSTimeInterval const MFPlatformNotificationLookupReissueInterval = 1.0;' 'one-second re-issue interval'

@@ -2,9 +2,9 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-PROBE_H="$ROOT/QuickReply/MFQuickReplyRuntimeValues.h"
-PROBE_M="$ROOT/QuickReply/MFQuickReplyRuntimeValues.m"
-RUNTIME="$ROOT/QuickReply/MFPlatformQuickReplyRuntime.m"
+PROBE_H="$ROOT/QuickReply/App/MFQuickReplyRuntimeValues.h"
+PROBE_M="$ROOT/QuickReply/App/MFQuickReplyRuntimeValues.m"
+RUNTIME="$ROOT/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 MAKEFILE="$ROOT/Makefile"
 
 fail() {
@@ -14,7 +14,7 @@ fail() {
 
 [ -f "$PROBE_H" ] || fail 'value probe header must exist'
 [ -f "$PROBE_M" ] || fail 'value probe implementation must exist'
-grep -Fq 'QuickReply/MFQuickReplyRuntimeValues.m' "$MAKEFILE" ||
+grep -Fq 'QuickReply/App/MFQuickReplyRuntimeValues.m' "$MAKEFILE" ||
     fail 'value probe must be compiled independently'
 grep -Fq '#import "MFQuickReplyRuntimeValues.h"' "$RUNTIME" ||
     fail 'runtime must consume the value probe contract'
