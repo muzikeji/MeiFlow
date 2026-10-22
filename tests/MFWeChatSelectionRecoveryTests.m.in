@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #import <dispatch/dispatch.h>
 #import "MFQuickReplyLiveDisplayState.h"
 #include <assert.h>
@@ -21,11 +22,11 @@ static void (^heldReply)(BOOL,NSString*);
 }
 @end
 static NSUInteger refreshes;
-@interface MFWeChatSessionInventoryProbe:NSObject
+@interface MFWeChatSessionInventory:NSObject
 + (instancetype)sharedProbe;
 - (void)requestRefreshForReason:(NSString*)reason;
 @end
-@implementation MFWeChatSessionInventoryProbe
+@implementation MFWeChatSessionInventory
 + (instancetype)sharedProbe {static id p; if(!p)p=[self new];return p;}
 - (void)requestRefreshForReason:(NSString*)reason {(void)reason;refreshes++;}
 @end

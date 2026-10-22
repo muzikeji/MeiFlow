@@ -9,23 +9,7 @@ NSNotificationName const MFKeyboardFrameDidChangeNotification =
 NSNotificationName const MFKeyboardDismissalRequestedNotification =
     MF_NS(MF_NOTIFICATION_KEYBOARD_DISMISS_REQUESTED);
 
-NSDictionary<NSString *, id> *MFKeyboardStateAcceptedCandidate(
-    NSDictionary<NSString *, id> *candidate,
-    NSDictionary<NSString *, id> *previousState,
-    NSDate *receivedAt
-) {
-    return MFInterprocessAcceptedKeyboardExternalizationStateCandidate(
-        candidate, previousState, receivedAt);
-}
 
-NSDictionary<NSString *, id> *MFKeyboardFrameAcceptedCandidate(
-    NSDictionary<NSString *, id> *candidate,
-    NSDictionary<NSString *, id> *keyboardState,
-    NSDate *receivedAt
-) {
-    return MFInterprocessAcceptedKeyboardFrameCandidate(
-        candidate, keyboardState, receivedAt);
-}
 
 NSDictionary<NSString *, id> *MFKeyboardDismissalAcceptedCandidate(
     NSDictionary<NSString *, id> *candidate, NSDictionary<NSString *, id> *keyboardState,

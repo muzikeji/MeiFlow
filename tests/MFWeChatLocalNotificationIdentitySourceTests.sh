@@ -11,7 +11,7 @@ fail() {
 }
 
 # Installed by the WeChat main-app probe after its process gate, and nowhere else.
-MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyProbe.m"
+MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyEntry.m"
 awk '/^- \(void\)start \{/,/^}/' "$MF_PROBE" | tr -d ' \n' |
     grep -q 'MFQuickReplyCurrentProcessMatchesPlatform(MFQuickReplyPlatformWeChat)){return;}//[^@]*\[MFWeChatLocalNotificationIdentityProducerinstallIfPossible\];@synchronized' ||
     fail "the WeChat probe must install the producer right after its process gate"

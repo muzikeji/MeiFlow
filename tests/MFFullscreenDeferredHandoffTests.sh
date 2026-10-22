@@ -13,10 +13,10 @@ for sel in ['- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestFor
 a=s.index('        self.routingComponent.pendingInteractiveReplacementBundleIdentifier =',s.index('- (void)routeOpenBundleIdentifier:'))
 b=s.index('        victim.context.transitionInFlight = YES;',a)
 replacement=s[a:b]
-lifecycle=(root/'SmallWindow/Service/MFSmallWindowService+Lifecycle.inc').read_text()
-a=lifecycle.index('    self.routingComponent.launcherController.fullscreenShrinkProgressHandler =');a=lifecycle.index('^',a)
-b=lifecycle.index('\n    self.routingComponent.launcherController.interactionEventHandler',a)
-block=lifecycle[a:b].strip().rstrip(';')
+fullscreen=(root/'SmallWindow/Service/MFSmallWindowService+FullscreenHandoff.inc').read_text()
+a=fullscreen.index('- (void)handleFullscreenShrinkProgressForGesture:(MFFullscreenShrinkGestureRecognizer *)gesture {');a=fullscreen.index('{',a)+1
+b=fullscreen.index('\n}\n',a)
+block='^(MFFullscreenShrinkGestureRecognizer *gesture) {\n    __strong typeof(weakSelf) self = weakSelf;'+fullscreen[a:b]+'\n}'
 out.write_text((root/'tests/MFFullscreenDeferredHandoffTests.m.in').read_text().replace('/* METHODS */','\n'.join(methods)).replace('/* BLOCK */',block).replace('/* REPLACEMENT */',replacement))
 PY
 cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics -framework QuartzCore -I "$MF_ROOT/SmallWindow/Geometry" "$MF_TMP/test.m" "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowTransitionGeometry.c" -lm -o "$MF_TMP/test"

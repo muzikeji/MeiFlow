@@ -39,6 +39,8 @@
 | `BarrageTapOpenEnabled` | 弹幕通知 › 点按弹幕打开会话 | 开（关闭后覆盖层不拦截任何触摸，SpringBoard 也忽略在途的点按请求） | App `MFBarrageController`（随事件下发）；SpringBoard `MFBarrageSpringBoardPipeline` | 下一条弹幕 |
 | `BarrageLaneCount` | 弹幕样式 › 轨道数 | 1（1–3） | App `MFBarrageController` | 下一条通知 |
 | `BarrageHeightPercent` | 弹幕样式 › 高度（%） | 16（5–70） | 同上 | 下一条通知 |
+| `BarrageMaximumCharacters` | 弹幕样式 › 单条最多字符（2026-10-22 起，B19） | 80（20–160） | SpringBoard `MFBarragePreferences`（合成时按字数截断）；配置随事件下发 | 下一条通知 |
+| `BarrageMaximumWidthRatio` | 弹幕样式 › 最大宽度（2026-10-22 起，B19；页面给 窄 0.40 / 中 0.50 / 默认 0.68 / 宽 0.80） | 0.68（夹在 0.35–0.80） | App `MFBarrageController`（标签宽度上限 = 屏宽 × 比例） | 下一条通知 |
 | `BarrageSpeedMode` | 弹幕样式 › 滚动速度 | `normal`（`very-slow` 70 / `slow` 95 / `normal` 120 / `fast` 155 / `very-fast` 195 pt/s） | 同上 | 下一条通知 |
 | `BarrageColorMode` | 弹幕样式 › 内容颜色 | `white`（`white` / `rainbow`） | 同上 | 下一条通知 |
 | `BarrageMaximumCharacters` | 无界面 | 80（20–160） | SpringBoard 合成时按此截断一次并随事件把配置下发，App 端直接绘制（2026-10-21 审查 R17 删去了 App 端的二次截断） | — |
@@ -58,7 +60,7 @@
 
 设置页根页：顶部一行“使用说明”（1.0.3 起），其后六组：弹幕通知、小窗、头像 Dock（会话黑名单 ›）、恢复与重置（恢复横屏默认横向位置、重置所有设置）、诊断日志（采集开关、报告、状态、详细诊断日志）、版本脚注。
 
-偏差：`BarrageMaximumCharacters`、`BarrageMaximumWidthRatio` 两个键在两端都读取并夹紧，却没有任何设置界面（B19）。
+偏差：无（B19 的两个键 2026-10-22 起在弹幕样式页“长度”组可调，范围就是两端的夹紧范围）。
 
 
 ## 4. 小窗
@@ -77,7 +79,7 @@
 ### 4.2 打开规则
 
 - 目标 App 已在某个角色里：聚焦或恢复它，不新建。
-- 已有轻量窗口时打开另一个 App：旧轻量降为 Mini（若已有 Mini，旧 Mini 退出），新 App 成为轻量。Registry 先给出计划，视图过渡完成后一次性提交。
+- 已有轻量窗口时打开另一个 App：旧轻量降为 Mini（若已有 Mini，旧 Mini 退出，退出时震动一次；2026-10-22 起，B21），新 App 成为轻量。Registry 先给出计划，视图过渡完成后一次性提交。
 - 全屏缩小的目标角色恒为 Mini；只在 Mini 槽位已占用时退休旧 Mini。
 - 系统忙（全局过渡、待处理队列、场景销毁清理）时请求排队；Launcher 意图最长保留 10 秒。
 - 路线由代码自动选择：已有后台 Scene 直接恢复；没有 Scene 时冷启动并显示系统启动占位；目标正是当前全屏 App 时做“全屏 → 浮窗”交接；方向与当前画布不同时走 bootstrap 交接。
@@ -117,7 +119,7 @@
 
 425–429 抖音黑名单页取不到名字和头像（预览客户端缺抖音端口、profile 不允许设置 App），430 修复（B16）。
 
-产品决定（2026-10-19 确认）：固定会话 = 长按头像 3 秒（B20）。偏差：已有轻量 + Mini 时再打开第三个 App，旧 Mini 直接退出且没有提示（B21，§4.2 的规则）。
+产品决定（2026-10-19 确认）：固定会话 = 长按头像 3 秒（B20）。B21（2026-10-22 用户裁决）：已有轻量 + Mini 时再打开第三个 App，旧 Mini 退出时震动一次（中等力度 `UIImpactFeedbackGenerator`，在 Router 关掉旧 Mini 之前），不给横幅、不给找回槽位；全屏缩小顶掉已有 Mini 走同一处，同样震动一次。
 
 ## 6. 通知下拉开小窗
 
@@ -170,17 +172,17 @@
 - 开关打开后，`meiflow-diagnostics` 通过 LoggingSupport 采集**全部进程**的统一日志与 MeiFlow 事件，离开设置页不停止；关闭时排空尾部并归档。
 - 报告列表、导出（分块读取后在设置侧生成 ZIP64）、删除都在设置页完成。
 - 无时长 / 字节 / 数量配额，不自动删除，不自动上传，不录屏录音。原始日志可能包含其他 App 的个人信息，分享前需要用户自行检查。
-- 服务以 root 常驻（`KeepAlive`），未开启采集时空转。
+- 服务以 root 按需启动（launchd `MachServices` 持有端口），未采集且 60 秒无请求即退出；采集超过 2 小时或 1 GB 时设置页提醒并可一键停止，仍不设配额（2026-10-22 审查 B5，未上机）。
 - 开发期取证只在“详细诊断日志”打开时运行（431 起；此前常开，B15）：第三方 App 内的相机 start/stop 与 openURL hook、12 种生命周期 / 相机通知的窗口快照与 IPC 消息 6 脉冲（改开关后 App 需重开），SpringBoard 的私有类清单 `com.xcode.meiflow.presentation-abi.plist`（关闭时删除）、方向与启动布局取证。
 
-偏差：无上限采集缺少提醒、服务常驻（B5）。
+偏差：无（B5 的提醒与按需启动已于 2026-10-22 改在工作树，待上机验收）。
 
 ## 13. 本地数据与隐私
 
 | 数据 | 存放 | 含个人信息 |
 | --- | --- | --- |
 | 设置、小窗位置、快捷栏 | CFPreferences `com.xcode.meiflow` | 否 |
-| 三平台 Dock 偏好 | 假名偏好（按 keyID） | 仅假名。各 App 自持假名密钥：QQ / 抖音在容器内 `MeiFlowQuickReplyIdentity/{qq,douyin}-pseudonym-material-v1.bin`（0600、排除备份）；微信在自身 standard defaults，随 App 数据进备份（B22） |
+| 三平台 Dock 偏好 | 假名偏好（按 keyID） | 仅假名。各 App 自持假名密钥：三平台都在容器内 `MeiFlowQuickReplyIdentity/{qq,douyin,wechat}-pseudonym-material-v1.bin`（0600、排除备份）；微信 1.0.4-002 之前在自身 standard defaults、随 App 数据进备份，之后首次启动把那条记录原样迁入文件并删掉 defaults 项，密钥与 keyID 不变（审查 B22） |
 | 抖音会话缓存（SpringBoard） | 无。429 前的 `MeiFlowQuickReplySpringBoard/sessions-douyin-v1.plist` 由 SpringBoard 启动时删除 | — |
 | 抖音会话清单（抖音容器内） | 抖音容器 `Library/Application Support/MeiFlowQuickReplyIdentity/douyin-inventory-v1.plist` | 是：会话 ID、昵称、头像、未读，只在抖音进程内读写（426 起）；“重置所有设置”删除 |
 | 通知身份信封 | QQ / 微信 App Group | 加密信封 |

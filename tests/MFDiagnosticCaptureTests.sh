@@ -54,5 +54,14 @@ assert '30*60' not in main and '130*1024*1024' not in main+client
 assert 'MFDiagnosticFileIdentity' in client and 'entry[@"sha256"]' in client
 ui=(r/'prefs/MFDiagnosticSettingsUI.m').read_text()
 assert 'MFDiagnosticRequest(' not in ui and 'MFDiagnosticClient' in ui
-print('PASS wiring: one daemon, one profile, raw sink, current client/UI, no duration/export quota, SHA checks')
+# Audit B5: on-demand service, idle exit, usage reminder (never a quota).
+daemon=plistlib.loads((r/'layout/Library/LaunchDaemons/com.xcode.meiflow.diagnostics.plist').read_bytes())
+assert daemon['MachServices']=={'com.xcode.meiflow.diagnostics.ipc':True} and daemon['UserName']=='root'
+assert not daemon.get('KeepAlive') and not daemon.get('RunAtLoad')
+assert '@"MachServices":@{MFDiagnosticPortName:@YES}' in main and '@"KeepAlive"' not in main and '@"RunAtLoad"' not in main
+assert 'MFDiagnosticShouldExitIdle(status,self.source!=nil' in main and 'self.lastRequestUptime=NSProcessInfo.processInfo.systemUptime' in main
+assert 'kCFMessagePortReceiveTimeout' in client
+assert 'MFDiagnosticUsageExceeded(' in ui and 'MFDiagnosticReminderSeconds=2*60*60' in ui and 'MFDiagnosticReminderBytes=1024ull*1024*1024' in ui
+assert 'remindDiagnosticUsageIfNeeded' in ui and '@"停止采集"' in ui and 'durationLimit' not in ui and 'sessionByteLimit' not in ui
+print('PASS wiring: one daemon, one profile, raw sink, current client/UI, no duration/export quota, SHA checks, on-demand launchd + idle exit + usage reminder')
 PY

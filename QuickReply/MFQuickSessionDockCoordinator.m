@@ -1,4 +1,5 @@
 #import "MFQuickSessionDockCoordinator.h"
+#import "../Runtime/MFVerboseLogging.h"
 #import "../Runtime/MFConstants.h"
 
 #import "MFQuickReplyDockProjectionPolicy.h"
@@ -43,7 +44,7 @@ static void MFQuickSessionDockReloadPreferenceTargets(
                     MF_NS(MF_BUNDLE_ID_DOUYIN)]
                         reloadDockPreferences];
         }
-        NSLog(@"[MeiFlow] quick-session-dock event=preference-notification-reloaded kind=%u targets=%u qq=%d wechat=%d douyin=%d identityLogged=0",
+        MFVerboseLog(@"[MeiFlow] quick-session-dock event=preference-notification-reloaded kind=%u targets=%u qq=%d wechat=%d douyin=%d identityLogged=0",
               (unsigned int)notification,
               (unsigned int)targets,
               (targets & MFQuickSessionDockPreferenceReloadQQ) != 0,
@@ -480,9 +481,9 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         self.selectedHandle = remoteSelected;
     }
     if (confirmedPendingSelection) {
-        NSLog(@"[MeiFlow] quick-session-dock event=pending-selection-confirmed earlyApplied=1 requestStillPending=1 identityLogged=0 contentCaptured=0");
+        MFVerboseLog(@"[MeiFlow] quick-session-dock event=pending-selection-confirmed earlyApplied=1 requestStillPending=1 identityLogged=0 contentCaptured=0");
     }
-    NSLog(@"[MeiFlow] quick-session-dock event=snapshot-consumed bundle=%@ revision=%llu incoming=%lu accepted=%lu authoritative=%d liveDisplay=%d pseudonymKeyIDValid=%d pseudonymPreferencesReady=%d stablePseudonymCount=%lu pinnedStablePresent=%d blacklistedStableCount=%lu generationChanged=%d rebindComplete=%d raw=%lu projected=%lu rebinding=%d presenterAttached=%d keyIDLogged=0 stablePseudonymLogged=0 identityLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] quick-session-dock event=snapshot-consumed bundle=%@ revision=%llu incoming=%lu accepted=%lu authoritative=%d liveDisplay=%d pseudonymKeyIDValid=%d pseudonymPreferencesReady=%d stablePseudonymCount=%lu pinnedStablePresent=%d blacklistedStableCount=%lu generationChanged=%d rebindComplete=%d raw=%lu projected=%lu rebinding=%d presenterAttached=%d keyIDLogged=0 stablePseudonymLogged=0 identityLogged=0 avatarBytesLogged=0",
           self.bundleIdentifier,
           (unsigned long long)incomingRevision,
           (unsigned long)incomingItems.count,

@@ -1,6 +1,7 @@
 #import "MFAppShortcutPerformer.h"
+#import "../Runtime/MFVerboseLogging.h"
 
-#import "../SmallWindow/Interaction/MFSmallWindowFunctionCatalog.h"
+#import "../Runtime/MFSmallWindowFunctionCatalog.h"
 
 #if __has_include(<UIKit/UIKit.h>)
 #import <UIKit/UIKit.h>
@@ -131,7 +132,7 @@ static void MFAppShortcutPerform(NSString *functionIdentifier, NSString *title, 
             [(id<UIWindowSceneDelegate>)scene.delegate windowScene:(UIWindowScene *)scene
                                       performActionForShortcutItem:item
                                                  completionHandler:completion];
-            NSLog(@"[MeiFlow] app-shortcut event=performed function=%@ route=scene-delegate type=%@ ageMs=%llu",
+            MFVerboseLog(@"[MeiFlow] app-shortcut event=performed function=%@ route=scene-delegate type=%@ ageMs=%llu",
                   functionIdentifier, item.type, ageMilliseconds);
             return;
         }
@@ -140,7 +141,7 @@ static void MFAppShortcutPerform(NSString *functionIdentifier, NSString *title, 
             @selector(application:performActionForShortcutItem:completionHandler:)]) {
         [application.delegate application:application performActionForShortcutItem:item
                         completionHandler:completion];
-        NSLog(@"[MeiFlow] app-shortcut event=performed function=%@ route=app-delegate type=%@ ageMs=%llu",
+        MFVerboseLog(@"[MeiFlow] app-shortcut event=performed function=%@ route=app-delegate type=%@ ageMs=%llu",
               functionIdentifier, item.type, ageMilliseconds);
         return;
     }
@@ -154,7 +155,7 @@ static void MFAppShortcutTake(MFSmallWindowFunctionSpec *spec, uint64_t stamp, N
     uint64_t taken = [MFAppShortcutTakenStamps[spec.functionIdentifier] unsignedLongLongValue];
     if (!MFAppShortcutRequestIsFresh(stamp, taken, now, windowMilliseconds)) return;
     MFAppShortcutTakenStamps[spec.functionIdentifier] = @(stamp);
-    NSLog(@"[MeiFlow] app-shortcut event=requested function=%@ trigger=%@ ageMs=%llu",
+    MFVerboseLog(@"[MeiFlow] app-shortcut event=requested function=%@ trigger=%@ ageMs=%llu",
           spec.functionIdentifier, trigger, now - stamp);
     MFAppShortcutPerform(spec.functionIdentifier, spec.inAppShortcutTitle, stamp);
 }

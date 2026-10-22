@@ -1,10 +1,11 @@
 #import "MFWeChatLocalNotificationIdentityProducer.h"
+#import "../Runtime/MFVerboseLogging.h"
 #import "../Runtime/MFPrivateABI.h"
 
 #import "MFQuickReplyPlatform.h"
 #import "MFNotificationIdentityEnvelope.h"
 #import "MFNotificationIdentityMaterial.h"
-#import "MFWeChatNotificationServiceIdentityProbe.h"
+#import "MFWeChatNotificationServiceIdentity.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -126,7 +127,7 @@ static void MFWeChatLocalNotificationAddRequest(id center, SEL selector,
     NSDictionary *userInfo = MFWeChatLocalNotificationUserInfo(request);
     NSString *username = [userInfo[@"u"] isKindOfClass:NSString.class] ?
         userInfo[@"u"] : nil;
-    NSLog(@"[MeiFlow] wechat-local-notification-identity event=add-request envelopeAttached=%d reason=%@ usernameField=%d usernameLength=%lu userInfoKeys=%lu keyNames=%@ triggerPresent=%d identityLogged=0 keyLogged=0 pseudonymLogged=0 contentLogged=0",
+    MFVerboseLog(@"[MeiFlow] wechat-local-notification-identity event=add-request envelopeAttached=%d reason=%@ usernameField=%d usernameLength=%lu userInfoKeys=%lu keyNames=%@ triggerPresent=%d identityLogged=0 keyLogged=0 pseudonymLogged=0 contentLogged=0",
           admitted != request, reason ?: @"", username != nil,
           (unsigned long)username.length, (unsigned long)userInfo.count,
           [MFWeChatLocalNotificationUserInfoKeyNames(userInfo)

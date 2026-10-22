@@ -21,9 +21,6 @@ NSString *MFDiagnosticInstalledPath(NSString *path) {
 NSString *MFDiagnosticRootDirectory(void) {
     return MFDiagnosticInstalledPath(@"/var/mobile/Library/Logs/MeiFlowDiagnostics");
 }
-NSString *MFDiagnosticControlPath(void) {
-    return MFDiagnosticInstalledPath(@"/var/mobile/Library/Preferences/com.xcode.meiflow.diagnostics-control.json");
-}
 BOOL MFDiagnosticIdentifierIsValid(id value) {
     return [value isKindOfClass:NSString.class] && [value length] == 36 &&
         [[NSUUID alloc] initWithUUIDString:value] != nil;

@@ -22,6 +22,7 @@ needle='static NSDictionary<NSString *, id> *MFWeChatLiveContactsByHandle('
 if needle in producer:
  a=producer.index(needle);b=producer.index('\n}\n',a)+3;helper=producer[a:b]
 header=r'''#import <Foundation/Foundation.h>
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #import <dispatch/dispatch.h>
 #include <assert.h>
 typedef void (^MFPlatformQuickReplyLiveDisplayCompletion)(BOOL,NSArray<NSDictionary<NSString *,NSString *> *> *,NSString *);

@@ -62,7 +62,7 @@
     if (![self.qqAvatarNaturalContractSignatures containsObject:signature] &&
         self.qqAvatarNaturalContractSignatures.count < 32) {
         [self.qqAvatarNaturalContractSignatures addObject:signature];
-        NSLog(@"[MeiFlow] qq-avatar-loader event=builder-validation chatType=%d identityMatchesBoundPeer=%d tupleMatches=%d parameterMatches=%d contractReady=%d type=%lld sceneID=%lld size=%lld shape=%lld parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 peerLogged=0 pathLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] qq-avatar-loader event=builder-validation chatType=%d identityMatchesBoundPeer=%d tupleMatches=%d parameterMatches=%d contractReady=%d type=%lld sceneID=%lld size=%lld shape=%lld parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 peerLogged=0 pathLogged=0 avatarBytesLogged=0",
               chatType, identityMatchesBoundPeer, tupleMatches,
               parameterMatches, contractReady, (long long)type,
               (long long)sceneID, (long long)size, (long long)shape);
@@ -154,7 +154,7 @@
             self.avatarLoadQueue.count > queuedBefore;
     }
     if (admitted > 0) {
-        NSLog(@"[MeiFlow] qq-avatar-loader event=scheduled admitted=%lu activeAvatarLoads=%lu queuedAvatarLoads=%lu maximumConcurrent=4 builderVersionRead=0 parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] qq-avatar-loader event=scheduled admitted=%lu activeAvatarLoads=%lu queuedAvatarLoads=%lu maximumConcurrent=4 builderVersionRead=0 parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 avatarBytesLogged=0",
               (unsigned long)admitted,
               (unsigned long)self.activeAvatarLoadCount,
               (unsigned long)self.avatarLoadQueue.count);
@@ -284,7 +284,7 @@
     } @catch (__unused NSException *exception) {
         exceptionCaught = YES;
     }
-    NSLog(@"[MeiFlow] qq-avatar-loader event=started chatType=%d exceptionCaught=%d activeAvatarLoads=%lu queuedAvatarLoads=%lu maximumConcurrent=4 offscreen=1 viewInWindow=%d builderValidation=%ld parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] qq-avatar-loader event=started chatType=%d exceptionCaught=%d activeAvatarLoads=%lu queuedAvatarLoads=%lu maximumConcurrent=4 offscreen=1 viewInWindow=%d builderValidation=%ld parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 avatarBytesLogged=0",
           task.chatType, exceptionCaught,
           (unsigned long)self.activeAvatarLoadCount,
           (unsigned long)self.avatarLoadQueue.count,
@@ -410,7 +410,7 @@
     } else if (bindingCurrent && session.avatarIsPlaceholder) {
         session.avatarURLsExhausted = YES;
     }
-    NSLog(@"[MeiFlow] qq-avatar-loader event=completed chatType=%d success=%d reason=%@ polls=%lu activeAvatarLoads=%lu queuedAvatarLoads=%lu maximumConcurrent=4 bindingCurrent=%d parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] qq-avatar-loader event=completed chatType=%d success=%d reason=%@ polls=%lu activeAvatarLoads=%lu queuedAvatarLoads=%lu maximumConcurrent=4 bindingCurrent=%d parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 avatarBytesLogged=0",
           task.chatType, success, reason,
           (unsigned long)task.pollCount,
           (unsigned long)self.activeAvatarLoadCount,

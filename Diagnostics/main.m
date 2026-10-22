@@ -30,8 +30,19 @@
 @property (nonatomic, assign) NSTimeInterval startedUptime;
 @property (nonatomic, assign) BOOL announcedIdentity;
 @property (nonatomic, assign) BOOL quitting;
+@property (nonatomic, assign) NSTimeInterval lastRequestUptime;
 - (NSDictionary *)handle:(NSDictionary *)request;
 @end
+
+// On-demand service (audit B5): launchd holds the receive right (MachServices)
+// and starts the process on the first message; the process leaves once nothing
+// is recording, stopping or draining and no request arrived for a minute.
+// Reports stay on disk; the next message starts a fresh instance.
+static const NSTimeInterval MFDiagnosticIdleExitSeconds=60;
+static BOOL MFDiagnosticShouldExitIdle(NSDictionary *status,BOOL sourcePresent,NSTimeInterval idleSeconds) {
+    return !sourcePresent && ![status[@"enabled"] boolValue] && ![status[@"stopping"] boolValue] &&
+        idleSeconds>=MFDiagnosticIdleExitSeconds;
+}
 
 static NSDictionary *MFDiagnosticSystemIdentity(void) {
     NSMutableDictionary *result=[NSMutableDictionary new];
@@ -52,7 +63,7 @@ static NSDictionary *MFDiagnosticSystemIdentity(void) {
         _queue=dispatch_queue_create("com.xcode.meiflow.diagnostics.collector",DISPATCH_QUEUE_SERIAL);
         _bootIdentifier=NSUUID.UUID.UUIDString; _receipts=[NSMutableDictionary new]; _sourceError=@"";
         _store=[[MFDiagnosticSessionStore alloc] initWithDirectory:MFDiagnosticRootDirectory()];
-        _signals=[NSMutableArray new];
+        _signals=[NSMutableArray new]; _lastRequestUptime=NSProcessInfo.processInfo.systemUptime;
         __weak typeof(self) weakSelf=self;
         _timer=dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER,0,0,_queue);
         dispatch_source_set_timer(_timer,dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),NSEC_PER_SEC,NSEC_PER_SEC/10);
@@ -93,6 +104,7 @@ static NSDictionary *MFDiagnosticSystemIdentity(void) {
 - (void)tick {
     NSDictionary *status=[self.store status];
     if([status[@"stopping"] boolValue]) { if(self.source) [self.source stop]; else [self.store finishStopAt:NSDate.date]; return; }
+    if(MFDiagnosticShouldExitIdle(status,self.source!=nil,NSProcessInfo.processInfo.systemUptime-self.lastRequestUptime)) exit(0);
     if(![status[@"enabled"] boolValue]) return;
     NSTimeInterval elapsed=NSProcessInfo.processInfo.systemUptime-self.startedUptime;
     // No duration/byte quota. Only explicit stop, source failure or I/O failure ends a session.
@@ -111,6 +123,7 @@ static NSDictionary *MFDiagnosticSystemIdentity(void) {
     notify_post("com.xcode.meiflow.diagnostics.changed");
 }
 - (NSDictionary *)handle:(NSDictionary *)request {
+    self.lastRequestUptime=NSProcessInfo.processInfo.systemUptime;
     NSString *op=request[@"op"];
     if(![op isKindOfClass:NSString.class]) return @{@"ok":@NO,@"error":@"invalid-operation"};
     if([op isEqual:@"status"]) return [self status];
@@ -296,7 +309,7 @@ int main(int argc,char **argv) {
             if(strcmp(argv[1],"--uninstall")==0) return MFDiagnosticLaunchctl(@[@"--stop"]);
             NSString *path=MFDiagnosticInstalledPath(@"/Library/LaunchDaemons/com.xcode.meiflow.diagnostics.plist");
             NSDictionary *plist=@{@"Label":label,@"ProgramArguments":@[MFDiagnosticInstalledPath(@"/usr/bin/meiflow-diagnostics")],
-                @"RunAtLoad":@YES,@"KeepAlive":@YES,@"ThrottleInterval":@10,@"UserName":@"root",
+                @"MachServices":@{MFDiagnosticPortName:@YES},@"ThrottleInterval":@10,@"UserName":@"root",
                 @"ProcessType":@"Background",@"StandardOutPath":@"/dev/null",@"StandardErrorPath":@"/dev/null"};
             if(![plist writeToFile:path atomically:YES]) { fprintf(stderr,"Failed to install diagnostic launchd definition.\n"); return 1; }
             chown(path.fileSystemRepresentation,0,0); chmod(path.fileSystemRepresentation,0644);

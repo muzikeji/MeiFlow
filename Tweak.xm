@@ -15,10 +15,10 @@
 #import "QuickReply/MFQuickReplyPlatform.h"
 #import "QuickReply/MFQuickReplyRetiredData.h"
 #import "QuickReply/MFQuickSessionDockCoordinator.h"
-#import "QuickReply/MFQQNotificationServiceIdentityProbe.h"
-#import "QuickReply/MFWeChatNotificationServiceIdentityProbe.h"
+#import "QuickReply/MFQQNotificationServiceIdentity.h"
+#import "QuickReply/MFWeChatNotificationServiceIdentity.h"
 #import "QuickReply/MFPlatformQuickReplyRuntime.h"
-#import "QuickReply/MFWeChatQuickReplyProbe.h"
+#import "QuickReply/MFWeChatQuickReplyEntry.h"
 #import "SmallWindow/Presentation/MFKeyboardCarrierController.h"
 #import "SmallWindow/Service/MFSmallWindowService.h"
 #import "SmallWindow/Service/MFSmallWindowEnvironment.h"
@@ -27,10 +27,10 @@
 #import "Runtime/MFAppClientFlags.h"
 #import "Runtime/MFVerboseLogging.h"
 #import "Runtime/MFCameraAccessState.h"
-#import "Runtime/MFExternalApplicationDiagnostics.h"
+#import "Runtime/MFExternalApplicationRouter.h"
 #import "Runtime/MFAppLifecycleDiagnostics.h"
 #import "Runtime/MFSystemPresentationDiagnostics.h"
-#import "Barrage/MFAppSceneStatePublisher.h"
+#import "Runtime/MFAppSceneStatePublisher.h"
 #import "Barrage/MFBarrageSpringBoardPipeline.h"
 #import "SmallWindow/Interaction/MFNotificationSmallWindowController.h"
 #import "SmallWindow/Interaction/MFNotificationBannerDismissal.h"
@@ -253,7 +253,7 @@ static void MFAppClientFlagsDidChange(__unused CFNotificationCenterRef center, _
                     bundleIdentifier ?: @"",
                     processName,
                     bundlePathExtension)) {
-                [[MFQQNotificationServiceIdentityProbe sharedProbe]
+                [[MFQQNotificationServiceIdentity sharedProbe]
                     installIfPossible];
                 return;
             }
@@ -261,7 +261,7 @@ static void MFAppClientFlagsDidChange(__unused CFNotificationCenterRef center, _
                     bundleIdentifier ?: @"",
                     processName,
                     bundlePathExtension)) {
-                [[MFWeChatNotificationServiceIdentityProbe sharedProbe]
+                [[MFWeChatNotificationServiceIdentity sharedProbe]
                     installIfPossible];
                 return;
             }
@@ -308,7 +308,7 @@ static void MFAppClientFlagsDidChange(__unused CFNotificationCenterRef center, _
             switch (MFQuickReplyPlatformFromBundleIdentifier(
                         bundleIdentifier)) {
                 case MFQuickReplyPlatformWeChat:
-                    [[MFWeChatQuickReplyProbe sharedProbe] start];
+                    [[MFWeChatQuickReplyEntry sharedProbe] start];
                     break;
                 case MFQuickReplyPlatformQQ:
                 case MFQuickReplyPlatformDouyin:
@@ -324,7 +324,7 @@ static void MFAppClientFlagsDidChange(__unused CFNotificationCenterRef center, _
         MFAppClientFlagsStartPublishing();
         [MFCameraAccessState registerSpringBoardProvider];
         [MFCameraAccessState publishEntries:@[] enabled:NO];
-        [MFExternalApplicationDiagnostics installHooksIfNeeded];
+        [MFExternalApplicationRouter installHooksIfNeeded];
         [MFBarrageSpringBoardPipeline start];
         [MFBarrageEventBridge startSpringBoardServer];
         [MFBarrageEventBridge setFullscreenEligibilityProvider:^BOOL(NSString *bundle) {
@@ -356,9 +356,9 @@ static void MFAppClientFlagsDidChange(__unused CFNotificationCenterRef center, _
                                      (int64_t)(2.0 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             [[MFSmallWindowService sharedService] start];
-            [MFExternalApplicationDiagnostics setNativeRouter:[[MFNativeApplicationRouter alloc]
+            [MFExternalApplicationRouter setNativeRouter:[[MFNativeApplicationRouter alloc]
                 initWithHost:[MFSmallWindowService sharedService]]];
-            [MFExternalApplicationDiagnostics installHooksIfNeeded];
+            [MFExternalApplicationRouter installHooksIfNeeded];
             if (MFVerboseLoggingEnabled()) {
                 [MFSystemPresentationDiagnostics writeSnapshot];
             } else {

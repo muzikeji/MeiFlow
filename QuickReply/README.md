@@ -6,10 +6,10 @@
 
 | 进程 | 平台 | 组件 |
 | --- | --- | --- |
-| 微信 App | 微信 | `MFWeChatQuickReplyProbe` → `MFWeChatSessionInventoryProbe`（清单）、`MFWeChatLiveDisplayProducer` / `ItemBuilder`（live-v2 发布）、`MFWeChatAvatarProvider` / `NicknameProvider`、`MFWeChatUnreadEventProbe`、`MFWeChatSourceRelativeRouter`（导航）、`MFWeChatStableSessionPseudonym` |
+| 微信 App | 微信 | `MFWeChatQuickReplyEntry` → `MFWeChatSessionInventory`（清单）、`MFWeChatLiveDisplayProducer` / `ItemBuilder`（live-v2 发布）、`MFWeChatAvatarProvider` / `NicknameProvider`、`MFWeChatUnreadEvents`、`MFWeChatSourceRelativeRouter`（导航）、`MFWeChatStableSessionPseudonym` |
 | QQ App | QQ | `MFPlatformQuickReplyRuntime`（与抖音共用一个类）+ `MFPlatformQuickReplyHookCoordinator` + `.inc`：`MFQQQuickReplyAdapter+Inventory/Topology`、`MFQQAvatarProductionLoader`；`MFGlobalDockActivationCoordinator`（导航面准备）、`MFQQStableSessionPseudonym`、`MFQQDisplayCapabilityRegistry` |
 | 抖音 App | 抖音 | 同一个 `MFPlatformQuickReplyRuntime` + `MFDouyinQuickReplyAdapter(.inc / +Selection.inc / +Live.inc)`；live-v2（425 起，会话假名与通知候选 `MFDouyinSessionIdentity`） |
-| 三平台 | 各 App | 假名密钥 `MFQuickReplyPseudonymKeyMaterial`（435 起三平台共用一份实现；QQ / 抖音存文件，微信存自身 defaults；magic `MFQQKEY1` / `MFPSKEY1` / `MFWXKEY1` 各自沿用） |
+| 三平台 | 各 App | 假名密钥 `MFQuickReplyPseudonymKeyMaterial`（435 起三平台共用一份实现；三平台都存容器内文件，微信 1.0.4-002 起从自身 defaults 一次性迁入（审查 B22）；magic `MFQQKEY1` / `MFPSKEY1` / `MFWXKEY1` 各自沿用） |
 | QQ / 微信通知扩展 | QQ / 微信 | `MF{QQ,WeChat}NotificationServiceIdentityProbe`：hook `didReceiveNotificationRequest:`，用主 App 镜像到 App Group 的密钥给通知加身份信封（`MFNotificationIdentityEnvelope` / `MFNotificationIdentityMaterial`，436 起两平台共用，按平台表区分） |
 | 微信本地通知 | 微信 | `MFWeChatLocalNotificationIdentityProducer`：主进程 hook `UNUserNotificationCenter addNotificationRequest:`，给微信后台运行时自己发的通知追加同一信封（412） |
 | SpringBoard | 三平台 | `MFPlatformQuickReplyTransport`（三个服务端口）、`MFQuickSessionDockCoordinator`（每平台一个）、`MFQuickSessionDockView`、`MFQuickReplyDockProjectionPolicy`、`MFQuickReplyPseudonymPreferences`（固定 / 黑名单，按假名）；`MFQuickReplyRetiredData`（SpringBoard 启动时删除 429 前遗留的明文 Store 目录与按句柄的偏好键） |
@@ -37,4 +37,4 @@ QQ / 抖音共用一个运行时类（类扩展中 111 个 `@property`，7 个 `
 
 ## 名字与职责
 
-名字带 Probe 的类多数是生产组件：`MFWeChatSessionInventoryProbe`（微信会话清单）、`MFWeChatUnreadEventProbe`（未读）、`MFWeChatQuickReplyProbe`（微信入口）、`MF{QQ,WeChat}NotificationServiceIdentityProbe` 与 `MFQQNotificationServiceProtobufProbe`（通知扩展写信封）、`MFQuickReplyRuntimeValueProbe`（取值策略）——删了功能就断。真正的开发期取证只有 `MFPlatformConversationABIDiagnosticProbe`（428 起只在详细模式运行）与 `MFQQRemoteNotificationRoutePassiveProbe` 的两个取证 hook（431 起同样只在详细模式安装；它的基础路由 hook 是生产的，QQ 单聊激活经它调用，`isBasicRouteInstalled` 被路由就绪判断读取）。`MFAppShortcutPerformer` 与会话无关：它在 QQ 进程里执行“更多”面板“收付款”的快捷操作，并引用 `SmallWindow/Interaction/MFSmallWindowFunctionCatalog.h`（审查 D13）。
+名字带 Probe 的类多数是生产组件：`MFWeChatSessionInventory`（微信会话清单）、`MFWeChatUnreadEvents`（未读）、`MFWeChatQuickReplyEntry`（微信入口）、`MF{QQ,WeChat}NotificationServiceIdentity` 与 `MFQQNotificationServiceProtobuf`（通知扩展写信封）、`MFQuickReplyRuntimeValues`（取值策略）——删了功能就断。真正的开发期取证只有 `MFPlatformConversationABIDiagnosticProbe`（428 起只在详细模式运行）与 `MFQQRemoteNotificationRoute` 的两个取证 hook（431 起同样只在详细模式安装；它的基础路由 hook 是生产的，QQ 单聊激活经它调用，`isBasicRouteInstalled` 被路由就绪判断读取）。`MFAppShortcutPerformer` 与会话无关：它在 QQ 进程里执行“更多”面板“收付款”的快捷操作，并引用 `Runtime/MFSmallWindowFunctionCatalog.h`（功能目录 2026-10-22 按审查 D13 搬到 Runtime，QuickReply 不再 import SmallWindow）。

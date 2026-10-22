@@ -645,3 +645,51 @@
                                        sampleIndex:sampleIndex + 1];
     });
 }
+
+// Remove obsolete report keys from older releases; normal preferences are
+// intentionally left untouched (called once from the composition root).
+- (void)clearLegacyReportKeys {
+// Remove obsolete report keys from older releases; normal preferences are
+// intentionally left untouched.
+CFPreferencesSetAppValue(
+    MFSmallWindowProductionReportKey,
+    NULL,
+    MFSmallWindowPreferencesDomain
+);
+CFPreferencesSetAppValue(
+    MFSmallWindowProductionReportHistoryKey,
+    NULL,
+    MFSmallWindowPreferencesDomain
+);
+BOOL legacyReportKeysRemoved =
+    CFPreferencesAppSynchronize(MFSmallWindowPreferencesDomain);
+NSLog(@"[MeiFlow] small-window report-store stage=legacy-keys-cleared synchronized=%@",
+      legacyReportKeysRemoved ? @"yes" : @"no");
+}
+
+// A launcher interaction goes into the focused window's report, or waits in
+// the root's bounded queue (handed over by the composition root).
+- (void)recordLauncherInteractionEvent:(NSString *)event details:(NSDictionary<NSString *, id> *)details {
+    if (event.length == 0) {
+        return;
+    }
+    MFSmallWindowSessionRecord *focused = self.routingComponent.sessionRegistry.focusedRecord;
+    MFSmallWindowService *worker =
+        [self.routingComponent serviceFacadeForBundleIdentifier:focused.bundleIdentifier ?: @""];
+    if (worker.context.activeReport != nil &&
+        worker.context.coordinator != nil &&
+        ((MFSmallWindowCoordinator *)worker.context.coordinator).state !=
+            MFSmallWindowStateClosed) {
+        [worker recordReportEvent:event details:details terminal:NO];
+        return;
+    }
+    if (self.routingComponent.pendingLauncherInteractionEvents.count >= 24) {
+        [self.routingComponent.pendingLauncherInteractionEvents removeObjectAtIndex:0];
+    }
+    [self.routingComponent.pendingLauncherInteractionEvents addObject:@{
+        @"event": event,
+        @"details": details ?: @{},
+        @"capturedAt": [NSDate date]
+    }];
+    [self persistRootActiveSessionIndex];
+}

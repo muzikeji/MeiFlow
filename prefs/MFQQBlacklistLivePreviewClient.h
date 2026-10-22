@@ -23,11 +23,6 @@ MFQuickReplyBlacklistLivePreviewFetchUsingSender(
     MFQQBlacklistLivePreviewSender sender
 );
 
-FOUNDATION_EXPORT void MFQQFetchBlacklistLivePreview(
-    NSString *pseudonymKeyID,
-    NSSet<NSData *> *blacklistedPseudonyms,
-    MFQQBlacklistLivePreviewCompletion completion
-);
 
 FOUNDATION_EXPORT void MFQuickReplyFetchBlacklistLivePreview(
     NSString *bundleIdentifier,

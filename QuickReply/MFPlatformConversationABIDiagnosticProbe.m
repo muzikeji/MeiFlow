@@ -153,7 +153,7 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
                  depth += 1) {
                 current = class_getSuperclass(current);
             }
-            NSLog(@"[MeiFlow] abi-189 event=class-chain platform=%@ phase=%@ gate=%@ class=%@ classAvailable=%d chain=%@ chainDepth=%lu chainTruncated=%d maximumClassChainDepth=%lu metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nameValueRead=0 nameLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarBytesLogged=0 URLValueRead=0 URLLogged=0 pathValueRead=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0",
+            MFVerboseLog(@"[MeiFlow] abi-189 event=class-chain platform=%@ phase=%@ gate=%@ class=%@ classAvailable=%d chain=%@ chainDepth=%lu chainTruncated=%d maximumClassChainDepth=%lu metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nameValueRead=0 nameLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarBytesLogged=0 URLValueRead=0 URLLogged=0 pathValueRead=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0",
                   self.platformIdentifier, phase, gate, className,
                   runtimeClass != Nil, chain, (unsigned long)chain.count,
                   current != Nil,
@@ -171,7 +171,7 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
             MFABIContractMetadataSnapshot(
                 className, selectorName, classMethod, ownerName, types,
                 arguments, imageName, offset);
-        NSLog(@"[MeiFlow] abi-189 event=contract platform=%@ phase=%@ gate=%@ class=%@ selector=%@ classMethod=%d expectedOwner=%@ expectedTypes=%@ expectedArguments=%lu expectedImage=%@ expectedOffsetRequired=%d expectedOffset=0x%llx classAvailable=%d methodAvailable=%d directOwner=%@ ownerMatches=%d types=%@ typesMatch=%d arguments=%lu argumentsMatch=%d image=%@ imageMatches=%d offsetKnown=%d offset=0x%llx offsetRequired=%d offsetMatches=%d contract=%d metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nameValueRead=0 nameLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarBytesLogged=0 URLValueRead=0 URLLogged=0 pathValueRead=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0",
+        MFVerboseLog(@"[MeiFlow] abi-189 event=contract platform=%@ phase=%@ gate=%@ class=%@ selector=%@ classMethod=%d expectedOwner=%@ expectedTypes=%@ expectedArguments=%lu expectedImage=%@ expectedOffsetRequired=%d expectedOffset=0x%llx classAvailable=%d methodAvailable=%d directOwner=%@ ownerMatches=%d types=%@ typesMatch=%d arguments=%lu argumentsMatch=%d image=%@ imageMatches=%d offsetKnown=%d offset=0x%llx offsetRequired=%d offsetMatches=%d contract=%d metadataOnly=1 privateInvocation=0 receiverRead=0 getterInvoked=0 impCalled=0 kvcRead=0 objectValueRead=0 ivarValueRead=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nameValueRead=0 nameLogged=0 nicknameValueRead=0 nicknameLogged=0 avatarValueRead=0 avatarBytesLogged=0 URLValueRead=0 URLLogged=0 pathValueRead=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 snapshotPublished=0 navigationMutated=0 storeMutated=0 dockInteractionMutated=0 transportMutated=0 retryChanged=0",
               self.platformIdentifier, phase, gate, snapshot[@"class"],
               snapshot[@"selector"], classMethod, ownerName, types,
               (unsigned long)arguments, imageName, offset != nil,
@@ -242,7 +242,7 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
             continue;
         }
         const char *attributes = property_getAttributes(property);
-        NSLog(@"[MeiFlow] conversation-abi event=property platform=%@ class=%@ classMethod=%d property=%@ attributes=%@ reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+        MFVerboseLog(@"[MeiFlow] conversation-abi event=property platform=%@ class=%@ classMethod=%d property=%@ attributes=%@ reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
               self.platformIdentifier,
               displayClass,
               classMethod,
@@ -253,7 +253,7 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
         emittedCount += 1;
     }
     free(properties);
-    NSLog(@"[MeiFlow] conversation-abi event=property-summary platform=%@ class=%@ classMethod=%d total=%u relevant=%lu emitted=%lu truncated=%d reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] conversation-abi event=property-summary platform=%@ class=%@ classMethod=%d total=%u relevant=%lu emitted=%lu truncated=%d reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
           self.platformIdentifier,
           displayClass,
           classMethod,
@@ -323,7 +323,7 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
         const char *types = method_getTypeEncoding(method);
         NSDictionary<NSString *, id> *location =
             MFPlatformProbeIMPLocation(method);
-        NSLog(@"[MeiFlow] conversation-abi event=method platform=%@ class=%@ classMethod=%d selector=%@ types=%@ arguments=%u image=%@ offsetKnown=%@ offset=%@ reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+        MFVerboseLog(@"[MeiFlow] conversation-abi event=method platform=%@ class=%@ classMethod=%d selector=%@ types=%@ arguments=%u image=%@ offsetKnown=%@ offset=%@ reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
               self.platformIdentifier,
               displayClass,
               classMethod,
@@ -338,7 +338,7 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
         emittedCount += 1;
     }
     free(methods);
-    NSLog(@"[MeiFlow] conversation-abi event=method-summary platform=%@ class=%@ classMethod=%d total=%u relevant=%lu emitted=%lu truncated=%d reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] conversation-abi event=method-summary platform=%@ class=%@ classMethod=%d total=%u relevant=%lu emitted=%lu truncated=%d reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
           self.platformIdentifier,
           displayClass,
           classMethod,
@@ -369,7 +369,7 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
     if (!exactCandidate) {
         [self.observedTopologyClassNames addObject:className];
     }
-    NSLog(@"[MeiFlow] conversation-abi event=class platform=%@ class=%@ chain=%@ reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] conversation-abi event=class platform=%@ class=%@ chain=%@ reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
           self.platformIdentifier,
           className,
           MFPlatformProbeClassChain(candidate),
@@ -407,7 +407,7 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
     }
     for (NSString *className in candidateClassNames) {
         Class candidate = NSClassFromString(className);
-        NSLog(@"[MeiFlow] conversation-abi event=candidate platform=%@ scan=%lu class=%@ available=%d reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+        MFVerboseLog(@"[MeiFlow] conversation-abi event=candidate platform=%@ scan=%lu class=%@ available=%d reason=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
               self.platformIdentifier,
               (unsigned long)self.candidateScanSequence,
               className,
@@ -538,7 +538,7 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
     }
     NSArray *lists = [self visibleListSnapshotsInView:
         controller.viewIfLoaded];
-    NSLog(@"[MeiFlow] conversation-abi event=page platform=%@ sequence=%lu controller=%@ chain=%@ navigation=%@ navigationChain=%@ stack=%@ stackCount=%lu tab=%@ tabChain=%@ windowAttached=1 windowClass=%@ windowChain=%@ sceneClass=%@ sceneChain=%@ lists=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] conversation-abi event=page platform=%@ sequence=%lu controller=%@ chain=%@ navigation=%@ navigationChain=%@ stack=%@ stackCount=%lu tab=%@ tabChain=%@ windowAttached=1 windowClass=%@ windowChain=%@ sceneClass=%@ sceneChain=%@ lists=%@ metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
           self.platformIdentifier,
           (unsigned long)sequence,
           className,
@@ -597,7 +597,7 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
     if ((platform != MFQuickReplyPlatformQQ &&
          platform != MFQuickReplyPlatformDouyin) ||
         !MFQuickReplyCurrentProcessMatchesPlatform(platform)) {
-        NSLog(@"[MeiFlow] conversation-abi event=host-rejected platform=%@ processIdentity=0 metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
+        MFVerboseLog(@"[MeiFlow] conversation-abi event=host-rejected platform=%@ processIdentity=0 metadataOnly=1 privateInvocation=0 identityRead=0 contentCaptured=0",
               MFQuickReplyPlatformIdentifier(platform));
         return;
     }
@@ -606,7 +606,7 @@ static NSArray<NSString *> *MFPlatformProbeClassChain(Class candidate) {
     self.unavailableExactCandidateClassNames = [NSMutableSet set];
     self.observedTopologyClassNames = [NSMutableSet set];
     self.started = YES;
-    NSLog(@"[MeiFlow] conversation-abi event=started platform=%@ processIdentity=1 observerOnly=1 metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 contentCaptured=0 navigationMutated=0",
+    MFVerboseLog(@"[MeiFlow] conversation-abi event=started platform=%@ processIdentity=1 observerOnly=1 metadataOnly=1 privateInvocation=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 contentCaptured=0 navigationMutated=0",
           self.platformIdentifier);
     [self emitABI189Expectations];
     __weak typeof(self) weakSelf = self;

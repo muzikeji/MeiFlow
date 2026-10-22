@@ -18,7 +18,7 @@
     UIViewController *source = self.douyinLastTransferSourceController;
     UIViewController *destination =
         self.douyinLastDockDestinationController;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-surface controllerClass=%@ navigationPresent=%d stackCount=%lu controllerIsTop=%d controllerIsOrigin=%d controllerIsLastSource=%d controllerIsLastDestination=%d originPresent=%d originInStack=%d lastSourcePresent=%d lastSourceInStack=%d lastDestinationPresent=%d lastDestinationInStack=%d presentingPresent=%d presentedPresent=%d returnStructureOnly=1 navigationMutated=0 identityLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-surface controllerClass=%@ navigationPresent=%d stackCount=%lu controllerIsTop=%d controllerIsOrigin=%d controllerIsLastSource=%d controllerIsLastDestination=%d originPresent=%d originInStack=%d lastSourcePresent=%d lastSourceInStack=%d lastDestinationPresent=%d lastDestinationInStack=%d presentingPresent=%d presentedPresent=%d returnStructureOnly=1 navigationMutated=0 identityLogged=0 contentCaptured=0",
           NSStringFromClass(controller.class) ?: @"",
           navigation != nil,
           (unsigned long)stack.count,
@@ -44,7 +44,7 @@
         self.douyinReturnOriginController = nil;
         self.douyinLastTransferSourceController = nil;
         self.douyinLastDockDestinationController = nil;
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-transaction-cleared originVisible=1 originIsTop=1 destinationInStack=0 pendingActivation=0 pendingCompaction=0 identityLogged=0 contentCaptured=0");
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-transaction-cleared originVisible=1 originIsTop=1 destinationInStack=0 pendingActivation=0 pendingCompaction=0 identityLogged=0 contentCaptured=0");
     }
 }
 
@@ -245,7 +245,7 @@
                     }
                 }
             }
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-compaction sequence=%llu viewDidAppear=1 nextMainTurn=1 transitionCoordinatorPresent=%d transitionAnimated=%d exactStack=%d destinationIsTop=%d previousDirectlyBelow=%d originPresent=%d admitted=%d attempted=%d accepted=%d rollbackAttempted=%d exceptionCaught=%d originalStackCount=%lu finalStackCount=%lu navigationMutated=%d identityLogged=0 contentCaptured=0",
+            MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-compaction sequence=%llu viewDidAppear=1 nextMainTurn=1 transitionCoordinatorPresent=%d transitionAnimated=%d exactStack=%d destinationIsTop=%d previousDirectlyBelow=%d originPresent=%d admitted=%d attempted=%d accepted=%d rollbackAttempted=%d exceptionCaught=%d originalStackCount=%lu finalStackCount=%lu navigationMutated=%d identityLogged=0 contentCaptured=0",
                   (unsigned long long)sequence,
                   transitionCoordinator != nil,
                   transitionAnimated,
@@ -310,7 +310,7 @@
         [self emitQQListTopologyForController:controller];
         self.selectedIdentity = nil;
         [self refreshQQInventoryFromController:controller attempt:0];
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-visible sessionCount=%lu inventoryScheduled=1 selectedCleared=1 identityLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-visible sessionCount=%lu inventoryScheduled=1 selectedCleared=1 identityLogged=0",
               (unsigned long)self.sessionsByIdentity.count);
         [[MFGlobalDockActivationCoordinator sharedCoordinator]
             restoreOriginIfNavigationReturnedToRoot:
@@ -393,7 +393,7 @@
             session.listIndexPath = self.pendingDouyinIndexPath;
             session.nativeListIdentity = nativeListIdentityValidated ?
                 nativeListIdentity : nil;
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-selection-identity-validated nativePresent=%d nativeLength=%lu conversationLength=%lu shortLength=%lu exactConversationID=%d exactShortID=%d nativeContainsShortID=%d conversationContainsNative=%d accepted=%d identityLogged=0",
+            MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-selection-identity-validated nativePresent=%d nativeLength=%lu conversationLength=%lu shortLength=%lu exactConversationID=%d exactShortID=%d nativeContainsShortID=%d conversationContainsNative=%d accepted=%d identityLogged=0",
                   nativeListIdentity.length > 0,
                   (unsigned long)nativeListIdentity.length,
                   (unsigned long)[pageValues[@"conversationID"] length],
@@ -437,7 +437,7 @@
             [self completePendingActivationWithIdentity:identity
                                               controller:controller];
         }
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=conversation-observed platform=%@ sessionCount=%lu selected=1 nativeAnchor=%d connectorAnchor=%d identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=conversation-observed platform=%@ sessionCount=%lu selected=1 nativeAnchor=%d connectorAnchor=%d identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
               self.platformIdentifier,
               (unsigned long)self.sessionsByIdentity.count,
               self.sessionsByIdentity[identity].nativeAnchor != nil ||
@@ -590,7 +590,7 @@
         [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
             isAdmittedForHookKind:
                 MFPlatformQuickReplyHookKindDouyinSelection];
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=list-enumerated platform=douyin reported=%lu eligible=%lu excluded=%lu eligibilityUnknown=%lu accepted=%lu complete=%d fullIdentity=%lu unresolved=%lu duplicates=%lu modelAvatarCount=%lu exactSessionIdentifier=1 nativeEligibility=isFromIMSDK twoPhaseCommit=1 identityLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=list-enumerated platform=douyin reported=%lu eligible=%lu excluded=%lu eligibilityUnknown=%lu accepted=%lu complete=%d fullIdentity=%lu unresolved=%lu duplicates=%lu modelAvatarCount=%lu exactSessionIdentifier=1 nativeEligibility=isFromIMSDK twoPhaseCommit=1 identityLogged=0 avatarBytesLogged=0",
           (unsigned long)reported,
           (unsigned long)eligibleCount,
           (unsigned long)excludedCount,
@@ -601,7 +601,7 @@
           (unsigned long)unresolvedCount,
           (unsigned long)duplicateCount,
           (unsigned long)localAvatarCount);
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-avatar-source-summary reported=%lu eligible=%lu direct=%lu primary=%lu secondary=%lu icon=%lu conversationIcon=%lu customizedBlock=%lu customizedOnly=%lu noCandidate=%lu URLLogged=0 identityLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-avatar-source-summary reported=%lu eligible=%lu direct=%lu primary=%lu secondary=%lu icon=%lu conversationIcon=%lu customizedBlock=%lu customizedOnly=%lu noCandidate=%lu URLLogged=0 identityLogged=0 avatarBytesLogged=0",
           (unsigned long)reported,
           (unsigned long)eligibleCount,
           (unsigned long)avatarDirectSourceCount,
@@ -612,7 +612,7 @@
           (unsigned long)avatarCustomizedBlockCount,
           (unsigned long)avatarCustomizedOnlyCount,
           (unsigned long)avatarNoCandidateCount);
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-avatar-no-candidate-shape noCandidate=%lu modelTypeHistogram=%@ serviceTypeHistogram=%@ conversationTypeHistogram=%@ numericOnly=1 identityLogged=0 nicknameLogged=0 URLLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-avatar-no-candidate-shape noCandidate=%lu modelTypeHistogram=%@ serviceTypeHistogram=%@ conversationTypeHistogram=%@ numericOnly=1 identityLogged=0 nicknameLogged=0 URLLogged=0 avatarBytesLogged=0",
           (unsigned long)avatarNoCandidateCount,
           MFObservedNumericHistogramDescription(noCandidateModelTypes),
           MFObservedNumericHistogramDescription(noCandidateServiceTypes),
@@ -714,7 +714,7 @@
     self.lastDouyinInventoryStructure = [structure copy];
     BOOL publishRequested = structureChanged || avatarChanged ||
         addedSessionCount > 0;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-inventory-commit pageBindings=%lu globalRecords=%lu addedSessions=%lu structuralDigestChanged=%d stableAvatarChanged=%d publishRequested=%d globalInventoryPreserved=1 dynamicCellRecapture=0 identityLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-inventory-commit pageBindings=%lu globalRecords=%lu addedSessions=%lu structuralDigestChanged=%d stableAvatarChanged=%d publishRequested=%d globalInventoryPreserved=1 dynamicCellRecapture=0 identityLogged=0 avatarBytesLogged=0",
           (unsigned long)structure.count,
           (unsigned long)self.sessionsByIdentity.count,
           (unsigned long)addedSessionCount,
@@ -881,7 +881,7 @@
          session.conversationType == conversationType.unsignedLongLongValue);
     BOOL ready = routeModel != nil && identityMatched &&
         fromIMSDKKnown && fromIMSDK && typeMatched;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-model-converted ready=%d existingModel=%d conversionContract=%d conversionInvoked=%d modelReturned=%d identityMatched=%d fromIMKnown=%d fromIM=%d typeMatched=%d identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-model-converted ready=%d existingModel=%d conversionContract=%d conversionInvoked=%d modelReturned=%d identityMatched=%d fromIMKnown=%d fromIM=%d typeMatched=%d identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
           ready,
           [session.nativeAnchor isKindOfClass:modelClass],
           conversionContract,
@@ -936,7 +936,7 @@
                                                    requireCompleteInventory:NO
                                                             tolerateInvalid:YES
                                                                pruneMissing:pruneMissing];
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-inventory-merge trigger=%@ loaded=%lu merged=%d pruneMissing=%d sessionsBefore=%lu sessionsAfter=%lu identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-inventory-merge trigger=%@ loaded=%lu merged=%d pruneMissing=%d sessionsBefore=%lu sessionsAfter=%lu identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
           trigger ?: @"unknown", (unsigned long)count, merged, pruneMissing,
           (unsigned long)before, (unsigned long)self.sessionsByIdentity.count);
     return merged;
@@ -1085,7 +1085,7 @@
          candidates.count == expectedConversationCount &&
          currentIdentities.count == expectedConversationCount));
     if (requireCompleteInventory) {
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-commit ready=%d reported=%lu expected=%lu eligible=%lu excluded=%lu eligibilityUnknown=%lu accepted=%lu unresolved=%lu duplicates=%lu invalidConversationType=%lu invalidTransferBinding=%lu oneToOneTransfer=%lu groupTransfer=%lu transferMapping=tim-1-2_to_native-0-1 transferContract=%d modelAvatarCount=%lu avatarCandidateCount=%lu avatarNoCandidate=%lu nativeOrderSource=base-array stableIdentity=sessionId-conversation pageIndependent=1 atomic=1 storePublishRequested=%d phase=final-full currentProcessModels=1 identityLogged=0 nicknameLogged=0 URLLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-commit ready=%d reported=%lu expected=%lu eligible=%lu excluded=%lu eligibilityUnknown=%lu accepted=%lu unresolved=%lu duplicates=%lu invalidConversationType=%lu invalidTransferBinding=%lu oneToOneTransfer=%lu groupTransfer=%lu transferMapping=tim-1-2_to_native-0-1 transferContract=%d modelAvatarCount=%lu avatarCandidateCount=%lu avatarNoCandidate=%lu nativeOrderSource=base-array stableIdentity=sessionId-conversation pageIndependent=1 atomic=1 storePublishRequested=%d phase=final-full currentProcessModels=1 identityLogged=0 nicknameLogged=0 URLLogged=0 avatarBytesLogged=0",
               complete,
               (unsigned long)baseArray.count,
               (unsigned long)expectedConversationCount,
@@ -1105,7 +1105,7 @@
               (unsigned long)avatarNoCandidateCount,
               complete);
     } else {
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-current-prefix-commit phase=current-prefix ready=%d reported=%lu reference=%lu eligible=%lu excluded=%lu accepted=%lu unresolved=%lu duplicates=%lu invalidConversationType=%lu invalidTransferBinding=%lu transferContract=%d modelAvatarCount=%lu avatarCandidateCount=%lu avatarNoCandidate=%lu nativeOrderSource=base-array currentProcessModels=1 prefixPrunedMissingSessions=0 storePublishRequested=%d identityLogged=0 nicknameLogged=0 URLLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-current-prefix-commit phase=current-prefix ready=%d reported=%lu reference=%lu eligible=%lu excluded=%lu accepted=%lu unresolved=%lu duplicates=%lu invalidConversationType=%lu invalidTransferBinding=%lu transferContract=%d modelAvatarCount=%lu avatarCandidateCount=%lu avatarNoCandidate=%lu nativeOrderSource=base-array currentProcessModels=1 prefixPrunedMissingSessions=0 storePublishRequested=%d identityLogged=0 nicknameLogged=0 URLLogged=0 avatarBytesLogged=0",
               complete,
               (unsigned long)baseArray.count,
               (unsigned long)expectedConversationCount,
@@ -1197,7 +1197,7 @@
                 prunedMissingSessions += 1;
             }
         }
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-inventory-cleanup phase=final-full finalPrunedMissingSessions=%lu currentProcessModels=1 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-inventory-cleanup phase=final-full finalPrunedMissingSessions=%lu currentProcessModels=1 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
               (unsigned long)prunedMissingSessions);
     }
     self.lastDouyinInventoryStructure = [structure copy];
@@ -1223,7 +1223,7 @@
     if (published) {
         self.douyinCurrentPrefixPublished = YES;
     }
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-current-prefix-publication prefixTrigger=%@ published=%d currentProcessModels=1 finalInventoryComplete=0 staleStoreBootstrap=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-current-prefix-publication prefixTrigger=%@ published=%d currentProcessModels=1 finalInventoryComplete=0 staleStoreBootstrap=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
           prefixTrigger ?: @"unknown", published);
     return published;
 }
@@ -1419,7 +1419,7 @@
         [initialState[@"globalCount"] unsignedLongValue] ==
             (NSUInteger)[initialState[@"refactorCount"] longLongValue];
     BOOL ready = readyToPage || alreadyComplete;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-load stage=preflight ready=%d contractsReady=%d readyToPage=%d alreadyComplete=%d sharedContract=%d sharedInvoked=%d sharedThrew=%d sharedReturned=%d baseLoadContract=%d createChildrenContract=%d setupContract=%d refactorExact=%d refactorManagerPresent=%d refactorConfigPresent=%d refactorLoadContract=%d initialBaseArrayKnown=%d initialBaseArrayCount=%lu initialBaseDictionaryKnown=%d initialBaseDictionaryCount=%lu initialGlobalCountKnown=%d initialGlobalCount=%lu initialRefactorCountKnown=%d initialRefactorCount=%lld initialBaseHasMoreKnown=%d initialBaseHasMore=%d initialFirstPageKnown=%d initialFirstPageFinished=%d initialRefactorHasMoreKnown=%d initialRefactorHasMore=%d initialRefactorHasMoreRemoteKnown=%d initialRefactorHasMoreRemote=%d maximumPages=%lu pageTimeoutMilliseconds=%ld totalTimeoutMilliseconds=%ld oneInFlight=1 boundedPageLoop=1 zeroProgressStopReason=no-progress baseLoadInvoked=0 createChildrenInvoked=0 setupInvoked=0 identityRead=0 storePublishDeferred=1 navigationInvoked=0 periodicTimer=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-load stage=preflight ready=%d contractsReady=%d readyToPage=%d alreadyComplete=%d sharedContract=%d sharedInvoked=%d sharedThrew=%d sharedReturned=%d baseLoadContract=%d createChildrenContract=%d setupContract=%d refactorExact=%d refactorManagerPresent=%d refactorConfigPresent=%d refactorLoadContract=%d initialBaseArrayKnown=%d initialBaseArrayCount=%lu initialBaseDictionaryKnown=%d initialBaseDictionaryCount=%lu initialGlobalCountKnown=%d initialGlobalCount=%lu initialRefactorCountKnown=%d initialRefactorCount=%lld initialBaseHasMoreKnown=%d initialBaseHasMore=%d initialFirstPageKnown=%d initialFirstPageFinished=%d initialRefactorHasMoreKnown=%d initialRefactorHasMore=%d initialRefactorHasMoreRemoteKnown=%d initialRefactorHasMoreRemote=%d maximumPages=%lu pageTimeoutMilliseconds=%ld totalTimeoutMilliseconds=%ld oneInFlight=1 boundedPageLoop=1 zeroProgressStopReason=no-progress baseLoadInvoked=0 createChildrenInvoked=0 setupInvoked=0 identityRead=0 storePublishDeferred=1 navigationInvoked=0 periodicTimer=0 identityLogged=0 nicknameLogged=0 contentCaptured=0",
           ready, contractsReady, readyToPage, alreadyComplete,
           sharedContract, sharedInvoked, sharedThrew,
           baseController != nil, baseLoadContract, createChildrenContract,
@@ -1659,7 +1659,7 @@
         pagesInvoked = pageNumber;
         uint64_t pageToken = ++activePageToken;
         NSDate *pageStartedAt = [NSDate date];
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-load stage=page-start page=%lu initialBaseArrayCount=%lu initialBaseDictionaryCount=%lu initialGlobalCount=%lu initialRefactorCount=%lld oneInFlight=1 boundedPageLoop=1 identityLogged=0 contentCaptured=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-load stage=page-start page=%lu initialBaseArrayCount=%lu initialBaseDictionaryCount=%lu initialGlobalCount=%lu initialRefactorCount=%lld oneInFlight=1 boundedPageLoop=1 identityLogged=0 contentCaptured=0",
               (unsigned long)pageNumber,
               (unsigned long)[beforeState[@"baseArrayCount"]
                 unsignedLongValue],
@@ -1709,7 +1709,7 @@
                 progressPages += progressed;
                 NSTimeInterval pageElapsed = [[NSDate date]
                     timeIntervalSinceDate:pageStartedAt];
-                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-load stage=page-completed page=%lu completionHasMore=%d progressed=%d baseArrayGrew=%d baseDictionaryGrew=%d globalCountGrew=%d refactorCountGrew=%d finalBaseArrayCount=%lu finalBaseDictionaryCount=%lu finalGlobalCount=%lu finalRefactorCount=%lld finalBaseHasMoreKnown=%d finalBaseHasMore=%d finalRefactorHasMoreKnown=%d finalRefactorHasMore=%d finalRefactorHasMoreRemoteKnown=%d finalRefactorHasMoreRemote=%d elapsedMilliseconds=%ld oneInFlight=1 boundedPageLoop=1 identityLogged=0 contentCaptured=0",
+                MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-load stage=page-completed page=%lu completionHasMore=%d progressed=%d baseArrayGrew=%d baseDictionaryGrew=%d globalCountGrew=%d refactorCountGrew=%d finalBaseArrayCount=%lu finalBaseDictionaryCount=%lu finalGlobalCount=%lu finalRefactorCount=%lld finalBaseHasMoreKnown=%d finalBaseHasMore=%d finalRefactorHasMoreKnown=%d finalRefactorHasMore=%d finalRefactorHasMoreRemoteKnown=%d finalRefactorHasMoreRemote=%d elapsedMilliseconds=%ld oneInFlight=1 boundedPageLoop=1 identityLogged=0 contentCaptured=0",
                       (unsigned long)pageNumber, hasMore, progressed,
                       baseArrayGrew, baseDictionaryGrew,
                       globalCountGrew, refactorCountGrew,
@@ -1828,7 +1828,7 @@
     NSString *generation = [self.processGeneration copy] ?: @"";
     NSTimeInterval delay = MFObservedDouyinFullInventoryRetryBaseDelay *
         (NSTimeInterval)(1U << MIN((NSUInteger)3, attempt - 1));
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-retry-scheduled attempt=%lu maxAttempts=%lu delayMilliseconds=%ld generationBound=1 identityLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-retry-scheduled attempt=%lu maxAttempts=%lu delayMilliseconds=%ld generationBound=1 identityLogged=0 contentCaptured=0",
           (unsigned long)attempt,
           (unsigned long)MFObservedDouyinFullInventoryMaximumRetries,
           (long)llround(delay * 1000.0));
@@ -1847,7 +1847,7 @@
             return;
         }
         BOOL accepted = [strongSelf refreshDouyinGlobalInventory];
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-retry-fired attempt=%lu accepted=%d generationBound=1 identityLogged=0 contentCaptured=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-retry-fired attempt=%lu accepted=%d generationBound=1 identityLogged=0 contentCaptured=0",
               (unsigned long)attempt, accepted);
         if (!accepted && !strongSelf.douyinFullInventoryLoadStarted &&
             MFDouyinInventoryRefreshHasPendingWork(
@@ -1931,7 +1931,7 @@
         BOOL ambiguous = visibleIdentityCount > 1 &&
             visibleIdentity == nil;
         if (ambiguous) {
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-visible-selection-reconciled visibleIdentityCount=%lu ambiguous=1 selectedChanged=0 selectedPresent=%d pageIndependent=1 identityLogged=0",
+            MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-visible-selection-reconciled visibleIdentityCount=%lu ambiguous=1 selectedChanged=0 selectedPresent=%d pageIndependent=1 identityLogged=0",
                   (unsigned long)visibleIdentityCount,
                   strongSelf.selectedIdentity.length > 0);
             return;
@@ -1943,7 +1943,7 @@
             strongSelf.selectedIdentity = visibleIdentity;
             [strongSelf publishSessions];
         }
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-visible-selection-reconciled visibleIdentityCount=%lu ambiguous=0 selectedChanged=%d selectedPresent=%d pageIndependent=1 identityLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-visible-selection-reconciled visibleIdentityCount=%lu ambiguous=0 selectedChanged=%d selectedPresent=%d pageIndependent=1 identityLogged=0",
               (unsigned long)visibleIdentityCount,
               selectedChanged,
               visibleIdentity.length > 0);
@@ -1986,7 +1986,7 @@
         BOOL ready = [listController isKindOfClass:
                 NSClassFromString(MFObservedDouyinListController)] &&
             listController.viewIfLoaded.window != nil;
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-refresh-drained sourceEvents=%lu ready=%d debounceMilliseconds=%ld periodicTimer=0 identityLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-list-refresh-drained sourceEvents=%lu ready=%d debounceMilliseconds=%ld periodicTimer=0 identityLogged=0",
               (unsigned long)eventCount,
               ready,
               (long)llround(MFObservedDouyinListRefreshDebounce * 1000.0));
@@ -2039,12 +2039,12 @@
             return;
         }
         if (strongSelf.douyinFullInventoryLoadStarted) {
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-readiness-trigger source=native-chat-update ready=0 coalescedEvents=%lu fullLoadInFlight=1 refreshPending=1 identityLogged=0 avatarURLLogged=0",
+            MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-readiness-trigger source=native-chat-update ready=0 coalescedEvents=%lu fullLoadInFlight=1 refreshPending=1 identityLogged=0 avatarURLLogged=0",
                   (unsigned long)eventCount);
             return;
         }
         BOOL ready = [strongSelf refreshDouyinGlobalInventory];
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-readiness-trigger source=native-chat-update ready=%d coalescedEvents=%lu identityLogged=0 avatarURLLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-readiness-trigger source=native-chat-update ready=%d coalescedEvents=%lu identityLogged=0 avatarURLLogged=0",
               ready, (unsigned long)eventCount);
     });
 }

@@ -176,7 +176,7 @@ MF_LIVE_OBJECTS_TRACK(MFSmallWindowShellRootController)
 
 @end
 
-#import "MFSmallWindowSurfaceProbe.h"
+#import "MFSmallWindowSurfaceReader.h"
 #import <UIKit/UIGestureRecognizerSubclass.h>
 
 // Diagnostic only: sees every touch that reaches the hosted client and never

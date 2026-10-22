@@ -378,360 +378,9 @@ static void MFFullscreenShrinkFixedFingerSample(
             }
         });
     }
-    NSNotificationCenter *notificationCenter =
-        NSNotificationCenter.defaultCenter;
-    [notificationCenter addObserver:self
-                           selector:@selector(
-                               handleSwitcherWindowVisibilityNotification:)
-                               name:UIWindowDidBecomeVisibleNotification
-                             object:nil];
-    [notificationCenter addObserver:self
-                           selector:@selector(
-                               handleSwitcherWindowVisibilityNotification:)
-                               name:UIWindowDidBecomeKeyNotification
-                             object:nil];
-    [notificationCenter addObserver:self
-                           selector:@selector(
-                               handleSwitcherWindowVisibilityNotification:)
-                               name:UIWindowDidResignKeyNotification
-                             object:nil];
-    [notificationCenter addObserver:self
-                           selector:@selector(
-                               handleSwitcherWindowVisibilityNotification:)
-                               name:UIWindowDidBecomeHiddenNotification
-                             object:nil];
-    [notificationCenter addObserver:self
-                           selector:@selector(
-                               handleSystemAppSwitcherStateDidChangeNotification:)
-                               name:
-                    MFSystemAppSwitcherActiveStateDidChangeNotification
-                             object:nil];
-    [notificationCenter addObserver:self
-                           selector:@selector(
-                               handleForegroundDisplayStateDidChangeNotification:)
-                               name:
-                    MFSceneStateDidChangeNotification
-                             object:nil];
-    MFSmallWindowSynchronizePreferences();
-    [notificationCenter addObserver:self selector:@selector(handleAppDiagnosticPulse:) name:MFAppDiagnosticPulseDidReceiveNotification object:nil];
-    [notificationCenter addObserver:self selector:@selector(handleForegroundDisplayStateDidChangeNotification:)
-        name:MFContentLayoutDidChangeNotification object:nil];
-    // Remove obsolete report keys from older releases; normal preferences are
-    // intentionally left untouched.
-    CFPreferencesSetAppValue(
-        MFSmallWindowProductionReportKey,
-        NULL,
-        MFSmallWindowPreferencesDomain
-    );
-    CFPreferencesSetAppValue(
-        MFSmallWindowProductionReportHistoryKey,
-        NULL,
-        MFSmallWindowPreferencesDomain
-    );
-    BOOL legacyReportKeysRemoved =
-        CFPreferencesAppSynchronize(MFSmallWindowPreferencesDomain);
-    NSLog(@"[MeiFlow] small-window report-store stage=legacy-keys-cleared synchronized=%@",
-          legacyReportKeysRemoved ? @"yes" : @"no");
-    __weak typeof(self) weakSelf = self;
-    // Development evidence: started with verbose diagnostics, or at the first
-    // front-display change after they are switched on (431).
-    MFSceneOrientationAuthorityProbe *orientationAuthorityProbe =
-        [MFSceneOrientationAuthorityProbe sharedProbe];
-    if (MFVerboseLoggingEnabled()) {
-        [orientationAuthorityProbe start];
-    }
-    MFVerboseLog(@"[MeiFlow] small-window evidence stage=workspace-orientation-clean-control-v180 activeWorkspaceEvidenceHooks=0 retainedOrientationTimeline=1 sceneLaunchProbeStarted=0 applicationContextBuilderStarted=0 layoutStateBuilderStarted=0 transactionFactoryStarted=0 appActivationTransactionStarted=0 launchPreparationStarted=0 workspaceCommitted=0 businessMutation=0");
-    MFSceneTaskLifecycleBridge *taskBridge =
-        [MFSceneTaskLifecycleBridge sharedBridge];
-    taskBridge.frontDisplayDidChangeObserver = ^(id frontDisplay) {
-        __strong typeof(weakSelf) self = weakSelf;
-        if (self == nil) {
-            return;
-        }
-        MFOpenTimelineMark(@"front-display");
-        [self.routingComponent.launcherController refreshOrientationForReason:
-            @"front-display-did-change"];
-        MFOpenTimelineMark(@"front-display:launcher");
-        NSString *frontmostBundleIdentifier = @"";
-        MFFrontmostApplicationResolutionState frontmostState =
-            MFResolveFrontmostApplication(
-                &frontmostBundleIdentifier, NULL);
-        if (MFVerboseLoggingEnabled()) {
-            [orientationAuthorityProbe start];
-            [orientationAuthorityProbe
-                observeFrontDisplay:frontDisplay
-                   bundleIdentifier:frontmostBundleIdentifier ?: @""
-               frontmostApplication:
-                    frontmostState ==
-                        MFFrontmostApplicationResolutionStateApplication];
-        }
-        MFOpenTimelineMark(@"front-display:probe");
-        if (!self.routingComponent.transitionInFlight &&
-            frontmostState ==
-                MFFrontmostApplicationResolutionStateApplication &&
-            frontmostBundleIdentifier.length > 0 &&
-            self.routingComponent.retainedBackgroundTasks[frontmostBundleIdentifier] != nil) {
-            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:
-                frontmostBundleIdentifier];
-            NSLog(@"[MeiFlow] small-window retained-task stage=invalidated reason=external-front-display bundle=%@",
-                  frontmostBundleIdentifier);
-        }
-        [self reconcileWorkspaceFullRecordsForFrontmostBundleIdentifier:
-                    frontmostBundleIdentifier
-                                                   resolutionState:
-                    frontmostState
-                                                            reason:
-                    @"front-display-owner-changed"];
-        // 452: a small window opened beside a landscape App belongs to that
-        // App's screen. Leaving the App for the home screen closes the window
-        // with it instead of carrying it over as a portrait lightweight window
-        // (user decision 2026-10-20). Decided before the per-worker reconcile,
-        // which would already have left the landscape workspace for the
-        // portrait home screen. The lock screen keeps the freeze/restore
-        // contract and an in-flight router transition keeps its own close.
-        BOOL leftToHome =
-            frontmostState == MFFrontmostApplicationResolutionStateHome &&
-            !self.routingComponent.transitionInFlight &&
-            MFResolveSystemLockState(NULL) ==
-                MFSystemLockStateResolutionUnlocked;
-        for (MFSmallWindowService *worker in
-                [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
-            MFSmallWindowShellPresenter *presenter = worker.context.presenter;
-            // The display is already portrait when the home screen reports
-            // in, so the live flag is gone; the sticky marker remembers that
-            // this attachment lived in the landscape workspace (452; 451
-            // read only the live flag and never closed on device).
-            BOOL landscapeWindow = presenter.landscapeWorkspaceActive ||
-                presenter.landscapeWorkspaceEverActive;
-            if (frontmostState == MFFrontmostApplicationResolutionStateHome &&
-                worker.context.coordinator != nil) {
-                [worker recordReportEvent:@"landscape-host-left-to-home-evaluated"
-                                  details:@{
-                    @"landscapeWorkspaceActive": @(presenter.landscapeWorkspaceActive),
-                    @"landscapeWorkspaceEverActive": @(presenter.landscapeWorkspaceEverActive),
-                    @"routerTransitionInFlight": @(self.routingComponent.transitionInFlight),
-                    @"leftToHome": @(leftToHome),
-                    @"closes": @(leftToHome && landscapeWindow)
-                }
-                                 terminal:NO];
-            }
-            if (leftToHome && worker.context.coordinator != nil &&
-                landscapeWindow) {
-                [worker recordReportEvent:@"landscape-host-left-to-home"
-                                  details:@{
-                    @"frontmostBundleIdentifier":
-                        frontmostBundleIdentifier ?: @""
-                }
-                                 terminal:NO];
-                [self requestCloseWorker:worker
-                                  reason:@"landscape-host-left-to-home"];
-                continue;
-            }
-            [worker handleFrontDisplayDidChange:frontDisplay];
-        }
-    };
-    taskBridge.sceneDidDestroyObserver = ^(id sceneHandle, id scene) {
-        __strong typeof(weakSelf) self = weakSelf;
-        NSMutableArray<NSString *> *destroyedRetainedBundles =
-            [NSMutableArray array];
-        [self.routingComponent.retainedBackgroundTasks enumerateKeysAndObjectsUsingBlock:^(
-            NSString *bundleIdentifier,
-            id<MFHostedSceneSession> retainedSession,
-            __unused BOOL *stop
-        ) {
-            id retainedScene =
-                [retainedSession respondsToSelector:@selector(sceneObject)] ?
-                    retainedSession.sceneObject : nil;
-            id retainedHandle =
-                [retainedSession respondsToSelector:@selector(sceneHandleObject)] ?
-                    retainedSession.sceneHandleObject : nil;
-            if (scene != nil && sceneHandle != nil &&
-                retainedScene == scene && retainedHandle == sceneHandle) {
-                [destroyedRetainedBundles addObject:bundleIdentifier];
-            }
-        }];
-        [self.routingComponent.retainedBackgroundTasks removeObjectsForKeys:
-            destroyedRetainedBundles];
-        for (MFSmallWindowService *worker in
-                [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
-            [worker handleSceneHandle:sceneHandle didDestroyScene:scene];
-        }
-    };
-    [taskBridge installLifecycleHooks];
-    MFWorkspaceRouteObserver *routeObserver =
-        [MFWorkspaceRouteObserver sharedObserver];
-    routeObserver.observerBlock = ^(
-        NSDictionary<NSString *, id> *observation
-    ) {
-        __strong typeof(weakSelf) self = weakSelf;
-        NSString *routeTarget = [observation[@"targetBundleIdentifier"]
-            isKindOfClass:NSString.class] ?
-            observation[@"targetBundleIdentifier"] : @"";
-        NSString *routeStage = [observation[@"stage"]
-            isKindOfClass:NSString.class] ? observation[@"stage"] : @"";
-        if (!self.routingComponent.transitionInFlight && routeTarget.length > 0 &&
-            [routeStage isEqualToString:@"will-handle"] &&
-            self.routingComponent.retainedBackgroundTasks[routeTarget] != nil) {
-            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:routeTarget];
-            NSLog(@"[MeiFlow] small-window retained-task stage=invalidated reason=external-workspace-route bundle=%@",
-                  routeTarget);
-        }
-        for (MFSmallWindowService *worker in
-                [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
-            [worker handleWorkspaceRouteObservation:observation];
-        }
-    };
-    [routeObserver installHooks];
-    MFSceneOwnerHandoffController *presenterOwnerObserver =
-        [MFSceneOwnerHandoffController sharedController];
-    presenterOwnerObserver.observerBlock = ^(
-        NSDictionary<NSString *, id> *observation
-    ) {
-        __strong typeof(weakSelf) self = weakSelf;
-        [self handleScenePresenterOwnerObservation:observation];
-    };
-    [presenterOwnerObserver installHook];
-    NSLog(@"[MeiFlow] small-window presenter-owner-observer stage=installed diagnostics=%@",
-          [presenterOwnerObserver diagnosticSnapshot]);
-    self.routingComponent.launcherController.launchHandler = ^(
-        NSString *bundleIdentifier,
-        MFSmallWindowRequestSource source,
-        MFSmallWindowLauncherMiniAnchorSide side,
-        BOOL anchorSideValid
-    ) {
-        MFSmallWindowMiniAnchorSide contextSide =
-            side == MFSmallWindowLauncherMiniAnchorSideLeft ?
-                MFSmallWindowMiniAnchorSideLeft :
-                MFSmallWindowMiniAnchorSideRight;
-        [weakSelf routeLauncherSelectionBundleIdentifier:bundleIdentifier
-                                               fromSource:source
-                                           miniAnchorSide:contextSide
-                                          anchorSideValid:anchorSideValid
-                                                  attempt:0];
-    };
-    self.routingComponent.launcherController.appSelectionExpansionHandler = ^(BOOL expanded) {
-        __strong typeof(weakSelf) self = weakSelf;
-        for (MFSmallWindowService *worker in [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
-            worker.context.presenter.launcherAppSelectionExpanded = expanded;
-        }
-    };
-    self.routingComponent.launcherController.fullscreenShrinkIntentWillCommitHandler = ^BOOL(MFFullscreenShrinkGestureRecognizer *gesture) {
-        return [weakSelf beginFullscreenShrinkTakeoverForGesture:gesture];
-    };
-    // Every touch of a latched, uncommitted candidate: the system card is
-    // sampled so the commit continues its motion.
-    self.routingComponent.launcherController.fullscreenShrinkCandidateSampleHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
-        NSString *bundleIdentifier = gesture.latchedBundleIdentifier;
-        if (bundleIdentifier.length == 0) return;
-        UIView *sourceView = [[MFSceneOwnerHandoffController sharedController]
-            systemPresentationViewForBundleIdentifier:bundleIdentifier scene:NULL];
-        [[MFFullscreenShrinkTakeover sharedTakeover] sampleSourceCardView:sourceView];
-    };
-    self.routingComponent.launcherController.fullscreenShrinkProgressHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
-        __strong typeof(weakSelf) self = weakSelf;
-        BOOL sameIntent = self.routingComponent.lastFullscreenShrinkRecognizer == gesture &&
-            self.routingComponent.lastFullscreenShrinkIntentSequence == gesture.intentSequence;
-        if (!sameIntent && self.routingComponent.interactiveShrink != nil) {
-            [self.routingComponent.interactiveShrink publishProgress:self.routingComponent.interactiveShrink.progress ended:NO cancelled:YES];
-            self.routingComponent.interactiveShrink = nil;
-        }
-        BOOL begin = gesture.intentCommitted && gesture.latchedBundleIdentifier.length > 0 &&
-            (gesture.state == UIGestureRecognizerStateBegan || gesture.state == UIGestureRecognizerStateChanged ||
-             gesture.state == UIGestureRecognizerStateEnded) && self.routingComponent.interactiveShrink == nil && !sameIntent;
-        if (begin) {
-            // UIKit may coalesce Began/Ended in one input turn. The existing
-            // root router owns environmental deferral; do not drop its intent here.
-            self.routingComponent.lastFullscreenShrinkRecognizer = gesture;
-            self.routingComponent.lastFullscreenShrinkIntentSequence = gesture.intentSequence;
-            // The takeover already captured the system card for this intent.
-            MFSmallWindowInteractiveShrink *interaction = [[MFFullscreenShrinkTakeover sharedTakeover]
-                interactionForRecognizer:gesture intentSequence:gesture.intentSequence] ?:
-                [MFSmallWindowInteractiveShrink new];
-            interaction.bundleIdentifier = gesture.latchedBundleIdentifier;
-            CGFloat travel = MAX(1.0, gesture.displayStartPoint.y -
-                CGRectGetHeight(gesture.displayBounds) * 0.22);
-            interaction.progress = MFSmallWindowInteractiveTrackingProgress(
-                -gesture.displayTranslation.y, travel);
-            interaction.releaseVelocity = -gesture.displayVelocity.y / travel;
-            self.routingComponent.interactiveShrink = interaction;
-            [self shrinkFullscreenBundleIdentifier:interaction.bundleIdentifier
-                toMiniAnchorSide:gesture.targetSide == MFFullscreenShrinkTargetSideLeft
-                    ? MFSmallWindowMiniAnchorSideLeft : MFSmallWindowMiniAnchorSideRight];
-        }
-        MFSmallWindowInteractiveShrink *interaction = self.routingComponent.interactiveShrink;
-        if (![interaction.bundleIdentifier isEqualToString:gesture.latchedBundleIdentifier]) return;
-        CGFloat travel = MAX(1.0, gesture.displayStartPoint.y -
-            CGRectGetHeight(gesture.displayBounds) * 0.22);
-        CGFloat interactiveProgress = MFSmallWindowInteractiveTrackingProgress(
-            -gesture.displayTranslation.y,
-            travel);
-        interaction.releaseVelocity = -gesture.displayVelocity.y / travel;
-        BOOL ended = gesture.state == UIGestureRecognizerStateEnded;
-        BOOL cancelled = gesture.state == UIGestureRecognizerStateCancelled ||
-            gesture.state == UIGestureRecognizerStateFailed;
-        if (interaction.grabActive) {
-            CGPoint finger = CGPointZero, velocity = CGPointZero;
-            MFFullscreenShrinkFixedFingerSample(gesture, &finger, &velocity);
-            [interaction updateGrabWithFixedFingerPoint:finger fixedVelocity:velocity];
-            if (ended || cancelled) {
-                [interaction releaseGrabWithFixedVelocity:velocity];
-                MFOpenTimelineMark(@"live-release");
-            }
-            MFVerboseLog(@"[MeiFlow] shrink-trace stage=touch t=%.3f state=%ld finger=(%.1f,%.1f) v=(%.0f,%.0f) travel=%.1f",
-                  CACurrentMediaTime(), (long)gesture.state, finger.x, finger.y, velocity.x, velocity.y,
-                  -gesture.displayTranslation.y);
-            [[MFFullscreenShrinkTakeover sharedTakeover] refreshReplica];
-        }
-        [interaction publishProgress:interactiveProgress
-            ended:ended
-            cancelled:cancelled];
-        if (interaction.ended || interaction.cancelled) self.routingComponent.interactiveShrink = nil;
-    };
-    self.routingComponent.launcherController.interactionEventHandler = ^(
-        NSString *event,
-        NSDictionary<NSString *, id> *details
-    ) {
-        __strong typeof(weakSelf) self = weakSelf;
-        if (self == nil || event.length == 0) {
-            return;
-        }
-        MFSmallWindowSessionRecord *focused = self.routingComponent.sessionRegistry.focusedRecord;
-        MFSmallWindowService *worker =
-            [self.routingComponent serviceFacadeForBundleIdentifier:focused.bundleIdentifier ?: @""];
-        if (worker.context.activeReport != nil &&
-            worker.context.coordinator != nil &&
-            ((MFSmallWindowCoordinator *)worker.context.coordinator).state !=
-                MFSmallWindowStateClosed) {
-            [worker recordReportEvent:event details:details terminal:NO];
-            return;
-        }
-        if (self.routingComponent.pendingLauncherInteractionEvents.count >= 24) {
-            [self.routingComponent.pendingLauncherInteractionEvents removeObjectAtIndex:0];
-        }
-        [self.routingComponent.pendingLauncherInteractionEvents addObject:@{
-            @"event": event,
-            @"details": details ?: @{},
-            @"capturedAt": [NSDate date]
-        }];
-        [self persistRootActiveSessionIndex];
-    };
-    BOOL foundVisibleSwitcherWindow = NO;
-    for (UIWindow *window in MFMainSpringBoardWindowScene().windows ?: @[]) {
-        if (!MFSmallWindowIsMainSwitcherWindow(window) || window.hidden ||
-            window.alpha <= 0.01) {
-            continue;
-        }
-        foundVisibleSwitcherWindow = YES;
-        [self handleSwitcherWindowVisibilityNotification:
-            [NSNotification notificationWithName:
-                UIWindowDidBecomeVisibleNotification
-                                        object:window]];
-        break;
-    }
-    if (!foundVisibleSwitcherWindow) {
-        MFSystemAppSwitcherObserveSwitcherWindowHidden();
-    }
-    [self.routingComponent.launcherController start];
+    // The wiring (observers, hooks, launcher handlers) is the composition
+    // root's; every callback hands its event to one method here (audit D20).
+    [MFSmallWindowComposition installForService:self];
 
     CFNotificationCenterRef center = CFNotificationCenterGetDarwinNotifyCenter();
     if (MFSmallWindowLockStateNotifyToken < 0) {
@@ -771,6 +420,148 @@ static void MFFullscreenShrinkFixedFingerSample(
         }];
     }
     [self persistRootActiveSessionIndex];
+}
+
+// The front-display policy the composition root hands over (D20). 452: a
+// small window opened beside a landscape App belongs to that App's screen and
+// closes when the App is left for the home screen; the per-worker reconcile
+// follows for the others.
+- (void)handleFrontDisplayDidChangeAtRoot:(id)frontDisplay {
+    MFSceneOrientationAuthorityProbe *orientationAuthorityProbe =
+        [MFSceneOrientationAuthorityProbe sharedProbe];
+    MFOpenTimelineMark(@"front-display");
+    [self.routingComponent.launcherController refreshOrientationForReason:
+        @"front-display-did-change"];
+    MFOpenTimelineMark(@"front-display:launcher");
+    NSString *frontmostBundleIdentifier = @"";
+    MFFrontmostApplicationResolutionState frontmostState =
+        MFResolveFrontmostApplication(
+            &frontmostBundleIdentifier, NULL);
+    if (MFVerboseLoggingEnabled()) {
+        [orientationAuthorityProbe start];
+        [orientationAuthorityProbe
+            observeFrontDisplay:frontDisplay
+               bundleIdentifier:frontmostBundleIdentifier ?: @""
+           frontmostApplication:
+                frontmostState ==
+                    MFFrontmostApplicationResolutionStateApplication];
+    }
+    MFOpenTimelineMark(@"front-display:probe");
+    if (!self.routingComponent.transitionInFlight &&
+        frontmostState ==
+            MFFrontmostApplicationResolutionStateApplication &&
+        frontmostBundleIdentifier.length > 0 &&
+        self.routingComponent.retainedBackgroundTasks[frontmostBundleIdentifier] != nil) {
+        [self.routingComponent.retainedBackgroundTasks removeObjectForKey:
+            frontmostBundleIdentifier];
+        NSLog(@"[MeiFlow] small-window retained-task stage=invalidated reason=external-front-display bundle=%@",
+              frontmostBundleIdentifier);
+    }
+    [self reconcileWorkspaceFullRecordsForFrontmostBundleIdentifier:
+                frontmostBundleIdentifier
+                                               resolutionState:
+                frontmostState
+                                                        reason:
+                @"front-display-owner-changed"];
+    // 452: a small window opened beside a landscape App belongs to that
+    // App's screen. Leaving the App for the home screen closes the window
+    // with it instead of carrying it over as a portrait lightweight window
+    // (user decision 2026-10-20). Decided before the per-worker reconcile,
+    // which would already have left the landscape workspace for the
+    // portrait home screen. The lock screen keeps the freeze/restore
+    // contract and an in-flight router transition keeps its own close.
+    BOOL leftToHome =
+        frontmostState == MFFrontmostApplicationResolutionStateHome &&
+        !self.routingComponent.transitionInFlight &&
+        MFResolveSystemLockState(NULL) ==
+            MFSystemLockStateResolutionUnlocked;
+    for (MFSmallWindowService *worker in
+            [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
+        MFSmallWindowShellPresenter *presenter = worker.context.presenter;
+        // The display is already portrait when the home screen reports
+        // in, so the live flag is gone; the sticky marker remembers that
+        // this attachment lived in the landscape workspace (452; 451
+        // read only the live flag and never closed on device).
+        BOOL landscapeWindow = presenter.landscapeWorkspaceActive ||
+            presenter.landscapeWorkspaceEverActive;
+        if (frontmostState == MFFrontmostApplicationResolutionStateHome &&
+            worker.context.coordinator != nil) {
+            [worker recordReportEvent:@"landscape-host-left-to-home-evaluated"
+                              details:@{
+                @"landscapeWorkspaceActive": @(presenter.landscapeWorkspaceActive),
+                @"landscapeWorkspaceEverActive": @(presenter.landscapeWorkspaceEverActive),
+                @"routerTransitionInFlight": @(self.routingComponent.transitionInFlight),
+                @"leftToHome": @(leftToHome),
+                @"closes": @(leftToHome && landscapeWindow)
+            }
+                             terminal:NO];
+        }
+        if (leftToHome && worker.context.coordinator != nil &&
+            landscapeWindow) {
+            [worker recordReportEvent:@"landscape-host-left-to-home"
+                              details:@{
+                @"frontmostBundleIdentifier":
+                    frontmostBundleIdentifier ?: @""
+            }
+                             terminal:NO];
+            [self requestCloseWorker:worker
+                              reason:@"landscape-host-left-to-home"];
+            continue;
+        }
+        [worker handleFrontDisplayDidChange:frontDisplay];
+    }
+}
+
+- (void)handleSceneHandle:(id)sceneHandle didDestroySceneAtRoot:(id)scene {
+    NSMutableArray<NSString *> *destroyedRetainedBundles =
+        [NSMutableArray array];
+    [self.routingComponent.retainedBackgroundTasks enumerateKeysAndObjectsUsingBlock:^(
+        NSString *bundleIdentifier,
+        id<MFHostedSceneSession> retainedSession,
+        __unused BOOL *stop
+    ) {
+        id retainedScene =
+            [retainedSession respondsToSelector:@selector(sceneObject)] ?
+                retainedSession.sceneObject : nil;
+        id retainedHandle =
+            [retainedSession respondsToSelector:@selector(sceneHandleObject)] ?
+                retainedSession.sceneHandleObject : nil;
+        if (scene != nil && sceneHandle != nil &&
+            retainedScene == scene && retainedHandle == sceneHandle) {
+            [destroyedRetainedBundles addObject:bundleIdentifier];
+        }
+    }];
+    [self.routingComponent.retainedBackgroundTasks removeObjectsForKeys:
+        destroyedRetainedBundles];
+    for (MFSmallWindowService *worker in
+            [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
+        [worker handleSceneHandle:sceneHandle didDestroyScene:scene];
+    }
+}
+
+- (void)handleWorkspaceRouteObservationAtRoot:(NSDictionary<NSString *, id> *)observation {
+    NSString *routeTarget = [observation[@"targetBundleIdentifier"]
+        isKindOfClass:NSString.class] ?
+        observation[@"targetBundleIdentifier"] : @"";
+    NSString *routeStage = [observation[@"stage"]
+        isKindOfClass:NSString.class] ? observation[@"stage"] : @"";
+    if (!self.routingComponent.transitionInFlight && routeTarget.length > 0 &&
+        [routeStage isEqualToString:@"will-handle"] &&
+        self.routingComponent.retainedBackgroundTasks[routeTarget] != nil) {
+        [self.routingComponent.retainedBackgroundTasks removeObjectForKey:routeTarget];
+        NSLog(@"[MeiFlow] small-window retained-task stage=invalidated reason=external-workspace-route bundle=%@",
+              routeTarget);
+    }
+    for (MFSmallWindowService *worker in
+            [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
+        [worker handleWorkspaceRouteObservation:observation];
+    }
+}
+
+- (void)setLauncherAppSelectionExpandedForWorkers:(BOOL)expanded {
+    for (MFSmallWindowService *worker in [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
+        worker.context.presenter.launcherAppSelectionExpanded = expanded;
+    }
 }
 
 // 453: the shell left the landscape workspace because the display turned

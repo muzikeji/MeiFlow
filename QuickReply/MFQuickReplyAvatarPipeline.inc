@@ -17,7 +17,7 @@
     NSData *defaultData = MFQuickReplyNormalizedAvatarData(placeholder);
     MFObservedDouyinAvatarSources sources = {0};
     NSArray *currentURLs = MFObservedDouyinAvatarURLsFromModel(session.nativeAnchor, &sources);
-    NSLog(@"[MeiFlow] douyin-avatar-state event=selected phase=%@ nativeOrder=%lu placeholder=%d exhausted=%d urlCount=%lu currentURLCount=%lu exactCellRequired=%d modelClass=%@ modelBytes=%lu defaultBytes=%lu modelMatchesDefault=%d sessionDigest=%@ modelDigest=%@ defaultDigest=%@ queued=%d activeCapture=%d getterOnly=1 identityLogged=0 URLLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] douyin-avatar-state event=selected phase=%@ nativeOrder=%lu placeholder=%d exhausted=%d urlCount=%lu currentURLCount=%lu exactCellRequired=%d modelClass=%@ modelBytes=%lu defaultBytes=%lu modelMatchesDefault=%d sessionDigest=%@ modelDigest=%@ defaultDigest=%@ queued=%d activeCapture=%d getterOnly=1 identityLogged=0 URLLogged=0 avatarBytesLogged=0",
           phase, (unsigned long)session.nativeOrder, session.avatarIsPlaceholder,
           session.avatarURLsExhausted,
           (unsigned long)session.avatarURLStrings.count, (unsigned long)currentURLs.count,
@@ -292,7 +292,7 @@
                     current.avatarData = normalized;
                     current.avatarIsPlaceholder = NO;
                     current.avatarURLsExhausted = NO;
-                    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-updated platform=%@ sessionCount=%lu source=remote attempt=%lu candidateCount=%lu identityLogged=0 URLLogged=0 avatarBytesLogged=0",
+                    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-updated platform=%@ sessionCount=%lu source=remote attempt=%lu candidateCount=%lu identityLogged=0 URLLogged=0 avatarBytesLogged=0",
                           strongSelf.platformIdentifier,
                           (unsigned long)strongSelf.sessionsByIdentity.count,
                           (unsigned long)(attempt + 1),
@@ -383,7 +383,7 @@
         current.avatarData = avatarData;
         current.avatarIsPlaceholder = NO;
         current.avatarURLsExhausted = NO;
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-updated platform=douyin sessionCount=%lu source=app-native-exact-cell materialized=%d identityLogged=0 URLLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-updated platform=douyin sessionCount=%lu source=app-native-exact-cell materialized=%d identityLogged=0 URLLogged=0 avatarBytesLogged=0",
               (unsigned long)self.sessionsByIdentity.count,
               materialized);
         [self scheduleAvatarRepublish];
@@ -494,7 +494,7 @@
             current.avatarData = normalized;
             current.avatarIsPlaceholder = NO;
             current.avatarURLsExhausted = NO;
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-updated platform=douyin sessionCount=%lu source=app-native-loader candidateCount=%lu identityLogged=0 URLLogged=0 avatarBytesLogged=0",
+            MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-updated platform=douyin sessionCount=%lu source=app-native-loader candidateCount=%lu identityLogged=0 URLLogged=0 avatarBytesLogged=0",
                   (unsigned long)strongSelf.sessionsByIdentity.count,
                   (unsigned long)candidateSnapshot.count);
             [strongSelf scheduleAvatarRepublish];
@@ -629,7 +629,7 @@
         strongSelf.avatarRepublishScheduled = NO;
         strongSelf.avatarRepublishBatchStartedAt = nil;
         strongSelf.avatarRepublishBatchSequence += 1;
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-batch-publish platform=%@ elapsedMilliseconds=%ld dirtySequence=%llu identityLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-batch-publish platform=%@ elapsedMilliseconds=%ld dirtySequence=%llu identityLogged=0 avatarBytesLogged=0",
               strongSelf.platformIdentifier,
               (long)llround(elapsed * 1000.0),
               (unsigned long long)strongSelf.avatarRepublishDirtySequence);

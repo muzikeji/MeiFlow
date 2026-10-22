@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #import "MFQuickReplyLiveDisplayState.h"
 #include <assert.h>
 typedef void (^MFPlatformQuickReplyClientAcknowledgement)(BOOL,NSString *);

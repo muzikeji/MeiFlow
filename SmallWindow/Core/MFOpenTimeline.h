@@ -15,6 +15,4 @@ NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXPORT void MFOpenTimelineBegin(NSString *label);
 FOUNDATION_EXPORT void MFOpenTimelineMark(NSString *name);
 FOUNDATION_EXPORT void MFOpenTimelineFlush(NSString *reason);
-FOUNDATION_EXPORT BOOL MFOpenTimelineIsActive(void);
-
 NS_ASSUME_NONNULL_END

@@ -24,6 +24,7 @@ block=re.sub(
     'return;', block)
 block=block.replace('return NO;', 'return;')
 output.write_text('''#import <Foundation/Foundation.h>
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #import "MFWeChatLiveDisplayItemBuilder.h"
 #include <assert.h>
 static const NSTimeInterval MFWeChatTransientInventoryRetentionSeconds = 3.0;

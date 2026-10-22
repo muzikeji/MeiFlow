@@ -1,4 +1,5 @@
 #import "MFPlatformQuickReplyHookCoordinator.h"
+#import "../Runtime/MFVerboseLogging.h"
 #import "../Runtime/MFPrivateABI.h"
 #import "MFPlatformObservedABIConstants.h"
 #import "MFPlatformNativeAccess.h"
@@ -294,7 +295,7 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
             receiver, selector, isInGroupAssistant, groupCode, routeType,
             jumpGroupGuild, bodyContent, userInfo);
     }
-    NSLog(@"[MeiFlow] qq-group-notification-parameter event=forwarded sequence=%llu originalForwarded=%d main=%d groupCodeValueLogged=0 identityLogged=0 payloadLogged=0 selectorInvokedByProbe=0 navigationMutated=0",
+    MFVerboseLog(@"[MeiFlow] qq-group-notification-parameter event=forwarded sequence=%llu originalForwarded=%d main=%d groupCodeValueLogged=0 identityLogged=0 payloadLogged=0 selectorInvokedByProbe=0 navigationMutated=0",
           (unsigned long long)sequence, originalReady, NSThread.isMainThread);
 }
 

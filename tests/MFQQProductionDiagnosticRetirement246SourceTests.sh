@@ -33,7 +33,7 @@ grep -Fq 'provider=commonutil-c2c' "$MF_ACTIVATION" ||
     fail 'the production QQ C2C route invocation was removed'
 grep -Fq 'provider=groupremote-group' "$MF_ACTIVATION" ||
     fail 'the production QQ group route invocation was removed'
-grep -Fq 'MFQQRemoteNotificationRoutePassiveProbe' "$MF_RUNTIME" ||
+grep -Fq 'MFQQRemoteNotificationRoute' "$MF_RUNTIME" ||
     fail 'the currently required C2C route wrapper was removed'
 
 echo 'MFQQ production diagnostic retirement 246 source tests passed'

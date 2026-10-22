@@ -8,9 +8,10 @@ fail(){ echo "MFSceneHostSelection source test failed: $1" >&2; exit 1; }
 test -f "$HELPER" || fail 'shared host selection helper must exist'
 for source in \
     "$ROOT/QuickReply/MFQuickReplyVisibleSurface.m" \
-    "$ROOT/Barrage/MFAppSceneStatePublisher.m" \
+    "$ROOT/Runtime/MFAppSceneStatePublisher.m" \
     "$ROOT/Barrage/MFBarrageController.m"; do
-    grep -Fq '#import "../Runtime/MFSceneHostSelection.h"' "$source" || \
+    # Sources outside Runtime import it by the relative path; the publisher moved into Runtime (D16, 2026-10-22) and imports its sibling.
+    { grep -Fq '#import "../Runtime/MFSceneHostSelection.h"' "$source" || grep -Fq '#import "MFSceneHostSelection.h"' "$source"; } || \
         fail "$(basename "$source") must use the shared host selection helper"
 done
 
@@ -24,7 +25,7 @@ import sys
 root=Path(sys.argv[1])
 checks={
     root/'QuickReply/MFQuickReplyVisibleSurface.m': 'MFSceneHostSelection()',
-    root/'Barrage/MFAppSceneStatePublisher.m': 'MFSceneHostSelection()',
+    root/'Runtime/MFAppSceneStatePublisher.m': 'MFSceneHostSelection()',
     root/'Barrage/MFBarrageController.m': 'MFSceneHostSelection()',
 }
 for path, token in checks.items():

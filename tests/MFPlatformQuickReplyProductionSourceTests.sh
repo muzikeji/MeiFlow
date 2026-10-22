@@ -11,7 +11,7 @@ MF_TRANSPORT_MUTATION=$(mktemp /private/tmp/mf-platform-transport-mutation.XXXXX
 MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m"
 trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE" "$MF_TRANSPORT_MUTATION"' EXIT HUP INT TERM
 # Inspect the runtime and its explicit stateless native-access/catalog owners.
-cat "$MF_PROJECT_DIR/QuickReply/MFQuickReplyRuntimeValueProbe.m" \
+cat "$MF_PROJECT_DIR/QuickReply/MFQuickReplyRuntimeValues.m" \
     "$MF_PROJECT_DIR/QuickReply/MFPlatformObservedABIContracts.m" \
     "$MF_PROJECT_DIR/QuickReply/MFPlatformNativeAccess.m" > "$MF_ADAPTER"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \

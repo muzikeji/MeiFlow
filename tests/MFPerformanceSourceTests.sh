@@ -13,7 +13,7 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     > "$MF_PLATFORM_ADAPTER"
 MF_BRIDGE="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
 MF_FOREGROUND="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
-MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Barrage/MFAppSceneStatePublisher.m"
+MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Runtime/MFAppSceneStatePublisher.m"
 MF_ABI_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
 MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m"
 

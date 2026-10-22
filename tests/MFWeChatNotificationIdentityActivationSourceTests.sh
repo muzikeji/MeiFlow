@@ -4,7 +4,7 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_PRODUCER="$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayProducer.m"
-MF_EXTENSION="$MF_PROJECT_DIR/QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+MF_EXTENSION="$MF_PROJECT_DIR/QuickReply/MFWeChatNotificationServiceIdentity.m"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationConversationLookup.m"
 MF_SMALL_WINDOW="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Router.inc"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"

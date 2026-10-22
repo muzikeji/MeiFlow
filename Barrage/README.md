@@ -29,7 +29,8 @@ App          MFForegroundBarrageClient 拉取 → 检查前台活跃 + SpringBoa
 | `MFForegroundBarrageClient` | App 端接收与资格判断；在非 Apple App 启动，432 起只在“通知弹幕”开启时（按 App 开关快照；关闭后再开启，已在运行的 App 需重开） |
 | `MFBarrageController` | 队列、轨道（1–3）、速度、颜色、绘制（文本由 SpringBoard 合成并截断好） |
 | `MFBarrageGeometry` | 轨道与动画几何（纯 C） |
-| `MFAppSceneStatePublisher` | **与弹幕无关**：App → SpringBoard 的 Scene / 几何 / 内容布局上报，供小窗使用 |
+
+与弹幕无关的 `MFAppSceneStatePublisher`（App → SpringBoard 的 Scene / 几何 / 内容布局上报）2026-10-22 按审查 D16 搬到 `Runtime/`；`MFForegroundBarrageClient` 仍 import 它读前台样本。
 
 点按弹幕：App 端 `MFBarrageController` 命中滚动文字 → `MFBarrageEventBridge requestOpenForEventIdentifier:sectionIdentifier:`（IPC 消息 8，只带事件 id / 来源 / 自身 bundle）→ SpringBoard 校验弹幕资格 → `MFBarrageSpringBoardPipeline` 从保留表（64 条、120 秒）取回通知 → `Tweak.xm` 接到 `MFNotificationSmallWindowController openBarrageBulletin:…`，打开轻量小窗并定位会话。
 

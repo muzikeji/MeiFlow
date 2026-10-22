@@ -28,13 +28,11 @@ typedef NS_ENUM(NSUInteger, MFWeChatNicknameProviderReason) {
 @property (nonatomic, assign, readonly) MFWeChatNicknameProviderReason reason;
 @end
 
-// Process-identity-gated CBaseContact value getter. The fixed
-// receiver/type/image/offset contract still closes the private invocation. The
-// raw value is returned to the internal data path only; this API never logs or
-// displays it and deliberately does not query the public WeChat alias field.
-FOUNDATION_EXPORT MFWeChatNicknameProviderResult *
-MFWeChatCopyConversationNickname(id _Nullable conversationObject);
-
+// Process-identity-gated CBaseContact value getter through the implementation
+// the ABI capability resolver admitted by the fixed receiver/type/image/offset
+// contract. The raw value is returned to the internal data path only; this API
+// never logs or displays it and deliberately does not query the public WeChat
+// alias field.
 FOUNDATION_EXPORT MFWeChatNicknameProviderResult *
 MFWeChatCopyConversationNicknameUsingImplementation(
     id _Nullable conversationObject,

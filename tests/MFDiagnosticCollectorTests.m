@@ -36,6 +36,13 @@ int main(int argc,char **argv) { @autoreleasepool {
     assert(MFDiagnosticServiceIdentityMatches(healthy,expected));
     assert(!MFDiagnosticServiceIdentityMatches(nil,expected));
     assert(!MFDiagnosticServiceIdentityMatches(@[],expected));
+    // Audit B5: the on-demand service leaves only when idle, never while recording, stopping or draining.
+    assert(MFDiagnosticIdleExitSeconds==60);
+    assert(MFDiagnosticShouldExitIdle(@{@"enabled":@NO,@"stopping":@NO},NO,60));
+    assert(!MFDiagnosticShouldExitIdle(@{@"enabled":@NO,@"stopping":@NO},NO,59.5));
+    assert(!MFDiagnosticShouldExitIdle(@{@"enabled":@YES,@"stopping":@NO},YES,3600));
+    assert(!MFDiagnosticShouldExitIdle(@{@"enabled":@NO,@"stopping":@YES},NO,3600));
+    assert(!MFDiagnosticShouldExitIdle(@{@"enabled":@NO,@"stopping":@NO},YES,3600));
     for(NSString *key in @[@"packageVersion",@"sourceSHA256",@"loadedImageUUID"]) {
         NSMutableDictionary *wrong=[expected mutableCopy];wrong[key]=@"stale";
         NSMutableDictionary *reply=[healthy mutableCopy];reply[@"collectorIdentity"]=wrong;

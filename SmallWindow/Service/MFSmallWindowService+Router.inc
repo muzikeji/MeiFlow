@@ -1326,6 +1326,14 @@
         [self.routingComponent.pendingOpenRequests insertObject:replacementRequest atIndex:0];
         victim.context.transitionInFlight = YES;
         replacementRecord.transitionInFlight = YES;
+        if (plan.miniRecordToReplace != nil) {
+            // B21 (2026-10-22): the retired Mini has no window left to say so;
+            // one haptic marks that another App took its slot. Nothing else
+            // changes: no banner, no slot to recover it from.
+            UIImpactFeedbackGenerator *feedback = [[UIImpactFeedbackGenerator alloc]
+                initWithStyle:UIImpactFeedbackStyleMedium];
+            [feedback impactOccurred];
+        }
         [victim closeActiveWindowWithReason:plan.miniRecordToReplace != nil ?
             @"mini-role-replacement" : @"interactive-role-replacement"];
         return;

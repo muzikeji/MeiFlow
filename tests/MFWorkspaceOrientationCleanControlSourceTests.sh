@@ -5,6 +5,8 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m"
 MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
+# D20: the start-up wiring (probe start, clean-control marker) is the composition root's.
+MF_COMPOSITION="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowComposition.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {
@@ -24,10 +26,10 @@ reject() {
 
 require "$MF_SERVICE" 'MFSceneOrientationAuthorityProbe.h' \
     "180 must retain the existing read-only orientation timeline"
-require "$MF_LIFECYCLE" \
+require "$MF_COMPOSITION" \
     '[orientationAuthorityProbe start];' \
     "180 must start only the existing orientation timeline"
-require "$MF_LIFECYCLE" \
+require "$MF_COMPOSITION" \
     'workspace-orientation-clean-control-v180' \
     "180 must publish an exact clean-control startup marker"
 
@@ -42,7 +44,7 @@ for required in \
     'launchPreparationStarted=0' \
     'workspaceCommitted=0' \
     'businessMutation=0'; do
-    require "$MF_LIFECYCLE" "$required" \
+    require "$MF_COMPOSITION" "$required" \
         "180 marker must preserve the clean control contract: $required"
 done
 

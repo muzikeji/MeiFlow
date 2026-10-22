@@ -9,7 +9,7 @@ python3 - "$MF_PROJECT_DIR" "$MF_OUTPUT/test.m" <<'PY'
 from pathlib import Path
 import sys
 root, output = map(Path, sys.argv[1:])
-s = (root / 'QuickReply/MFWeChatSessionInventoryProbe.m').read_text()
+s = (root / 'QuickReply/MFWeChatSessionInventory.m').read_text()
 start = s.index('    BOOL enumerationComplete =')
 end = s.index('    BOOL activationContextContract =',start)
 gate = s[start:end]

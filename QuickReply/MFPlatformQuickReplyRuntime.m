@@ -21,14 +21,14 @@
 #import "MFQQDisplayCapabilityRegistry+Private.h"
 #import "MFQQAvatarParameterBuilder.h"
 #import "MFQQInventoryRefreshPolicy.h"
-#import "MFQQRemoteNotificationRoutePassiveProbe.h"
+#import "MFQQRemoteNotificationRoute.h"
 #import "MFQQLiveDisplayNativeKey.h"
 #import "MFQQStableSessionPseudonym.h"
 #import "MFQuickReplyLiveDisplayState.h"
 #import "MFQuickReplyPlatform.h"
 #import "MFQuickReplyLimits.h"
 #import "MFGlobalDockActivationCoordinator.h"
-#import "MFQuickReplyRuntimeValueProbe.h"
+#import "MFQuickReplyRuntimeValues.h"
 #import "MFPlatformQuickReplyHookCoordinator.h"
 
 #import <UIKit/UIKit.h>
@@ -484,7 +484,7 @@ static BOOL MFObservedQQCommonUtilRouteContract(Class *routeClassOut,
     IMP routeImplementation = routeMethod == NULL ? NULL :
         method_getImplementation(routeMethod);
     BOOL routeHookReady =
-        [[MFQQRemoteNotificationRoutePassiveProbe sharedProbe]
+        [[MFQQRemoteNotificationRoute sharedProbe]
             isBasicRouteInstalled];
     BOOL ready = routeClass != Nil && routeMetaClass != Nil &&
         routeMethod != NULL && routeTypes != NULL &&
@@ -677,7 +677,7 @@ static BOOL MFPlatformRuntimeHostMatches(
     return YES;
 }
 
-// Identity/string normalization is owned by MFQuickReplyRuntimeValueProbe;
+// Identity/string normalization is owned by MFQuickReplyRuntimeValues;
 // this runtime keeps only platform ABI readers and mutable session state.
 
 static UIImage *MFObservedQQShownImageForView(id view) {
@@ -1421,7 +1421,7 @@ static BOOL MFObservedControllerContainsDescendant(
             controller.navigationController];
     if (!restored) return;
     [self publishQQLiveDisplaySessions];
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-return-origin-restored phase=before-list-appear selectedRepublished=1 identityLogged=0");
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-return-origin-restored phase=before-list-appear selectedRepublished=1 identityLogged=0");
 }
 
 - (void)hookCoordinator:(id)coordinator
@@ -1436,11 +1436,11 @@ static BOOL MFObservedControllerContainsDescendant(
         [controller isKindOfClass:
             NSClassFromString(MFObservedQQRecentControllerClass)]) {
         [self installQQGroupRemoteNotificationParameterProbeIfPossible];
-        [[MFQQRemoteNotificationRoutePassiveProbe sharedProbe]
+        [[MFQQRemoteNotificationRoute sharedProbe]
             installIfPossible];
     }
     if (self.platform == MFQuickReplyPlatformQQ) {
-        [[MFQQRemoteNotificationRoutePassiveProbe sharedProbe]
+        [[MFQQRemoteNotificationRoute sharedProbe]
             observeViewControllerDidAppear:controller];
     }
 }
@@ -1556,7 +1556,7 @@ static BOOL MFObservedControllerContainsDescendant(
                               dataSource:(id)dataSource
                            conversations:(id)conversations {
     (void)coordinator;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-native-load-completed managerPresent=%d dataSourcePresent=%d conversationsPresent=%d observerOnly=1 identityLogged=0 contentCaptured=0", manager != nil, dataSource != nil, conversations != nil);
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-native-load-completed managerPresent=%d dataSourcePresent=%d conversationsPresent=%d observerOnly=1 identityLogged=0 contentCaptured=0", manager != nil, dataSource != nil, conversations != nil);
     [self observeDouyinChatsDidUpdate:manager source:@"did-load-all"];
 }
 
@@ -1746,7 +1746,7 @@ static BOOL MFObservedControllerContainsDescendant(
     BOOL dynamicIdentityWouldBuild = currentChatVisible &&
         contextKindOfExpectedClass && peerUIDComponentValid &&
         peerUINComponentValid && chatTypeNonnegative;
-    NSLog(@"[MeiFlow] qq-chat-identity-diagnostic event=dynamic-contract-diagnostic segment=context currentChatVisible=%d controllerOwnerAvailable=%d currentControllerKindOfOwner=%d contextMethodPresent=%d contextDirectOwnerMatches=%d contextTypeMatches=%d contextArgumentCountMatches=%d contextImageMatches=%d contextLegacyOffsetMatches=%d contextDynamicContractReady=%d contextPresent=%d contextExpectedClassAvailable=%d contextExactClass=%d contextKindOfExpectedClass=%d main=%d oneShot=1 observerOnly=1 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
+    MFVerboseLog(@"[MeiFlow] qq-chat-identity-diagnostic event=dynamic-contract-diagnostic segment=context currentChatVisible=%d controllerOwnerAvailable=%d currentControllerKindOfOwner=%d contextMethodPresent=%d contextDirectOwnerMatches=%d contextTypeMatches=%d contextArgumentCountMatches=%d contextImageMatches=%d contextLegacyOffsetMatches=%d contextDynamicContractReady=%d contextPresent=%d contextExpectedClassAvailable=%d contextExactClass=%d contextKindOfExpectedClass=%d main=%d oneShot=1 observerOnly=1 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
           currentChatVisible, controllerOwnerAvailable,
           currentControllerKindOfOwner, contextEvidence.methodPresent,
           contextEvidence.directOwnerMatches, contextEvidence.typeMatches,
@@ -1756,7 +1756,7 @@ static BOOL MFObservedControllerContainsDescendant(
           contextEvidence.dynamicContractReady, contextPresent,
           contextExpectedClassAvailable, contextExactClass,
           contextKindOfExpectedClass, NSThread.isMainThread);
-    NSLog(@"[MeiFlow] qq-chat-identity-diagnostic event=dynamic-contract-diagnostic segment=peer peerUIDMethodPresent=%d peerUIDDirectOwnerMatches=%d peerUIDTypeMatches=%d peerUIDArgumentCountMatches=%d peerUIDImageMatches=%d peerUIDLegacyOffsetMatches=%d peerUIDDynamicContractReady=%d peerUIDPresent=%d peerUIDComponentValid=%d peerUINMethodPresent=%d peerUINDirectOwnerMatches=%d peerUINTypeMatches=%d peerUINArgumentCountMatches=%d peerUINImageMatches=%d peerUINLegacyOffsetMatches=%d peerUINDynamicContractReady=%d peerUINPresent=%d peerUINComponentValid=%d main=%d oneShot=1 observerOnly=1 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
+    MFVerboseLog(@"[MeiFlow] qq-chat-identity-diagnostic event=dynamic-contract-diagnostic segment=peer peerUIDMethodPresent=%d peerUIDDirectOwnerMatches=%d peerUIDTypeMatches=%d peerUIDArgumentCountMatches=%d peerUIDImageMatches=%d peerUIDLegacyOffsetMatches=%d peerUIDDynamicContractReady=%d peerUIDPresent=%d peerUIDComponentValid=%d peerUINMethodPresent=%d peerUINDirectOwnerMatches=%d peerUINTypeMatches=%d peerUINArgumentCountMatches=%d peerUINImageMatches=%d peerUINLegacyOffsetMatches=%d peerUINDynamicContractReady=%d peerUINPresent=%d peerUINComponentValid=%d main=%d oneShot=1 observerOnly=1 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
           peerUIDEvidence.methodPresent,
           peerUIDEvidence.directOwnerMatches,
           peerUIDEvidence.typeMatches,
@@ -1773,7 +1773,7 @@ static BOOL MFObservedControllerContainsDescendant(
           NO,
           peerUINEvidence.dynamicContractReady,
           peerUINPresent, peerUINComponentValid, NSThread.isMainThread);
-    NSLog(@"[MeiFlow] qq-chat-identity-diagnostic event=dynamic-contract-diagnostic segment=chat chatTypeMethodPresent=%d chatTypeDirectOwnerMatches=%d chatTypeTypeMatches=%d chatTypeArgumentCountMatches=%d chatTypeImageMatches=%d chatTypeLegacyOffsetMatches=%d chatTypeDynamicContractReady=%d chatTypeKnown=%d chatTypeNonnegative=%d dynamicIdentityWouldBuild=%d main=%d oneShot=1 observerOnly=1 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
+    MFVerboseLog(@"[MeiFlow] qq-chat-identity-diagnostic event=dynamic-contract-diagnostic segment=chat chatTypeMethodPresent=%d chatTypeDirectOwnerMatches=%d chatTypeTypeMatches=%d chatTypeArgumentCountMatches=%d chatTypeImageMatches=%d chatTypeLegacyOffsetMatches=%d chatTypeDynamicContractReady=%d chatTypeKnown=%d chatTypeNonnegative=%d dynamicIdentityWouldBuild=%d main=%d oneShot=1 observerOnly=1 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
           chatTypeEvidence.methodPresent,
           chatTypeEvidence.directOwnerMatches,
           chatTypeEvidence.typeMatches,
@@ -1866,7 +1866,7 @@ static BOOL MFObservedControllerContainsDescendant(
         }
     }
     BOOL uniqueLiveGroupMatch = liveGroupMatchCount == 1;
-    NSLog(@"[MeiFlow] qq-group-notification-parameter event=invoked sequence=%llu isInGroupAssistant=%d groupCodePresent=%d groupCodeClass=%@ groupCodeNormalized=%d type=%llu jumpGroupGuild=%d bodyContentPresent=%d bodyContentClass=%@ userInfoPresent=%d userInfoClass=%@ liveGroupCandidateCount=%lu liveGroupMatchCount=%lu uniqueLiveGroupMatch=%d currentInventoryMatch=%d main=%d groupCodeValueLogged=0 identityLogged=0 payloadLogged=0 selectorInvokedByProbe=0 navigationMutated=0",
+    MFVerboseLog(@"[MeiFlow] qq-group-notification-parameter event=invoked sequence=%llu isInGroupAssistant=%d groupCodePresent=%d groupCodeClass=%@ groupCodeNormalized=%d type=%llu jumpGroupGuild=%d bodyContentPresent=%d bodyContentClass=%@ userInfoPresent=%d userInfoClass=%@ liveGroupCandidateCount=%lu liveGroupMatchCount=%lu uniqueLiveGroupMatch=%d currentInventoryMatch=%d main=%d groupCodeValueLogged=0 identityLogged=0 payloadLogged=0 selectorInvokedByProbe=0 navigationMutated=0",
           (unsigned long long)sequence, isInGroupAssistant,
           groupCode != nil,
           groupCode == nil ? @"" : NSStringFromClass([groupCode class]),
@@ -1889,7 +1889,7 @@ static BOOL MFObservedControllerContainsDescendant(
         return;
     }
     dispatch_async(dispatch_get_main_queue(), ^{
-        [[MFQQRemoteNotificationRoutePassiveProbe sharedProbe]
+        [[MFQQRemoteNotificationRoute sharedProbe]
             installIfPossible];
     });
 }
@@ -2156,7 +2156,7 @@ static BOOL MFObservedControllerContainsDescendant(
                        onCurrent:nil
                          settled:^(uint64_t revision, NSUInteger mappingCount,
                                    BOOL accepted, BOOL current, NSString *reason) {
-        NSLog(@"[MeiFlow] qq-live-display event=publish-completed revision=%llu items=%lu mappings=%lu accepted=%d current=%d reason=%@ routeCapabilityReady=%d c2cRouteCapabilityReady=%d groupRouteCapabilityReady=%d activationAvailableCount=%lu c2cActivationAvailableCount=%lu groupActivationAvailableCount=%lu selectedChatTypeSupported=%d identityLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] qq-live-display event=publish-completed revision=%llu items=%lu mappings=%lu accepted=%d current=%d reason=%@ routeCapabilityReady=%d c2cRouteCapabilityReady=%d groupRouteCapabilityReady=%d activationAvailableCount=%lu c2cActivationAvailableCount=%lu groupActivationAvailableCount=%lu selectedChatTypeSupported=%d identityLogged=0 avatarBytesLogged=0",
               (unsigned long long)revision,
               (unsigned long)submittedItemCount,
               (unsigned long)mappingCount, accepted, current,

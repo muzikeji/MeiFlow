@@ -12,6 +12,8 @@ MF_PRESENTER_OWNER_OBSERVER_SOURCE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwn
 MF_PRESENTER_OWNER_PROBE="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffRuntimeProbe.m"
 MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
 MF_SERVICE_SOURCE=$(mktemp /private/tmp/mf-small-window-hard-boundary.XXXXXX)
+# D20: the observers and handlers are installed by the composition root.
+MF_COMPOSITION_SOURCE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowComposition.m"
 trap 'rm -f "$MF_SERVICE_SOURCE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" \
@@ -492,12 +494,12 @@ assert_method_contains "$MF_SERVICE_SOURCE" \
     "reconcileSwitcherVisualOcclusionForReason:" \
     "setSystemSwitcherVisuallyOccluded:occluded" \
     "Switcher occlusion must use the Presenter final-window gate for every worker"
-assert_method_contains "$MF_SERVICE_SOURCE" \
-    "start" \
+assert_method_contains "$MF_COMPOSITION_SOURCE" \
+    "installForService:" \
     "UIWindowDidBecomeKeyNotification" \
     "Switcher occlusion must refresh when the evidenced system window becomes key even if it was already visible"
-assert_method_contains "$MF_SERVICE_SOURCE" \
-    "start" \
+assert_method_contains "$MF_COMPOSITION_SOURCE" \
+    "installForService:" \
     "UIWindowDidResignKeyNotification" \
     "Switcher visual suppression must clear if the exact system window resigns key before it becomes hidden"
 assert_method_sequence "$MF_SERVICE_SOURCE" \
@@ -507,8 +509,8 @@ assert_method_sequence "$MF_SERVICE_SOURCE" \
     "@\"switcher-window-resigned-application-key-visual-evidence\"" \
     "occluded:NO" \
     "The exact Switcher window resign-key path must restore MeiFlow visuals without mutating semantic authority"
-assert_method_contains "$MF_SERVICE_SOURCE" \
-    "start" \
+assert_method_contains "$MF_COMPOSITION_SOURCE" \
+    "installForService:" \
     "MFSmallWindowIsMainSwitcherWindow(window)" \
     "Service startup must detect a Switcher window that was already visible"
 assert_method_excludes "$MF_SERVICE_SOURCE" \
@@ -1602,7 +1604,7 @@ assert_method_contains "$MF_SERVICE_SOURCE" \
     "handleScenePresenterOwnerObservation:" \
     '@"setter-shadow-faked-getter-evidence"' \
     "Service must reject any setter event that pretends to be getter evidence"
-assert_file_contains "$MF_SERVICE_SOURCE" \
+assert_file_contains "$MF_COMPOSITION_SOURCE" \
     'presenter-owner-observer stage=installed diagnostics=' \
     "Presenter-owner ABI/install state must be visible in production logs"
 assert_method_contains "$MF_SERVICE_SOURCE" \
@@ -2075,11 +2077,17 @@ assert_method_sequence "$MF_LAUNCHER_SOURCE" \
     'eventDetails = [augmented copy];' \
     '[self emitInteractionEvent:event details:eventDetails];' \
     "Compact rejection evidence must be emitted before the full diagnostic event"
-assert_method_sequence "$MF_SERVICE_SOURCE" "start" \
+assert_method_sequence "$MF_COMPOSITION_SOURCE" "installForService:" \
     'taskBridge.frontDisplayDidChangeObserver = ^(id frontDisplay)' \
+    'handleFrontDisplayDidChangeAtRoot:' \
+    'taskBridge.sceneDidDestroyObserver = ^(id sceneHandle, id scene)' \
+    '[taskBridge installLifecycleHooks];' \
+    "The composition root must hand the front-display event to the service before installing the hooks"
+assert_method_sequence "$MF_SERVICE_SOURCE" "handleFrontDisplayDidChangeAtRoot:" \
+    'MFOpenTimelineMark(@"front-display");' \
     'refreshOrientationForReason:' \
     '@"front-display-did-change"' \
-    'taskBridge.sceneDidDestroyObserver = ^(id sceneHandle, id scene)' \
+    'MFOpenTimelineMark(@"front-display:launcher");' \
     "Workspace front-display commit must refresh launcher orientation"
 for orientation_abi_fragment in \
     '@"activeInterfaceOrientation"' \

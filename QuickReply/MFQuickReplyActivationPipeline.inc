@@ -25,7 +25,7 @@
         session.qqAvatarChatType : -1;
     self.pendingActivationAck = [ack copy];
     self.pendingGlobalDockNavigation = navigationSurface;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-pending platform=%@ deadlineMilliseconds=%.0f pendingQQRouteKeyReady=%d pendingQQChatType=%d identityLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-pending platform=%@ deadlineMilliseconds=%.0f pendingQQRouteKeyReady=%d pendingQQChatType=%d identityLogged=0",
           self.platformIdentifier, MFObservedActivationDeadlineSeconds * 1000.0, pendingQQRouteKeyReady,
           self.pendingQQActivationChatType);
     if (superseded != nil) {
@@ -150,7 +150,7 @@ static NSTimeInterval const MFObservedActivationSweepInterval = 0.1;
         if (exactChatTop) {
             self.pendingDouyinSettledController = top;
         }
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-destination-bound identityControllerPresent=1 navigationPresent=%d topPresent=%d topRuntimeDepth=%lu exactChatTop=%d controllerContained=%d destinationBound=%d identityLogged=0 contentCaptured=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-destination-bound identityControllerPresent=1 navigationPresent=%d topPresent=%d topRuntimeDepth=%lu exactChatTop=%d controllerContained=%d destinationBound=%d identityLogged=0 contentCaptured=0",
               navigation != nil,
               top != nil,
               (unsigned long)runtimeDepth,
@@ -300,7 +300,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
             return;
         }
         if (attempt > 0) {
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-ready-wait attempts=%lu success=%d reason=%@ identityLogged=0",
+            MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-ready-wait attempts=%lu success=%d reason=%@ identityLogged=0",
                   (unsigned long)attempt, success, reason ?: @"");
         }
         finalAck(success, reason);
@@ -375,7 +375,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
             (groupRouteRequested ?
                 @"provider=groupremote-group" : @"provider=none");
         BOOL routeReady = sessionRouteReady && providerReady;
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-route-preflight route=qq-native-high-level %@ chatType=%d c2cRouteRequested=%d groupRouteRequested=%d sessionRouteReady=%d providerReady=%d routeReady=%d navigationPresent=%d surfaceReady=1 bodyProvided=0 userInfoProvided=0 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-route-preflight route=qq-native-high-level %@ chatType=%d c2cRouteRequested=%d groupRouteRequested=%d sessionRouteReady=%d providerReady=%d routeReady=%d navigationPresent=%d surfaceReady=1 bodyProvided=0 userInfoProvided=0 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
               routeProvider, session.qqAvatarChatType,
               c2cRouteRequested, groupRouteRequested,
               sessionRouteReady, providerReady, routeReady,
@@ -414,7 +414,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
                 ((MFQQGroupHighLevelRouteIMP)(void *)routeImplementation)(
                     routeClass, routeSelector, peerUIN, 0, NO, nil, nil);
             }
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-route-invoked route=qq-native-high-level %@ chatType=%d c2cRouteRequested=%d groupRouteRequested=%d pendingQQRouteKeyReady=1 bodyProvided=0 userInfoProvided=0 systemActionExecuted=1 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
+            MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-route-invoked route=qq-native-high-level %@ chatType=%d c2cRouteRequested=%d groupRouteRequested=%d pendingQQRouteKeyReady=1 bodyProvided=0 userInfoProvided=0 systemActionExecuted=1 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
                   routeProvider, session.qqAvatarChatType,
                   c2cRouteRequested, groupRouteRequested);
         } @catch (__unused NSException *exception) {
@@ -455,7 +455,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
             [self completePendingActivationWithIdentity:currentIdentity controller:currentController];
             return;
         }
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-route-selected route=unique-high-level listNavigationInvoked=0 rowMaterialized=0 rootResetInvoked=0 identityLogged=0 contentCaptured=0");
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-route-selected route=unique-high-level listNavigationInvoked=0 rowMaterialized=0 rootResetInvoked=0 identityLogged=0 contentCaptured=0");
             NSArray<NSString *> *identityParts =
                 [session.identity componentsSeparatedByString:@"|"];
             NSString *conversationID = identityParts.count == 3 ?
@@ -543,7 +543,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
                     "v56@0:8@16Q24@32@40@?48", @"AwemeCore",
                     MFObservedDouyinHighLevelTransferOffset,
                     &transferImplementation);
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-preflight ready=%d originalConversationType=%llu transferTypeKnown=%d transferType=%llu transferMapping=tim-1-2_to_native-0-1 cachedEvidenceUsed=%d fromControllerPresent=%d sourceNormalizedToNavigationTop=%d route=high-level-transfer routeModelPresent=%d routeModelConverted=%d routeEligibilityKnown=%d routeEligible=%d fromIMKnown=%d fromIM=%d modelTypeKnown=%d modelType=%lld serviceTypeKnown=%d serviceType=%lld identityLogged=0",
+            MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-high-level-preflight ready=%d originalConversationType=%llu transferTypeKnown=%d transferType=%llu transferMapping=tim-1-2_to_native-0-1 cachedEvidenceUsed=%d fromControllerPresent=%d sourceNormalizedToNavigationTop=%d route=high-level-transfer routeModelPresent=%d routeModelConverted=%d routeEligibilityKnown=%d routeEligible=%d fromIMKnown=%d fromIM=%d modelTypeKnown=%d modelType=%lld serviceTypeKnown=%d serviceType=%lld identityLogged=0",
                   transferReady,
                   (unsigned long long)session.conversationType,
                   session.douyinTransferTypeKnown,
@@ -613,7 +613,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
             self.pendingDouyinSettledController = nil;
             self.pendingDouyinSourceNavigation = sourceNavigation;
             self.pendingDouyinSourceStackCount = sourceStack.count;
-            NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-before-transfer sequence=%llu sourceClass=%@ sourceNavigationPresent=%d stackCount=%lu sourceIsTop=%d previousDestinationPresent=%d previousDestinationIsSource=%d previousDestinationInStack=%d originPresent=%d originIsSource=%d originInStack=%d continuingDockTransaction=%d sourcePresentingPresent=%d sourcePresentedPresent=%d returnStructureOnly=1 navigationMutated=0 identityLogged=0 contentCaptured=0",
+            MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-before-transfer sequence=%llu sourceClass=%@ sourceNavigationPresent=%d stackCount=%lu sourceIsTop=%d previousDestinationPresent=%d previousDestinationIsSource=%d previousDestinationInStack=%d originPresent=%d originIsSource=%d originInStack=%d continuingDockTransaction=%d sourcePresentingPresent=%d sourcePresentedPresent=%d returnStructureOnly=1 navigationMutated=0 identityLogged=0 contentCaptured=0",
                   (unsigned long long)self.douyinReturnDiagnosticSequence,
                   NSStringFromClass(fromController.class) ?: @"",
                   sourceNavigation != nil,
@@ -638,7 +638,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
                         transferClass, transferSelector, conversationID,
                         transferConversationType, fromController, nil,
                         routeCompletion);
-                NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-invoked route=high-level-transfer nativeOrderKnown=%d nativeOrder=%lu avatarPlaceholder=%d completionAttached=1 identityLogged=0",
+                MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-route-invoked route=high-level-transfer nativeOrderKnown=%d nativeOrder=%lu avatarPlaceholder=%d completionAttached=1 identityLogged=0",
                       session.nativeOrderKnown,
                       (unsigned long)session.nativeOrder,
                       session.avatarIsPlaceholder);

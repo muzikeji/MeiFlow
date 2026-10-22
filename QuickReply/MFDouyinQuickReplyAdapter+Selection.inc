@@ -24,7 +24,7 @@
             }
         }
     }
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-selection-bound rowValid=%d sessionIDPresent=%d modelAvatarPresent=%d identityLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-selection-bound rowValid=%d sessionIDPresent=%d modelAvatarPresent=%d identityLogged=0 avatarBytesLogged=0",
           indexPath.section == 0,
           self.pendingDouyinListIdentity.length > 0,
           self.pendingAvatarData.length > 0);

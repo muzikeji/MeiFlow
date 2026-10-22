@@ -12,8 +12,10 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
 fail() { echo "landscape home-return close source test failed: $1" >&2; exit 1; }
 require() { grep -Fq -- "$2" "$1" || fail "$3"; }
-observer_start=$(grep -n 'taskBridge.frontDisplayDidChangeObserver = ^(id frontDisplay) {' "$MF_LIFECYCLE" | head -n 1 | cut -d: -f1)
-observer_end=$(grep -n 'taskBridge.sceneDidDestroyObserver = ' "$MF_LIFECYCLE" | head -n 1 | cut -d: -f1)
+# D20: the front-display policy is the method the composition root hands the
+# event to, not a block inside start.
+observer_start=$(grep -n -- '- (void)handleFrontDisplayDidChangeAtRoot:(id)frontDisplay {' "$MF_LIFECYCLE" | head -n 1 | cut -d: -f1)
+observer_end=$(grep -n -- '- (void)handleSceneHandle:(id)sceneHandle didDestroySceneAtRoot:(id)scene {' "$MF_LIFECYCLE" | head -n 1 | cut -d: -f1)
 [ -n "$observer_start" ] && [ -n "$observer_end" ] && [ "$observer_start" -lt "$observer_end" ] || fail 'front display observer not found'
 observer=$(sed -n "${observer_start},${observer_end}p" "$MF_LIFECYCLE")
 echo "$observer" | grep -Fq 'MFFrontmostApplicationResolutionStateHome' || fail 'the observer does not classify the home screen'

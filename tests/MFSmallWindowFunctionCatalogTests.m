@@ -1,4 +1,4 @@
-#import "../SmallWindow/Interaction/MFSmallWindowFunctionCatalog.h"
+#import "../Runtime/MFSmallWindowFunctionCatalog.h"
 
 #import <Foundation/Foundation.h>
 #include <notify.h>

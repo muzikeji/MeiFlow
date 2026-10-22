@@ -3,8 +3,7 @@
 <plist version="1.0"><dict>
     <key>Label</key><string>com.xcode.meiflow.diagnostics</string>
     <key>ProgramArguments</key><array><string>/usr/bin/meiflow-diagnostics</string></array>
-    <key>RunAtLoad</key><true/>
-    <key>KeepAlive</key><true/>
+    <key>MachServices</key><dict><key>com.xcode.meiflow.diagnostics.ipc</key><true/></dict>
     <key>ThrottleInterval</key><integer>10</integer>
     <key>UserName</key><string>root</string>
     <key>ProcessType</key><string>Background</string>

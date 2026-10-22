@@ -124,7 +124,7 @@
         [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
             isAdmittedForHookKind:
                 MFPlatformQuickReplyHookKindQQCollectionSelection];
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-context ready=%d partGetterContract=%d controllerKind=%d partKind=%d partPresent=%d partRuntimeClass=%@ expectedPartClassAvailable=%d partExact=%d rawDataPresent=%d rawDataRuntimeClass=%@ contactsArray=%d rawCount=%lu indexMapPresent=%d indexMapRuntimeClass=%@ indexMapDictionary=%d indexMapCount=%lu partViewPresent=%d partViewRuntimeClass=%@ collectionPresent=%d delegateSame=%d selectionReady=%d shapeOnly=1 existingProductionGetterResultsOnly=1 diagnosticPrivateInvocation=0 diagnosticGetterInvoked=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 URLLogged=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 navigationMutated=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-context ready=%d partGetterContract=%d controllerKind=%d partKind=%d partPresent=%d partRuntimeClass=%@ expectedPartClassAvailable=%d partExact=%d rawDataPresent=%d rawDataRuntimeClass=%@ contactsArray=%d rawCount=%lu indexMapPresent=%d indexMapRuntimeClass=%@ indexMapDictionary=%d indexMapCount=%lu partViewPresent=%d partViewRuntimeClass=%@ collectionPresent=%d delegateSame=%d selectionReady=%d shapeOnly=1 existingProductionGetterResultsOnly=1 diagnosticPrivateInvocation=0 diagnosticGetterInvoked=0 objectAddressLogged=0 identityRead=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0 URLLogged=0 pathLogged=0 fullPathLogged=0 contentCaptured=0 navigationMutated=0",
           ready,
           partGetterContract,
           [controller isKindOfClass:controllerClass],
@@ -267,7 +267,7 @@
                                   contacts:&contacts
                                   indexMap:&indexMap
                                 collection:&collection]) {
-        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-inventory-bound ready=0 rawCount=0 accepted=0 uniqueRowCount=0 indexPathValues=0 numberValues=0 localAvatarCount=0 failClosed=1 identityLogged=0 avatarBytesLogged=0");
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-inventory-bound ready=0 rawCount=0 accepted=0 uniqueRowCount=0 indexPathValues=0 numberValues=0 localAvatarCount=0 failClosed=1 identityLogged=0 avatarBytesLogged=0");
         return NO;
     }
     Class contactClass = NSClassFromString(MFObservedQQCurrentContactClass);
@@ -434,7 +434,7 @@
     }
     id firstKey = indexMap.allKeys.firstObject;
     id firstValue = indexMap.allValues.firstObject;
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-inventory-bound ready=%d rawCount=%lu accepted=%lu uniqueRowCount=%lu indexPathValues=%lu numberValues=%lu localAvatarCount=%lu visibleAvatarCount=%lu remoteAvatarCandidateCount=%lu nativeAvatarBindingCount=%lu avatarDiagnosticBindAdmitted=%d avatarDiagnosticLoadAdmitted=%d unsupportedClassCount=%lu invalidIdentityCount=%lu invalidRowCount=%lu duplicateCount=%lu mapKeyClass=%@ mapValueClass=%@ failClosed=%d identityLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-inventory-bound ready=%d rawCount=%lu accepted=%lu uniqueRowCount=%lu indexPathValues=%lu numberValues=%lu localAvatarCount=%lu visibleAvatarCount=%lu remoteAvatarCandidateCount=%lu nativeAvatarBindingCount=%lu avatarDiagnosticBindAdmitted=%d avatarDiagnosticLoadAdmitted=%d unsupportedClassCount=%lu invalidIdentityCount=%lu invalidRowCount=%lu duplicateCount=%lu mapKeyClass=%@ mapValueClass=%@ failClosed=%d identityLogged=0 avatarBytesLogged=0",
           complete,
           (unsigned long)contacts.count,
           (unsigned long)candidates.count,
@@ -750,7 +750,7 @@
         }
     }
     self.latestQQRecentController = controller;
-    NSLog(@"[MeiFlow] qq-live-display event=qq-live-inventory input=%lu normal=%lu unique=%lu invalid=%lu special=%lu duplicate=%lu pseudonymUnavailable=%lu pseudonymReady=%d realAvatarReady=%lu unreadKnown=%lu revision=%llu rowTopologyRead=0 indexMapRead=0 activationRequired=0 keyValueLogged=0 keyIDLogged=0 stablePseudonymLogged=0 identityLogged=0 pathLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] qq-live-display event=qq-live-inventory input=%lu normal=%lu unique=%lu invalid=%lu special=%lu duplicate=%lu pseudonymUnavailable=%lu pseudonymReady=%d realAvatarReady=%lu unreadKnown=%lu revision=%llu rowTopologyRead=0 indexMapRead=0 activationRequired=0 keyValueLogged=0 keyIDLogged=0 stablePseudonymLogged=0 identityLogged=0 pathLogged=0 avatarBytesLogged=0",
           (unsigned long)contacts.count, (unsigned long)rows.count,
           (unsigned long)currentRecordIDs.count,
           (unsigned long)invalidCount, (unsigned long)specialCount,
@@ -826,7 +826,7 @@
             self.pendingQQContact = contact;
         }
     }
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-selection-observed section=%ld row=%ld cellClass=%@ avatarDataPresent=%d contactResolved=%d observerOnly=1 navigationMutated=0 identityLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-selection-observed section=%ld row=%ld cellClass=%@ avatarDataPresent=%d contactResolved=%d observerOnly=1 navigationMutated=0 identityLogged=0 avatarBytesLogged=0",
           (long)indexPath.section,
           (long)indexPath.item,
           cell == nil ? @"" : NSStringFromClass(cell.class),
@@ -870,7 +870,7 @@
     [self.qqAvatarDiagnosticBindSignatures addObject:signature];
     self.qqAvatarDiagnosticBindCount += 1;
     UIImage *shownImage = MFObservedQQShownImageForView(view);
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-bind uniqueSequence=%lu chatType=%d peerPresent=%d peerClass=%@ peerLength=%lu contactMatchCount=%lu contactResolved=%d shownImageBefore=%d deduplicatedBySignature=1 observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-bind uniqueSequence=%lu chatType=%d peerPresent=%d peerClass=%@ peerLength=%lu contactMatchCount=%lu contactResolved=%d shownImageBefore=%d deduplicatedBySignature=1 observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
           (unsigned long)self.qqAvatarDiagnosticBindCount,
           chatType,
           peerValue.length > 0,
@@ -978,7 +978,7 @@
     [self.qqAvatarDiagnosticLoadSignatures addObject:signature];
     self.qqAvatarDiagnosticLoadCount += 1;
     UIImage *shownImage = MFObservedQQShownImageForView(view);
-    NSLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-load uniqueSequence=%lu bindingPresent=%d chatTypeKnown=%d chatType=%d identityPresent=%d identityClass=%@ identityLength=%lu identityMatchesBoundPeer=%d matchesPeerUID=%d matchesPeerUIN=%d matchesNativeID=%d matchesContactID=%d matchesDiffIdentifier=%d type=%lld sceneID=%lld size=%lld shape=%lld parameterPresent=%d parameterClass=%@ shownImageBefore=%d deduplicatedBySignature=1 observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-load uniqueSequence=%lu bindingPresent=%d chatTypeKnown=%d chatType=%d identityPresent=%d identityClass=%@ identityLength=%lu identityMatchesBoundPeer=%d matchesPeerUID=%d matchesPeerUIN=%d matchesNativeID=%d matchesContactID=%d matchesDiffIdentifier=%d type=%lld sceneID=%lld size=%lld shape=%lld parameterPresent=%d parameterClass=%@ shownImageBefore=%d deduplicatedBySignature=1 observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
           (unsigned long)self.qqAvatarDiagnosticLoadCount,
           context != nil,
           chatType != nil,

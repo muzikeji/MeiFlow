@@ -6,7 +6,7 @@ trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
 python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PYCODE'
 from pathlib import Path
 import sys
-r,out=map(Path,sys.argv[1:]);s=(r/'QuickReply/MFWeChatSessionInventoryProbe.m').read_text()
+r,out=map(Path,sys.argv[1:]);s=(r/'QuickReply/MFWeChatSessionInventory.m').read_text()
 a=s.index('- (void)runInventoryAttempt:(NSUInteger)attempt {');b=s.index('    UINavigationController *activationNavigationController',a)
 guard=s[a:b];guard=guard[guard.index('{')+1:]
 a=s.index('    if (!allContracts) {',b);b=s.index('\n    id context = nil;',a);rejected=s[a:b]

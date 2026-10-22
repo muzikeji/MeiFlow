@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-SRC="$ROOT/QuickReply/MFWeChatQuickReplyProbe.m"
+SRC="$ROOT/QuickReply/MFWeChatQuickReplyEntry.m"
 fail(){ echo "MFWeChat producer start recovery source test failed: $1" >&2; exit 1; }
 contains(){ grep -Fq -- "$2" "$1" || fail "$3"; }
 contains "$SRC" 'BOOL producerStarted = [[MFWeChatLiveDisplayProducer sharedProducer] start];' \

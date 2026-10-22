@@ -43,13 +43,27 @@ assert [s['key'] for s in sources['items'] if s['cell'] == 'PSSwitchCell'] == [
     'BarrageSource.com.ss.iphone.ugc.Aweme', 'BarrageSource.com.ss.iphone.ugc.aweme.lite']
 assert all(s['default'] is True for s in sources['items'] if s['cell'] == 'PSSwitchCell')
 style_keys = {s['key']: s for s in style['items'] if 'key' in s}
-assert set(style_keys) == {'BarrageLaneCount', 'BarrageHeightPercent', 'BarrageSpeedMode', 'BarrageColorMode'}
+assert set(style_keys) == {'BarrageLaneCount', 'BarrageHeightPercent', 'BarrageSpeedMode', 'BarrageColorMode', 'BarrageMaximumCharacters', 'BarrageMaximumWidthRatio'}
+# Audit B19 (2026-10-22): the two keys both ends clamp now have rows; their ranges are the clamps in MFBarrageComposer / MFBarrageController.
+assert (style_keys['BarrageMaximumCharacters']['min'], style_keys['BarrageMaximumCharacters']['max'], style_keys['BarrageMaximumCharacters']['default']) == (20, 160, 80)
+assert style_keys['BarrageMaximumCharacters'].get('cellClass') == 'MFIntegerSliderCell' and style_keys['BarrageMaximumCharacters'].get('showValue') is False
+assert style_keys['BarrageMaximumWidthRatio']['validValues'] == [0.4, 0.5, 0.68, 0.8] and style_keys['BarrageMaximumWidthRatio']['default'] == 0.68
+assert all(0.35 <= v <= 0.80 for v in style_keys['BarrageMaximumWidthRatio']['validValues'])
+composer = (r / 'Barrage/MFBarrageComposer.m').read_text(); controller = (r / 'Barrage/MFBarrageController.m').read_text()
+assert 'if (configured <= 0) return 80;' in composer and 'MIN(MAX(configured, 20), 160)' in composer
+assert 'MFDefaultMaximumWidthRatio = 0.68;' in controller and 'MIN(MAX((CGFloat)configured, 0.35), 0.80)' in controller
 assert style_keys['BarrageLaneCount']['validValues'] == [1, 2, 3] and style_keys['BarrageLaneCount']['default'] == 1
 assert (style_keys['BarrageHeightPercent']['min'], style_keys['BarrageHeightPercent']['max'], style_keys['BarrageHeightPercent']['default']) == (5, 70, 16)
 # The height shows a whole number in its own label (427): the stock value
 # label printed decimals that were cut off.
 assert style_keys['BarrageHeightPercent'].get('cellClass') == 'MFIntegerSliderCell'
 assert style_keys['BarrageHeightPercent'].get('showValue') is False
+# 2026-10-22 (user feedback): the integer slider rows are two lines, title + value then the slider; the plist height matches the cell's constant.
+cell_source = (r / 'prefs/MFIntegerSliderCell.m').read_text()
+assert 'const CGFloat MFIntegerSliderRowHeight = 76.0;' in cell_source and '- (CGFloat)preferredHeightForWidth:(CGFloat)width inTableView:' in cell_source
+assert 'self.integerTitleLabel.text = specifier.name' in cell_source and 'self.textLabel.text = nil;' in cell_source
+for key in ('BarrageHeightPercent', 'BarrageMaximumCharacters'):
+    assert style_keys[key].get('height') == 76, key
 # Every custom cell class a settings page names is implemented and built.
 import glob
 prefs_make = (r / 'prefs/Makefile').read_text()

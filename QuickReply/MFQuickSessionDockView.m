@@ -1,4 +1,5 @@
 #import "MFQuickSessionDockView.h"
+#import "../Runtime/MFVerboseLogging.h"
 
 #import "MFQuickSessionDockInteractionPolicy.h"
 #import "MFSmallWindowAccessoryLayout.h"
@@ -652,7 +653,7 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
     if (![self.lastGeometryEvidenceSignature isEqualToString:
             geometrySignature]) {
         self.lastGeometryEvidenceSignature = geometrySignature;
-        NSLog(@"[MeiFlow] quick-session-dock event=geometry-v129 axis=%@ dockFrame=%@ dockBounds=%@ dockTransform=%@ frameInWindow=%@ scrollFrame=%@ scrollBounds=%@ contentSize=%@ contentOffsetDiagnosticOnly=%@ count=%lu visibleSlots=%lu firstControlFrame=%@ firstControlBounds=%@ firstAvatarFrame=%@ dockClips=%d scrollClips=%d identityLogged=0 avatarBytesLogged=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] quick-session-dock event=geometry-v129 axis=%@ dockFrame=%@ dockBounds=%@ dockTransform=%@ frameInWindow=%@ scrollFrame=%@ scrollBounds=%@ contentSize=%@ contentOffsetDiagnosticOnly=%@ count=%lu visibleSlots=%lu firstControlFrame=%@ firstControlBounds=%@ firstAvatarFrame=%@ dockClips=%d scrollClips=%d identityLogged=0 avatarBytesLogged=0 businessMutation=0",
               vertical ? @"vertical" : @"horizontal",
               NSStringFromCGRect(self.frame),
               NSStringFromCGRect(self.bounds),

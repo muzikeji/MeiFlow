@@ -13,7 +13,7 @@ xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m" \
     "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityMaterial.m" \
     "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityEnvelope.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFWeChatNotificationServiceIdentityProbe.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFWeChatNotificationServiceIdentity.m" \
     "$MF_PROJECT_DIR/QuickReply/MFWeChatLocalNotificationIdentityProducer.m" \
     "$MF_TEST_DIR/MFWeChatLocalNotificationIdentityProducerTests.m" \
     -o "$MF_TEST_BINARY"

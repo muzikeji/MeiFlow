@@ -2,6 +2,7 @@
 // MFDouyinQuickReplyAdapter+Live.inc and the shared live publication (434)
 // with a stand-in transport.
 #import <Foundation/Foundation.h>
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
 
 #import "../QuickReply/MFDouyinInventoryCache.h"
 #import "../QuickReply/MFDouyinSessionIdentity.h"

@@ -20,7 +20,7 @@ MF_ROUTER_CONTRACTS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Ro
 MF_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.h"
 MF_BRIDGE="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
 MF_FOREGROUND="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
-MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Barrage/MFAppSceneStatePublisher.m"
+MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Runtime/MFAppSceneStatePublisher.m"
 
 require_text() {
     file=$1

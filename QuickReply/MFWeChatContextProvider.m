@@ -1,4 +1,5 @@
 #import "MFWeChatContextProvider.h"
+#import "../Runtime/MFVerboseLogging.h"
 
 #import "MFABICapabilityResolver.h"
 #import "MFWeChatDisplayCapabilityRegistry.h"
@@ -96,7 +97,7 @@ static NSDictionary<NSString *, id> *MFWeChatResolveProviderCapability(
     NSDictionary<NSString *, id> *decision = MFABICapabilityResolve(
         className, selectorName, classMethod, ownerName, types, arguments,
         @"WeChat", MFABICapabilityImagePolicyExact, nil, implementationOut);
-    NSLog(@"[MeiFlow] quick-reply-context-provider event=capability class=%@ selector=%@ classMethod=%d admitted=%d reason=%@ owner=%@ types=%@ image=%@ metadataOnly=1 privateInvocation=0 returnedObjectRead=0 identityLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] quick-reply-context-provider event=capability class=%@ selector=%@ classMethod=%d admitted=%d reason=%@ owner=%@ types=%@ image=%@ metadataOnly=1 privateInvocation=0 returnedObjectRead=0 identityLogged=0 contentCaptured=0",
           className, selectorName, classMethod,
           [decision[@"admitted"] boolValue], decision[@"reason"] ?: @"",
           decision[@"directOwner"] ?: @"", decision[@"types"] ?: @"",

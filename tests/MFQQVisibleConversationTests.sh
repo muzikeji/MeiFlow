@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 root,out=map(Path,sys.argv[1:]);s=(root/'QuickReply/MFPlatformQuickReplyRuntime.m').read_text()
 a=s.index('static UIViewController *MFObservedCurrentVisibleController(void) {');b=s.index('static BOOL MFObservedQQControllerRouteValues',a);helpers=s[a:b]
-value_probe=(root/'QuickReply/MFQuickReplyRuntimeValueProbe.m').read_text()
+value_probe=(root/'QuickReply/MFQuickReplyRuntimeValues.m').read_text()
 value_probe='\n'.join([
     value_probe[value_probe.index('BOOL MFQuickReplyIdentityComponentIsValid'):value_probe.index('BOOL MFQuickReplyAvatarImageHasVisualDetail')]
 ])
@@ -29,7 +29,7 @@ entryStart=p.index('        UIViewController *currentController = MFObservedCurr
 entryEnd=p.index('        globalDockNavigation = navigation;',entryStart)
 entry=p[entryStart:entryEnd]
 da=p.index('    } else {\n        if (self.pendingActivationAck != nil ||',p.index('- (void)activateOpaqueHandle:'))+len('    } else {\n')
-db=p.index('        NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-route-selected',da)
+db=p.index('        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-route-selected',da)
 douyinEntry=p[da:db]
 out.write_text((root/'tests/MFQQVisibleConversationTests.m.in').read_text().replace('/* VISIBILITY_HELPERS */',helpers).replace('/* SELECTION_PREDICATE */',predicate).replace('/* NATIVE_SETTLE */',p[a:b]).replace('/* CURRENT_REQUEST_CONFIRMATION */',entry).replace('/* DOUYIN_CURRENT_CONFIRMATION */',douyinEntry))
 PYCODE

@@ -33,7 +33,7 @@ MF_RUNTIME_FILES = \
 	Runtime/MFLauncherOrbImageStore.m \
 	Runtime/MFLiveObjects.m \
 	Runtime/MFNativeApplicationRouter.m \
-	Runtime/MFExternalApplicationDiagnostics.m
+	Runtime/MFExternalApplicationRouter.m
 
 MF_BARRAGE_FILES = \
 	Barrage/MFAppRegistry.m \
@@ -46,7 +46,7 @@ MF_BARRAGE_FILES = \
 	Barrage/MFBarrageGeometry.c \
 	Barrage/MFBarrageEventBridge.m \
 	Barrage/MFForegroundBarrageClient.m \
-	Barrage/MFAppSceneStatePublisher.m
+	Runtime/MFAppSceneStatePublisher.m
 
 MF_QUICK_REPLY_FILES = \
 	QuickReply/MFNotificationUnreadQueue.m \
@@ -56,9 +56,9 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFNotificationIdentityMaterial.m \
 	QuickReply/MFNotificationIdentityEnvelope.m \
 	QuickReply/MFQQNotificationIdentityActivationPolicy.m \
-	QuickReply/MFQQNotificationServiceIdentityProbe.m \
-	QuickReply/MFQQNotificationServiceProtobufProbe.m \
-	QuickReply/MFWeChatNotificationServiceIdentityProbe.m \
+	QuickReply/MFQQNotificationServiceIdentity.m \
+	QuickReply/MFQQNotificationServiceProtobuf.m \
+	QuickReply/MFWeChatNotificationServiceIdentity.m \
 	QuickReply/MFWeChatNotificationIdentityActivationPolicy.m \
 	QuickReply/MFWeChatLocalNotificationIdentityProducer.m \
 	QuickReply/MFAppShortcutPerformer.m \
@@ -84,7 +84,7 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFWeChatSourceRelativeRouter.m \
 	QuickReply/MFQQDisplayCapabilityRegistry.m \
 	QuickReply/MFQQAvatarParameterBuilder.m \
-	QuickReply/MFQQRemoteNotificationRoutePassiveProbe.m \
+	QuickReply/MFQQRemoteNotificationRoute.m \
 	QuickReply/MFPlatformConversationABIDiagnosticProbe.m \
 	QuickReply/MFQuickReplyPlatform.m \
 	QuickReply/MFQuickReplyRetiredData.m \
@@ -94,7 +94,7 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFPlatformQuickReplyTransport.m \
 	QuickReply/MFPlatformQuickReplyRuntime.m \
 	QuickReply/MFPlatformQuickReplyHookCoordinator.m \
-	QuickReply/MFQuickReplyRuntimeValueProbe.m \
+	QuickReply/MFQuickReplyRuntimeValues.m \
 	QuickReply/MFPlatformObservedABIContracts.m \
 	QuickReply/MFPlatformNativeAccess.m \
 	QuickReply/MFGlobalDockActivationPolicy.c \
@@ -103,9 +103,9 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/MFQuickSessionDockView.m \
 	QuickReply/MFWeChatAvatarProvider.m \
 	QuickReply/MFWeChatNicknameProvider.m \
-	QuickReply/MFWeChatQuickReplyProbe.m \
-	QuickReply/MFWeChatSessionInventoryProbe.m \
-	QuickReply/MFWeChatUnreadEventProbe.m
+	QuickReply/MFWeChatQuickReplyEntry.m \
+	QuickReply/MFWeChatSessionInventory.m \
+	QuickReply/MFWeChatUnreadEvents.m
 
 MF_SMALL_WINDOW_CORE_FILES = \
 	SmallWindow/Core/MFSmallWindowState.c \
@@ -179,7 +179,7 @@ MF_SMALL_WINDOW_PRESENTATION_FILES = \
 	SmallWindow/Presentation/MFSceneSurfaceContainerView.m \
 	SmallWindow/Presentation/MFPassThroughWindow.m \
 	SmallWindow/Presentation/MFKeyboardCarrierController.m \
-	SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m \
+	SmallWindow/Presentation/MFSmallWindowSurfaceReader.m \
 	SmallWindow/Presentation/MFSmallWindowShellPresenter.m \
 	SmallWindow/Presentation/MFWorkspaceVisualTransferMonitor.m
 
@@ -189,7 +189,7 @@ MF_SMALL_WINDOW_INTERACTION_FILES = \
 	SmallWindow/Interaction/MFHomeGestureContinuation.m \
 	SmallWindow/Interaction/MFSmallWindowAppCatalog.m \
 	SmallWindow/Interaction/MFSmallWindowQuickItem.m \
-	SmallWindow/Interaction/MFSmallWindowFunctionCatalog.m \
+	Runtime/MFSmallWindowFunctionCatalog.m \
 	SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m \
 	SmallWindow/Interaction/MFSmallWindowMorePanelController.m \
 	SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m \
@@ -198,7 +198,7 @@ MF_SMALL_WINDOW_INTERACTION_FILES = \
 	SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m \
 	SmallWindow/Interaction/MFLauncherVisibilityLog.m \
 	SmallWindow/Interaction/MFSmallWindowLauncherController.m \
-	SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m \
+	SmallWindow/Interaction/MFNotificationIdentityCandidates.m \
 	SmallWindow/Interaction/MFNotificationBannerDismissal.m \
 	SmallWindow/Interaction/MFNotificationConversationLookup.m \
 	SmallWindow/Interaction/MFNotificationSmallWindowController.m
@@ -211,6 +211,7 @@ MF_SMALL_WINDOW_SERVICE_FILES = \
 	SmallWindow/Service/MFSmallWindowWorker.m \
 	SmallWindow/Service/MFSmallWindowWorkerExecution.m \
 	SmallWindow/Service/MFLandscapeHorizontalResetRequest.m \
+	SmallWindow/Service/MFSmallWindowComposition.m \
 	SmallWindow/Service/MFSmallWindowService.m
 
 MeiFlow_FILES = \

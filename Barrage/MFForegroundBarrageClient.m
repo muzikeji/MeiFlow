@@ -3,7 +3,7 @@
 #import <UIKit/UIKit.h>
 
 #import "../Runtime/MFSceneHostSelection.h"
-#import "MFAppSceneStatePublisher.h"
+#import "../Runtime/MFAppSceneStatePublisher.h"
 #import "MFBarrageEventBridge.h"
 #import "MFBarrageController.h"
 #import "MFNotificationEvent.h"

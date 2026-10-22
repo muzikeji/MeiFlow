@@ -323,7 +323,7 @@ contains "$MF_LAUNCHER" "MFSmallWindowBundleIdentifierFromQuickItemIdentifier" \
     "typed App selection parsing is missing"
 contains "$MF_LAUNCHER" "MFSmallWindowFunctionIdentifierFromQuickItemIdentifier" \
     "typed Function selection parsing is missing"
-contains "$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowFunctionCatalog.m" 'URL:@"weixin://scanqrcode/"' \
+contains "$MF_PROJECT_DIR/Runtime/MFSmallWindowFunctionCatalog.m" 'URL:@"weixin://scanqrcode/"' \
     "verified WeChat Scan URL entry is missing"
 contains "$MF_LAUNCHER" "MFSmallWindowFunctionSpecForIdentifier(functionIdentifier)" \
     "functions must resolve through the shared function catalog"

@@ -121,7 +121,7 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
     dispatch_async(queue, ^{
         NSError *error = nil;
         BOOL saved = MFDouyinInventoryCacheSave(directory, keyID, items, &error);
-        NSLog(@"[MeiFlow] douyin-inventory-cache event=saved items=%lu saved=%d reason=%ld fileLeavesProcess=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] douyin-inventory-cache event=saved items=%lu saved=%d reason=%ld fileLeavesProcess=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
               (unsigned long)items.count, saved, (long)error.code);
     });
 }
@@ -258,7 +258,7 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
     }
                          settled:^(uint64_t revision, NSUInteger mappingCount,
                                    BOOL accepted, BOOL current, NSString *reason) {
-        NSLog(@"[MeiFlow] douyin-live-display event=publish-completed revision=%llu items=%lu skipped=%lu mappings=%lu accepted=%d current=%d activationAvailable=%lu reason=%@ storeWrite=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] douyin-live-display event=publish-completed revision=%llu items=%lu skipped=%lu mappings=%lu accepted=%d current=%d activationAvailable=%lu reason=%@ storeWrite=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
               (unsigned long long)revision,
               (unsigned long)submittedItemCount, (unsigned long)skippedCount,
               (unsigned long)mappingCount, accepted, current,

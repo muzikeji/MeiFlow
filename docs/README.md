@@ -10,7 +10,8 @@
 | [ARCHITECTURE](ARCHITECTURE.md) | 交付物、`%ctor` 分派、目录职责、IPC 端口表、持久化、SmallWindow / QuickReply / Barrage 结构与主流程、依赖 |
 | [BUSINESS-CONTRACTS](BUSINESS-CONTRACTS.md) | 用户能力、入口、设置键、规则与限制、隐私数据（`tests/MFSettingsLayoutTests.sh` 校验其中的设置键） |
 | [2026-10-21 审查](AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md) | 实际进程拓扑、规模、文档不符项、上一轮问题状态、解耦、重复逻辑、业务偏差、缺陷与死代码、优化方案（取代 2026-10-19 审查，旧文可用 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md` 读取，更早的 2026-10-16 审查用 `git show 07827e3:docs/AUDIT-2026-10-16-CODE-REVIEW.md`；编号 D / R / B / F / M 与旧审查连续） |
-| [DEVELOPMENT](DEVELOPMENT.md) | 待办优先级与验收标准 |
+| [DEVELOPMENT](DEVELOPMENT.md) | 当前状态、待办优先级与验收标准 |
+| [HISTORY](HISTORY.md) | 404 起的逐包记录：版本、内容、验收要点（2026-10-22 从 DEVELOPMENT 搬出） |
 | [BASELINE](BASELINE.md) | 版本、source SHA、构建与测试统计 |
 | [CONSTRAINTS](CONSTRAINTS.md) | 跨版本长期约束 |
 | [PITFALLS](PITFALLS.md) | 已知失败方向与禁止回退的路线 |
@@ -36,4 +37,4 @@ git ls-tree -r --name-only 7f9e8e8 docs/history
 2. 引用代码用“文件 + 函数 / 方法名”，不写行号。
 3. 文中的数量必须能用 BASELINE 或审查报告 §11 的命令复算（`tools/audit_current_architecture.py`、`tools/audit_coupling.py`、`tools/audit_tests.py`）。
 4. 测试要标明层级：编译并执行真实代码 / 自建模型 / 源码文本检查。
-5. 一次性的发布记录、排查记录写进提交说明或 PITFALLS，不再新增独立文件。
+5. 出包在 HISTORY 加一行；一次性的排查记录写进提交说明或 PITFALLS，不再新增独立文件。

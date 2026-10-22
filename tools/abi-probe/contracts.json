@@ -208,7 +208,7 @@
    "SmallWindow/Core/MFSmallWindowServiceSupport.m"
   ],
   "SBMainWorkspace": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFSystemPresentationDiagnostics.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
@@ -253,7 +253,7 @@
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
   ],
   "SBWorkspaceApplicationSceneTransitionContext": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFSystemPresentationDiagnostics.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
@@ -270,13 +270,13 @@
    "Tweak.xm"
   ],
   "UIApplicationDidChangeStatusBarOrientationNotification": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "UIApplicationIsExtension": [
    "SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m"
   ],
   "UIApplicationLaunchOptionsSourceApplicationKey": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m"
   ],
   "UIApplicationSceneDeactivationManager": [
@@ -497,25 +497,25 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "_executeApplicationTransitionRequest:": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "_frontMostAppOrientation": [
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
   ],
   "_handleOpenApplicationRequest:options:activationSettings:origin:withResult:": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m"
   ],
   "_handleTrustedOpenRequestForApplication:options:activationSettings:origin:withResult:": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m"
   ],
   "_handleUntrustedOpenRequestForApplication:options:activationSettings:origin:withResult:": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m"
   ],
   "_handleUserActionRequest:options:activationSettings:origin:withResult:": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "_hasPausedEnoughForFlyIn": [
    "SmallWindow/Interaction/MFHomeGestureContinuation.m"
@@ -528,7 +528,8 @@
   ],
   "_isLegacy": [
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
-   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
+   "SmallWindow/Scene/MFSceneSessionRuntimeProbe.m"
   ],
   "_isPresentedBannerBeingDragged": [
    "SmallWindow/Interaction/MFNotificationBannerDismissal.m"
@@ -543,7 +544,7 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "_openURLCore:display:animating:activationSettings:origin:withResult:": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "_prepareScenesForTransition": [
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
@@ -558,8 +559,8 @@
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
   ],
   "_scene": [
-   "Barrage/MFAppSceneStatePublisher.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFKeyboardClientRuntime.m"
   ],
   "_sceneView": [
@@ -593,7 +594,7 @@
    "QuickReply/MFQuickReplyPseudonymKeyMaterial.m"
   ],
   "absent": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "accepted": [
    "QuickReply/MFPlatformQuickReplyTransport.m",
@@ -625,7 +626,7 @@
    "QuickReply/MFPlatformQuickReplyTransport.m"
   ],
   "acme": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "acquireSystemGestureDisableAssertion": [
    "SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m"
@@ -636,17 +637,17 @@
    "SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m"
   ],
   "action": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m",
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
    "SmallWindow/Service/MFSmallWindowService+RoleInteraction.inc"
   ],
   "actionCount": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFNativeApplicationRouter.m",
    "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m"
   ],
   "actions": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m"
   ],
@@ -667,11 +668,11 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "activatingEntity": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
   ],
   "activatingEntityPresent": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "activation": [
    "QuickReply/MFPlatformQuickReplyTransport.m",
@@ -693,14 +694,14 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "activationSettingsCopied": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "activationState": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "active": [
-   "Barrage/MFAppSceneStatePublisher.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFInterprocessBridgeCore.m",
    "Runtime/MFKeyboardClientRuntime.m",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
@@ -854,7 +855,7 @@
   ],
   "activeUserContext": [
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "activityMode": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -938,15 +939,15 @@
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFDouyinRuntimeCapability.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFQQNotificationServiceProtobufProbe.m",
+   "QuickReply/MFQQNotificationServiceProtobuf.m",
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m",
    "SmallWindow/Core/MFSmallWindowRequestOutcome.m",
    "SmallWindow/Interaction/MFNotificationSmallWindowController.m"
   ],
   "affineFitError": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "affineTransform": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
@@ -988,7 +989,7 @@
   ],
   "allContexts": [
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "alloc": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -1039,6 +1040,9 @@
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
+  "angleContract": [
+   "SmallWindow/Scene/MFExistingSceneSessionProvider.m"
+  ],
   "angleFromHostReferenceUprightDirection": [
    "SmallWindow/Scene/MFColdSceneOrientation.m",
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
@@ -1060,10 +1064,10 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "animated": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "animationDisabled": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m"
   ],
   "animationSettings": [
@@ -1112,12 +1116,12 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "appex": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
    "QuickReply/MFQuickReplyPlatform.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "application": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFNativeApplicationRouter.m",
    "SmallWindow/Interaction/MFSmallWindowMorePanelController.m",
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
@@ -1138,7 +1142,7 @@
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
   ],
   "applicationContext": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFNativeApplicationRouter.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
@@ -1154,7 +1158,7 @@
    "SmallWindow/Interaction/MFSmallWindowMorePanelController.m"
   ],
   "applicationDidBecomeActive:": [
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "applicationDisplayItemWithBundleIdentifier:sceneIdentifier:": [
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
@@ -1185,7 +1189,7 @@
    "SmallWindow/Geometry/MFSmallWindowInstalledOrientationPolicy.m"
   ],
   "applicationSceneEntities": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFNativeApplicationRouter.m",
    "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m"
   ],
@@ -1275,14 +1279,14 @@
    "SmallWindow/Interaction/MFSmallWindowMorePanelController.m"
   ],
   "aps": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "arbiter": [
    "SmallWindow/Scene/MFSceneOrientationSystemObserver.m"
   ],
   "argumentCount": [
-   "QuickReply/MFWeChatQuickReplyProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
+   "QuickReply/MFWeChatQuickReplyEntry.m",
+   "QuickReply/MFWeChatSessionInventory.m",
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
   ],
   "argumentCountMatches": [
@@ -1293,8 +1297,8 @@
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
    "QuickReply/MFPlatformObservedABIContracts.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m"
   ],
   "argumentsMatch": [
@@ -1302,11 +1306,11 @@
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFDouyinRuntimeCapability.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "argumentsMutated": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m",
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m",
@@ -1319,8 +1323,8 @@
    "SmallWindow/Interaction/MFHomeGestureContinuation.m"
   ],
   "array": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "aspect": [
    "SmallWindow/Geometry/MFSmallWindowInstalledOrientationPolicy.m",
@@ -1448,9 +1452,9 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "attached": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
    "QuickReply/MFWeChatLocalNotificationIdentityProducer.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "attachmentEnvelopeBounds": [
@@ -1479,7 +1483,7 @@
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m"
   ],
   "attributes": [
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "authenticatedUnlockGraceActive": [
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
@@ -1524,15 +1528,15 @@
    "Runtime/MFAppLifecycleDiagnostics.m"
   ],
   "available": [
-   "Barrage/MFAppSceneStatePublisher.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m",
+   "QuickReply/MFWeChatQuickReplyEntry.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFPresentationContinuityDiagnostics.h",
    "SmallWindow/Core/MFSmallWindowServiceSupport.m",
    "SmallWindow/Interaction/MFHomeGestureContinuation.m",
    "SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m",
    "SmallWindow/Presentation/MFKeyboardCarrierController.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
@@ -1631,7 +1635,7 @@
    "SmallWindow/Interaction/MFSmallWindowMorePanelController.m"
   ],
   "background": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m"
   ],
@@ -1673,6 +1677,9 @@
   "backgroundedSetterSucceeded": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneSystemBackgroundTransition.m"
+  ],
+  "backgroundedSetterUsed": [
+   "SmallWindow/Scene/MFExistingSceneSessionProvider.m"
   ],
   "banner": [
    "SmallWindow/Interaction/MFNotificationBannerDismissal.m"
@@ -1918,7 +1925,7 @@
   "bounds": [
    "Runtime/MFAppLifecycleDiagnostics.m",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m",
@@ -1972,20 +1979,17 @@
   ],
   "bulletin": [
    "Barrage/MFBarrageSpringBoardPipeline.m",
-   "QuickReply/MFNotificationIdentityEnvelope.m",
-   "SmallWindow/Interaction/MFNotificationSmallWindowController.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "QuickReply/MFNotificationObjectGraph.h",
+   "SmallWindow/Interaction/MFNotificationSmallWindowController.m"
   ],
   "bulletinID": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "bulletinRequest": [
-   "QuickReply/MFNotificationIdentityEnvelope.m",
-   "SmallWindow/Interaction/MFNotificationSmallWindowController.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "QuickReply/MFNotificationObjectGraph.h"
   ],
   "bulletinid": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "bundle": [
    "QuickReply/MFNotificationUnreadQueue.m",
@@ -2004,11 +2008,11 @@
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m"
   ],
   "bundleIdentifier": [
-   "Barrage/MFAppSceneStatePublisher.m",
    "QuickReply/MFPlatformQuickReplyTransport.m",
    "QuickReply/MFQQBlacklistLivePreview.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFAppSceneStatePublisher.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFInterprocessBridgeCore.m",
    "Runtime/MFKeyboardClientRuntime.m",
    "Runtime/MFNativeApplicationRouter.m",
@@ -2214,7 +2218,7 @@
    "SmallWindow/Interaction/MFFullscreenShrinkGestureRecognizer.m"
   ],
   "candidateFingerprints": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "candidateHost": [
    "SmallWindow/Presentation/MFKeyboardCarrierController.m"
@@ -2224,7 +2228,7 @@
    "SmallWindow/Service/MFSmallWindowService+Reporting.inc"
   ],
   "candidateLayerClasses": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m",
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
@@ -2242,8 +2246,8 @@
   ],
   "candidateShapes": [
    "SmallWindow/Interaction/MFNotificationConversationLookup.m",
-   "SmallWindow/Interaction/MFNotificationSmallWindowController.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m",
+   "SmallWindow/Interaction/MFNotificationSmallWindowController.m"
   ],
   "candidateSide": [
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
@@ -2252,10 +2256,10 @@
   "candidateTokens": [
    "QuickReply/MFPlatformQuickReplyTransport.m",
    "SmallWindow/Interaction/MFNotificationConversationLookup.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "candidateViewClasses": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m",
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
@@ -2279,15 +2283,15 @@
    "SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
   ],
   "captureStable": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "captured": [
    "SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc",
    "SmallWindow/Service/MFSmallWindowService+UnderlayHandoff.inc"
   ],
   "capturedAt": [
-   "Barrage/MFAppSceneStatePublisher.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFInterprocessBridgeCore.m",
    "Runtime/MFKeyboardClientRuntime.m",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
@@ -2296,7 +2300,6 @@
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m",
    "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m",
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m",
-   "SmallWindow/Service/MFSmallWindowService+Lifecycle.inc",
    "SmallWindow/Service/MFSmallWindowService+Reporting.inc",
    "SmallWindow/Service/MFSmallWindowService+Router.inc"
   ],
@@ -2322,25 +2325,25 @@
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
   ],
   "category": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "categoryID": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "categoryIdentifier": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "categoryid": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "chain": [
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "chainDepth": [
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "chainTruncated": [
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "challenge": [
    "QuickReply/MFNotificationUnreadQueue.m"
@@ -2364,7 +2367,7 @@
   ],
   "chat": [
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "chatArray": [
    "QuickReply/MFDouyinQuickReplyAdapter.inc",
@@ -2388,10 +2391,10 @@
    "QuickReply/MFPlatformObservedABIContracts.m"
   ],
   "chatID": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "chatId": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "chatList": [
    "QuickReply/MFDouyinQuickReplyAdapter+Selection.inc",
@@ -2403,11 +2406,11 @@
    "QuickReply/MFPlatformQuickReplyRuntime.m",
    "QuickReply/MFQQAvatarProductionLoader.inc",
    "QuickReply/MFQQDisplayCapabilityRegistry.m",
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
    "QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
   ],
   "chatid": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "circle": [
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
@@ -2420,15 +2423,15 @@
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
    "QuickReply/MFPlatformObservedABIContracts.m",
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatQuickReplyEntry.m",
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
    "Runtime/MFSystemPresentationDiagnostics.m",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
@@ -2447,7 +2450,7 @@
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
   ],
   "classContracts": [
@@ -2461,8 +2464,8 @@
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
    "QuickReply/MFPlatformObservedABIContracts.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "classMethods": [
    "Runtime/MFSystemPresentationDiagnostics.m"
@@ -2701,7 +2704,7 @@
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
   ],
   "colonCount": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "commandIsSelector": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
@@ -2734,9 +2737,9 @@
    "QuickReply/MFPlatformQuickReplyRuntime.m",
    "QuickReply/MFQQQuickReplyAdapter+Topology.inc",
    "QuickReply/MFWeChatLocalNotificationIdentityProducer.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "Runtime/MFLiveObjects.h",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
+   "Runtime/MFLiveObjects.m",
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m",
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m",
@@ -2817,7 +2820,7 @@
    "SmallWindow/Service/MFSmallWindowService+UnderlayHandoff.inc"
   ],
   "consistent": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "constrained": [
    "SmallWindow/Geometry/MFSmallWindowInstalledOrientationPolicy.m",
@@ -2834,7 +2837,7 @@
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
    "QuickReply/MFQQQuickReplyAdapter+Inventory.inc",
    "QuickReply/MFWeChatLiveDisplayProducer.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "contactID": [
    "QuickReply/MFPlatformQuickReplyRuntime.m",
@@ -2861,11 +2864,9 @@
    "SmallWindow/Service/MFSmallWindowService+Reporting.inc"
   ],
   "content": [
-   "QuickReply/MFNotificationIdentityEnvelope.m",
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
+   "QuickReply/MFNotificationObjectGraph.h",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
    "QuickReply/MFWeChatLocalNotificationIdentityProducer.m",
-   "SmallWindow/Interaction/MFNotificationSmallWindowController.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "contentAfter": [
@@ -2884,7 +2885,7 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "contentLayout": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFInterprocessBridgeCore.m",
    "SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
   ],
@@ -2924,7 +2925,7 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "contentsAvailable": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m"
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m"
   ],
   "contentsLayerCount": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
@@ -2932,9 +2933,9 @@
   "context": [
    "QuickReply/MFNotificationIdentityEnvelope.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFNativeApplicationRouter.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m",
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m",
@@ -2944,16 +2945,16 @@
    "SmallWindow/Service/MFSmallWindowService+Reporting.inc"
   ],
   "contextBundle": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "contextByUin:": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "contextCallbackGeneration": [
    "SmallWindow/Service/MFSmallWindowWorker.m"
   ],
   "contextClass": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m"
   ],
   "contextHostRevealed": [
@@ -3001,10 +3002,10 @@
   "contract": [
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
    "QuickReply/MFQQQuickReplyAdapter+Inventory.inc",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatSessionInventory.m",
    "SmallWindow/Geometry/MFSmallWindowShellInputContractPolicy.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
    "SmallWindow/Service/MFSmallWindowService+RoleContracts.inc",
@@ -3096,7 +3097,7 @@
    "QuickReply/MFDouyinQuickReplyAdapter.inc",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
    "QuickReply/MFPlatformObservedABIContracts.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "conversationDataSource:didLoadAllConversations:": [
    "QuickReply/MFPlatformObservedABIContracts.m",
@@ -3114,10 +3115,10 @@
    "QuickReply/MFDouyinQuickReplyAdapter.inc",
    "QuickReply/MFPlatformQuickReplyRuntime.m",
    "QuickReply/MFQuickReplyUnreadPipeline.inc",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "conversationId": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "conversationIdentifier": [
    "SmallWindow/Service/MFSmallWindowService+Router.inc"
@@ -3128,7 +3129,7 @@
    "QuickReply/MFDouyinQuickReplyAdapter.inc"
   ],
   "conversationid": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "conversion": [
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
@@ -3215,9 +3216,6 @@
   "createRequestWithOptions:displayConfiguration:": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
-  "created": [
-   "QuickReply/MFWeChatLiveDisplayProducer.m"
-  ],
   "createdAt": [
    "Runtime/MFNativeApplicationRouter.m",
    "Runtime/MFSystemPresentationDiagnostics.m"
@@ -3247,7 +3245,7 @@
   ],
   "currentContext": [
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "currentDisplayBounds": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -3313,11 +3311,11 @@
    "QuickReply/MFPlatformQuickReplyRuntime.m"
   ],
   "dashCount": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "data": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m",
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m",
    "Runtime/MFPresentationContinuityDiagnostics.h"
   ],
@@ -3365,10 +3363,10 @@
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m"
   ],
   "decimal": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "decimalRunLengths": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "decisionLandscape": [
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
@@ -3395,7 +3393,7 @@
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
   ],
   "defaultAction": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "defaultAvatarPlaceholder": [
    "QuickReply/MFQuickReplyAvatarPipeline.inc"
@@ -3403,12 +3401,12 @@
   "defaultCenter": [
    "QuickReply/MFWeChatContextProvider.m",
    "QuickReply/MFWeChatDisplayCapabilityRegistry.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m",
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "defaultManager": [
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "defaultPresentationContext": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
@@ -3423,7 +3421,7 @@
    "SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m"
   ],
   "defaultaction": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "deferredReflowPending": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
@@ -3445,14 +3443,15 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "delaySeconds": [
-   "SmallWindow/Interaction/MFFullscreenShrinkGestureRecognizer.m"
+   "SmallWindow/Interaction/MFFullscreenShrinkGestureRecognizer.m",
+   "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "delegate": [
    "SmallWindow/Scene/MFSceneOrientationSystemObserver.m"
   ],
   "delegateClass": [
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m"
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m"
   ],
   "deliveredOnMainThread": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
@@ -3460,15 +3459,15 @@
   "depth": [
    "QuickReply/MFNotificationIdentityEnvelope.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "descendantLayerCount": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
   "descendantViewCount": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
   "description": [
@@ -3486,7 +3485,7 @@
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
   ],
   "detached": [
-   "Runtime/MFLiveObjects.h",
+   "Runtime/MFLiveObjects.m",
    "SmallWindow/Core/MFSmallWindowServiceSupport.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
@@ -3498,12 +3497,11 @@
    "SmallWindow/Core/MFSmallWindowServiceSupport.m",
    "SmallWindow/Interaction/MFSmallWindowMorePanelController.m",
    "SmallWindow/Service/MFSmallWindowEnvironment.m",
-   "SmallWindow/Service/MFSmallWindowService+Lifecycle.inc",
    "SmallWindow/Service/MFSmallWindowService+OpenFailure.inc",
    "SmallWindow/Service/MFSmallWindowService+Reporting.inc"
   ],
   "determinant": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m"
   ],
   "diag": [
@@ -3518,14 +3516,14 @@
   "diagnosticExpectedOffset": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "diagnosticExpectedOffsetPresent": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "diagnosticOffset": [
    "QuickReply/MFABICapabilityResolver.m"
@@ -3547,16 +3545,16 @@
    "SmallWindow/Service/MFSmallWindowService+RoleContracts.inc"
   ],
   "dictionary": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m",
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m",
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "didMoveToWindow": [
    "Tweak.xm (hook)"
   ],
   "didReceiveNotificationRequest:withContentHandler:": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "diffIdentifier": [
    "QuickReply/MFPlatformObservedABIContracts.m",
@@ -3564,7 +3562,7 @@
    "QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
   ],
   "digitOnly": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "direct": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m",
@@ -3576,8 +3574,8 @@
   "directDispatchMatches": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "directExistingSceneContractAvailable": [
    "SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
@@ -3594,8 +3592,8 @@
   "directImplementationPresent": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "directNativeSceneViewHost": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
@@ -3612,8 +3610,8 @@
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "directRemoteSurfaceContractVerified": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
@@ -3648,8 +3646,8 @@
   "dispatchImplementationPresent": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "display": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
@@ -3835,14 +3833,11 @@
   "douyin": [
    "QuickReply/MFDouyinQuickReplyAdapter+Live.inc",
    "QuickReply/MFDouyinQuickReplyAdapter.inc",
-   "QuickReply/MFPlatformQuickReplyHookCoordinator.m",
    "QuickReply/MFPlatformQuickReplyRuntime.m",
    "QuickReply/MFPlatformQuickReplyTransport.m",
    "QuickReply/MFQuickReplyActivationPipeline.inc",
    "QuickReply/MFQuickReplyAvatarPipeline.inc",
-   "QuickReply/MFQuickReplyPlatform.m",
-   "SmallWindow/Interaction/MFNotificationConversationLookup.m",
-   "SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+   "QuickReply/MFQuickReplyPlatform.m"
   ],
   "drawable": [
    "SmallWindow/Scene/MFWorkspaceVisualHandoff.m"
@@ -3970,9 +3965,9 @@
    "SmallWindow/Scene/MFSceneOrientationSystemObserver.m"
   ],
   "empty": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
    "QuickReply/MFQuickReplyAvatarPipeline.inc",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "en_US_POSIX": [
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
@@ -3994,17 +3989,17 @@
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
   ],
   "entity": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
   ],
   "entityClass": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "entityCount": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "entityInitializerPolicy": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -4084,12 +4079,11 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "event": [
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
    "SmallWindow/Core/MFSmallWindowServiceSupport.m",
    "SmallWindow/Scene/MFSceneOrientationSystemObserver.m",
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m",
-   "SmallWindow/Service/MFSmallWindowService+Lifecycle.inc",
    "SmallWindow/Service/MFSmallWindowService+Reporting.inc"
   ],
   "eventAttempt": [
@@ -4132,7 +4126,7 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "evidenceSource": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m"
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m"
   ],
   "exact": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -4276,11 +4270,11 @@
    "SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
   ],
   "exception": [
-   "Barrage/MFAppSceneStatePublisher.m",
    "QuickReply/MFDouyinQuickReplyAdapter.inc",
    "QuickReply/MFQQAvatarProductionLoader.inc",
    "QuickReply/MFWeChatLocalNotificationIdentityProducer.m",
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m",
    "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m",
    "SmallWindow/Scene/MFWorkspaceVisualHandoff.m"
@@ -4365,6 +4359,12 @@
   "existingProcessClass": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
+  "existingProcessRunning": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
+  "existingProcessRunningReadable": [
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
   "existingProcessToken": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
@@ -4395,8 +4395,8 @@
   "expectedArguments": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "expectedBundleIdentifier": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -4450,8 +4450,8 @@
   "expectedImage": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "expectedInputContract": [
    "SmallWindow/Service/MFSmallWindowService+RoleContracts.inc"
@@ -4465,8 +4465,8 @@
   "expectedOwner": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "expectedPresentation": [
    "SmallWindow/Service/MFSmallWindowService+RoleContracts.inc"
@@ -4525,8 +4525,8 @@
   "expectedTypes": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m",
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
   ],
   "expectedUnderlay": [
@@ -4655,11 +4655,11 @@
    "QuickReply/MFPlatformQuickReplyTransport.m"
   ],
   "field": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "fields": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "file": [
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
@@ -4671,7 +4671,7 @@
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
   ],
   "fillsScene": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "filterContract": [
    "SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m"
@@ -4686,7 +4686,7 @@
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
   "fingerprint": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "finished": [
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m",
@@ -4833,14 +4833,14 @@
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
   ],
   "forwardInvocation:": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "forwardingTargetAvailable": [
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
   ],
   "frame": [
    "Runtime/MFAppLifecycleDiagnostics.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Scene/MFColdSceneOrientation.m",
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
@@ -4878,10 +4878,10 @@
    "SmallWindow/Service/MFSmallWindowService.m"
   ],
   "friendUin": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "frienduin": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "fromEnvironmentMode": [
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
@@ -4898,19 +4898,19 @@
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
   ],
   "fromUIN": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "fromUin": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "fromUser": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "fromUserName": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "fromuser": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "frontBoardSceneFactoryOwnership": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -5121,7 +5121,7 @@
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m"
   ],
   "geometryGeneration": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFInterprocessBridgeCore.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
    "SmallWindow/Service/MFSmallWindowService+Lifecycle.inc",
@@ -5172,12 +5172,12 @@
    "QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
   ],
   "getContactByName:": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "getContactHeadImage": [
    "QuickReply/MFWeChatAvatarProvider.m",
    "QuickReply/MFWeChatDisplayCapabilityRegistry.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "getLazyIcon": [
    "Tweak.xm (hook)"
@@ -5189,8 +5189,8 @@
   ],
   "getService:": [
    "QuickReply/MFWeChatDisplayCapabilityRegistry.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m",
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "getShowedImage": [
    "QuickReply/MFPlatformObservedABIContracts.m",
@@ -5198,8 +5198,8 @@
    "QuickReply/MFQQDisplayCapabilityRegistry.m"
   ],
   "getUnreadCountInSession:": [
-   "QuickReply/MFWeChatQuickReplyProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m",
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "getterArguments": [
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m"
@@ -5255,14 +5255,14 @@
    "SmallWindow/Interaction/MFSmallWindowMorePanelController.m"
   ],
   "groupCode": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "groupCount": [
    "SmallWindow/Interaction/MFSmallWindowMorePanelController.m"
   ],
   "groupcode": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "handle": [
    "QuickReply/MFQuickReplyUnreadPipeline.inc",
@@ -5273,7 +5273,7 @@
    "SmallWindow/Service/MFSmallWindowService+NativeApplication.inc"
   ],
   "handleAppDiagnosticPulse:": [
-   "SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
+   "SmallWindow/Service/MFSmallWindowComposition.m"
   ],
   "handleAvatarTap:": [
    "QuickReply/MFQuickSessionDockView.m"
@@ -5313,7 +5313,7 @@
    "SmallWindow/Presentation/MFKeyboardCarrierController.m"
   ],
   "handleForegroundDisplayStateDidChangeNotification:": [
-   "SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
+   "SmallWindow/Service/MFSmallWindowComposition.m"
   ],
   "handleFullscreenShrinkGesture:": [
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
@@ -5335,7 +5335,7 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "handleNotificationContent:userInfo:contentHandler:": [
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "handleOverlayTap:": [
    "Barrage/MFBarrageController.m"
@@ -5528,7 +5528,7 @@
    "QuickReply/MFPlatformQuickReplyTransport.m"
   ],
   "hasControlCharacters": [
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "hasCoordinator": [
    "SmallWindow/Core/MFSmallWindowSessionContext.m",
@@ -5591,7 +5591,7 @@
    "QuickReply/MFQuickSessionDockCoordinator.m",
    "QuickReply/MFWeChatLiveDisplayItemBuilder.m",
    "QuickReply/MFWeChatLiveDisplayProducer.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "hasWorkspaceFullRetainedSession": [
    "SmallWindow/Core/MFSmallWindowSessionContext.m"
@@ -5603,7 +5603,7 @@
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
   ],
   "height": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFInterprocessBridgeCore.m",
    "Runtime/MFKeyboardClientRuntime.m",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
@@ -5626,7 +5626,7 @@
   "hidden": [
    "Runtime/MFAppClientPolicy.h",
    "SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Service/MFSmallWindowEnvironment.m",
    "SmallWindow/Service/MFSmallWindowService+Diagnostics.inc"
   ],
@@ -5954,7 +5954,7 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "https": [
-   "QuickReply/MFQuickReplyRuntimeValueProbe.m"
+   "QuickReply/MFQuickReplyRuntimeValues.m"
   ],
   "icon": [
    "QuickReply/MFDouyinQuickReplyAdapter.inc",
@@ -5971,15 +5971,15 @@
    "SmallWindow/Interaction/MFNotificationBannerDismissal.m"
   ],
   "identifier": [
-   "Barrage/MFAppSceneStatePublisher.m",
    "QuickReply/MFDouyinQuickReplyAdapter.inc",
    "QuickReply/MFPlatformObservedABIContracts.m",
    "QuickReply/MFWeChatLocalNotificationIdentityProducer.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFKeyboardClientRuntime.m",
    "Runtime/MFLandscapeHorizontalReset.h",
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m",
    "SmallWindow/Interaction/MFSmallWindowMorePanelController.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m",
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneOrientationSystemObserver.m",
@@ -6086,8 +6086,8 @@
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
    "QuickReply/MFPlatformObservedABIContracts.m",
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m",
    "Runtime/MFSystemPresentationDiagnostics.m",
    "SmallWindow/Scene/MFSceneOrientationSystemObserver.m"
   ],
@@ -6096,20 +6096,20 @@
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFDouyinRuntimeCapability.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "imagePolicy": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "imageResolved": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "immediateSceneClass": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -6123,13 +6123,13 @@
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
   ],
   "implementationImage": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "implementationOffset": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "implementationOffsetKnown": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "implementationOwnerClass": [
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
@@ -6180,7 +6180,7 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "initWithContext:": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "initWithProcessIdentity:executionContextProvider:": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -6230,7 +6230,7 @@
    "SmallWindow/Presentation/MFKeyboardCarrierController.m"
   ],
   "input": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "inputAlreadyRevoked": [
    "SmallWindow/Service/MFSmallWindowService+ExternalHandoff.inc"
@@ -6331,7 +6331,7 @@
    "SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
   ],
   "interfaceOrientation": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFInterprocessBridgeCore.m",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
    "SmallWindow/Scene/MFColdSceneOrientation.m",
@@ -6376,7 +6376,7 @@
   "internalUsername": [
    "QuickReply/MFWeChatLiveDisplayItemBuilder.m",
    "QuickReply/MFWeChatLiveDisplayProducer.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "interrupt": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -6398,7 +6398,7 @@
    "SmallWindow/Service/MFSmallWindowService+Router.inc"
   ],
   "invalidDecimal": [
-   "QuickReply/MFQQNotificationServiceProtobufProbe.m"
+   "QuickReply/MFQQNotificationServiceProtobuf.m"
   ],
   "invalidate": [
    "SmallWindow/Interaction/MFFullscreenShrinkGestureRecognizer.m",
@@ -6461,7 +6461,7 @@
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
   ],
   "isBrandContact": [
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "isC2C": [
    "QuickReply/MFQQAvatarParameterBuilder.m"
@@ -6471,10 +6471,10 @@
   ],
   "isChatSession": [
    "QuickReply/MFWeChatDisplayCapabilityRegistry.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "isChatroom": [
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "isFinishedLoadFirstPageData": [
    "QuickReply/MFDouyinQuickReplyAdapter.inc",
@@ -6495,15 +6495,15 @@
    "QuickReply/MFQuickReplyUnreadPipeline.inc"
   ],
   "isGroup": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "isHidden": [
    "QuickReply/MFWeChatDisplayCapabilityRegistry.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "isInChatBox": [
    "QuickReply/MFWeChatDisplayCapabilityRegistry.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "isInstalled": [
    "SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m"
@@ -6515,14 +6515,16 @@
    "SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m"
   ],
   "isLegacy": [
-   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+   "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
+   "SmallWindow/Scene/MFSceneSessionRuntimeProbe.m"
   ],
   "isLocked": [
    "SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m",
    "SmallWindow/Service/MFSystemLockState.m"
   ],
   "isOpenIMChatroom": [
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "isPlaceholder": [
    "SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m"
@@ -6604,13 +6606,13 @@
   ],
   "jumpToAIOVC:originType:": [
    "QuickReply/MFPlatformQuickReplyRuntime.m",
-   "QuickReply/MFQQRemoteNotificationRoutePassiveProbe.m"
+   "QuickReply/MFQQRemoteNotificationRoute.m"
   ],
   "jumpToAIOVC:originType:bodyContent:": [
-   "QuickReply/MFQQRemoteNotificationRoutePassiveProbe.m"
+   "QuickReply/MFQQRemoteNotificationRoute.m"
   ],
   "jumpToAIOVC:originType:bodyContent:userInfo:": [
-   "QuickReply/MFQQRemoteNotificationRoutePassiveProbe.m"
+   "QuickReply/MFQQRemoteNotificationRoute.m"
   ],
   "jumpToGroupAIOVCWithGroupCode:originType:jumpGroupGuild:bodyContent:userInfo:": [
    "QuickReply/MFPlatformQuickReplyRuntime.m"
@@ -6650,21 +6652,21 @@
    "Runtime/MFKeyboardClientRuntime.m"
   ],
   "kind": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
    "SmallWindow/Interaction/MFSmallWindowMorePanelController.m",
    "SmallWindow/Service/MFSmallWindowEnvironment.m",
    "SmallWindow/Service/MFSmallWindowService+UnderlayHandoff.inc"
   ],
   "known": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "knownBefore": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "knownFieldCount": [
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "landed": [
    "SmallWindow/Service/MFSmallWindowService+RoleContracts.inc"
@@ -6674,7 +6676,7 @@
    "SmallWindow/Presentation/MFFullscreenShrinkTakeover.m"
   ],
   "landscape": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFInterprocessBridgeCore.m",
    "SmallWindow/Geometry/MFSmallWindowInstalledOrientationPolicy.m",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
@@ -6727,7 +6729,7 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "large": [
-   "QuickReply/MFQQNotificationServiceProtobufProbe.m"
+   "QuickReply/MFQQNotificationServiceProtobuf.m"
   ],
   "largeInteractive": [
    "SmallWindow/Core/MFSmallWindowSessionRegistry.m"
@@ -6748,7 +6750,7 @@
   ],
   "lastContext": [
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "lastCoordinateRoute": [
    "SmallWindow/Presentation/MFKeyboardCarrierController.m"
@@ -6885,13 +6887,13 @@
    "Tweak.xm"
   ],
   "launchBundleID": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "launchTransactionClass": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "launchURL": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "launcherMadeKeyWindow": [
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
@@ -6918,7 +6920,7 @@
    "Runtime/MFSystemPresentationDiagnostics.m"
   ],
   "launchurl": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "layer": [
    "Runtime/MFAppLifecycleDiagnostics.m",
@@ -7020,7 +7022,7 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "layerTraversalTruncated": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "layers": [
@@ -7094,6 +7096,10 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
   ],
+  "legacyContract": [
+   "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
+   "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
   "legacyParkDelaySeconds": [
    "SmallWindow/Service/MFSmallWindowService+Close.inc"
   ],
@@ -7113,9 +7119,9 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "length": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m",
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "level": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
@@ -7190,7 +7196,7 @@
   "live": [
    "Runtime/MFCameraDaemon.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m"
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m"
   ],
   "liveDataAvailable": [
    "QuickReply/MFQQBlacklistLivePreview.m"
@@ -7249,9 +7255,6 @@
   ],
   "loadView": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
-  ],
-  "loaded": [
-   "QuickReply/MFWeChatLiveDisplayProducer.m"
   ],
   "loadedImageUUID": [
    "Runtime/MFCandidateIdentity.h"
@@ -7322,20 +7325,20 @@
   ],
   "m_contact": [
    "QuickReply/MFWeChatDisplayCapabilityRegistry.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "m_nsNickName": [
    "QuickReply/MFWeChatDisplayCapabilityRegistry.m",
    "QuickReply/MFWeChatNicknameProvider.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "m_nsUserName": [
    "QuickReply/MFWeChatDisplayCapabilityRegistry.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "m_nsUsrName": [
    "QuickReply/MFWeChatIdentityReader.h",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "madeKeyWindow": [
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
@@ -7348,7 +7351,7 @@
    "SmallWindow/Scene/MFSceneOrientationSystemObserver.m"
   ],
   "mainController": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "mainDisplay": [
    "SmallWindow/Service/MFSmallWindowService+BootstrapHandoff.inc"
@@ -7397,7 +7400,7 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "mainThread": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
    "SmallWindow/Service/MFSmallWindowEnvironment.m",
    "SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
@@ -7469,7 +7472,7 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "mappedWindowBounds": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "mapping": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
@@ -7481,7 +7484,7 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "mappingValid": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "mappings": [
    "QuickReply/MFPlatformQuickReplyTransport.m"
@@ -7516,10 +7519,10 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "matchedOpaqueHandle": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "matchedPaths": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "matchedSceneToken": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -7594,7 +7597,7 @@
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
   ],
   "messageType": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "metadata": [
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
@@ -7623,7 +7626,7 @@
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "methodInvoked": [
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m"
@@ -7643,8 +7646,8 @@
   ],
   "methodSignatureForSelector:": [
    "QuickReply/MFWeChatDisplayCapabilityRegistry.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m",
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "methodTypes": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
@@ -7653,6 +7656,9 @@
    "Runtime/MFSystemPresentationDiagnostics.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
+  ],
+  "migrated": [
+   "QuickReply/MFWeChatLiveDisplayProducer.m"
   ],
   "mime": [
    "QuickReply/MFQuickReplyAvatarPipeline.inc"
@@ -7782,7 +7788,7 @@
    "SmallWindow/Service/MFSmallWindowService+RolePresentation.inc"
   ],
   "minimumDepth": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "minimumNumberOfTouches": [
    "SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m"
@@ -7880,7 +7886,7 @@
    "QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
   ],
   "msgType": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "msg_conversationID": [
    "QuickReply/MFPlatformObservedABIContracts.m",
@@ -7944,7 +7950,7 @@
    "QuickReply/MFDouyinQuickReplyAdapter.inc",
    "QuickReply/MFNotificationIdentityMaterial.m",
    "QuickReply/MFPlatformObservedABIContracts.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
    "Runtime/Diagnostics/MFDiagnosticPaths.m",
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m",
    "Runtime/MFSystemPresentationDiagnostics.m",
@@ -8112,7 +8118,7 @@
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
   "nativeTarget": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "nativeTargetClass": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
@@ -8182,7 +8188,7 @@
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
   ],
   "nick": [
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "nickname": [
    "QuickReply/MFDouyinInventoryCache.m",
@@ -8196,16 +8202,16 @@
    "QuickReply/MFWeChatLiveDisplayProducer.m"
   ],
   "nil": [
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m"
   ],
   "none": [
    "QuickReply/MFQuickReplyAvatarPipeline.inc",
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "Runtime/MFLiveObjects.h",
+   "QuickReply/MFWeChatSessionInventory.m",
+   "Runtime/MFLiveObjects.m",
    "SmallWindow/Core/MFSmallWindowServiceSupport.m",
    "SmallWindow/Geometry/MFSmallWindowShellInputContractPolicy.m",
    "SmallWindow/Interaction/MFFullscreenShrinkGestureRecognizer.m",
@@ -8217,13 +8223,13 @@
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
   "nonempty": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "nonnumeric": [
-   "QuickReply/MFQQNotificationServiceProtobufProbe.m"
+   "QuickReply/MFQQNotificationServiceProtobuf.m"
   ],
   "nonzero": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "normalWindowDeliveryReady": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
@@ -8247,22 +8253,19 @@
   ],
   "notification": [
    "QuickReply/MFPlatformQuickReplyRuntime.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "notificationContent": [
-   "QuickReply/MFNotificationIdentityEnvelope.m",
-   "SmallWindow/Interaction/MFNotificationSmallWindowController.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "QuickReply/MFNotificationObjectGraph.h"
   ],
   "notificationLookupReady": [
    "QuickReply/MFPlatformQuickReplyTransport.m"
   ],
   "notificationRequest": [
-   "QuickReply/MFNotificationIdentityEnvelope.m",
+   "QuickReply/MFNotificationObjectGraph.h",
    "SmallWindow/Interaction/MFNotificationBannerDismissal.m",
    "SmallWindow/Interaction/MFNotificationConversationLookup.m",
-   "SmallWindow/Interaction/MFNotificationSmallWindowController.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationSmallWindowController.m"
   ],
   "notificationRequestIdentifier": [
    "SmallWindow/Service/MFSmallWindowService+NotificationOutcome.inc",
@@ -8278,20 +8281,20 @@
    "Tweak.xm (hook)"
   ],
   "nst": [
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "null": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "number": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "object": [
    "QuickReply/MFNotificationIdentityEnvelope.m",
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
   ],
@@ -8403,16 +8406,16 @@
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
   ],
   "occurrenceCount": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "offset": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
    "QuickReply/MFPlatformObservedABIContracts.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m",
+   "QuickReply/MFWeChatQuickReplyEntry.m",
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m",
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
   ],
   "offsetDiagnosticOnly": [
@@ -8423,21 +8426,21 @@
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFDouyinRuntimeCapability.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "offsetMatches": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFDouyinRuntimeCapability.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "offsetRequired": [
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "offsetSeconds": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
@@ -8483,7 +8486,7 @@
    "QuickReply/MFPlatformQuickReplyRuntime.m"
   ],
   "onNewMsgArriving:NotifyFlag:": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "onRecentContactListChanged:changedList:extraData:": [
    "QuickReply/MFPlatformQuickReplyRuntime.m"
@@ -8495,10 +8498,10 @@
    "QuickReply/MFPlatformQuickReplyRuntime.m"
   ],
   "onSessionChanged:": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "one": [
-   "QuickReply/MFQQNotificationServiceProtobufProbe.m"
+   "QuickReply/MFQQNotificationServiceProtobuf.m"
   ],
   "onlyOutgoingCoverSheet": [
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
@@ -8506,7 +8509,7 @@
   "opacity": [
    "Runtime/MFAppLifecycleDiagnostics.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Service/MFSmallWindowService+Diagnostics.inc"
   ],
   "opaqueHandle": [
@@ -8615,7 +8618,7 @@
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m"
   ],
   "optionsClass": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "orbEnabled": [
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
@@ -8734,7 +8737,7 @@
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m"
   ],
   "originClass": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "originPresentationState": [
    "SmallWindow/Service/MFSmallWindowService+Close.inc"
@@ -8753,14 +8756,14 @@
    "SmallWindow/Service/MFSmallWindowReportStore.m"
   ],
   "originatingProcess": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "orthogonalityError": [
    "SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m"
   ],
   "other": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "outOfIntervalEvents": [
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
@@ -8769,7 +8772,7 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "output": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m"
   ],
   "outputCount": [
    "Runtime/MFAppLifecycleDiagnostics.m"
@@ -8934,8 +8937,8 @@
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFDouyinRuntimeCapability.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "ownerInputContractComplete": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -8949,13 +8952,13 @@
   "ownerMatches": [
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "ownerNameMatches": [
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "ownerObject": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
@@ -8992,7 +8995,7 @@
    "SmallWindow/Service/MFSmallWindowService+Close.inc"
   ],
   "ownerRuntimeClass": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "ownerSceneClass": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
@@ -9048,8 +9051,8 @@
    "QuickReply/MFPlatformQuickReplyHookCoordinator.m"
   ],
   "p_notifyNewMsg:withNotifyFlag:": [
-   "QuickReply/MFWeChatQuickReplyProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "packageVersion": [
    "Runtime/MFCandidateIdentity.h",
@@ -9115,7 +9118,7 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "parentToken": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "part": [
    "Runtime/MFPresentationContinuityDiagnostics.h"
@@ -9148,11 +9151,11 @@
   "path": [
    "QuickReply/MFQQAvatarProductionLoader.inc",
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m",
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m",
    "SmallWindow/Service/MFSmallWindowReportStore.m"
   ],
   "payload": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "payload:": [
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m"
@@ -9169,36 +9172,36 @@
   "peerUID": [
    "QuickReply/MFPlatformQuickReplyRuntime.m",
    "QuickReply/MFQQQuickReplyAdapter+Inventory.inc",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "peerUIN": [
    "QuickReply/MFPlatformQuickReplyRuntime.m",
    "QuickReply/MFQQQuickReplyAdapter+Inventory.inc",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "peerUid": [
    "QuickReply/MFPlatformObservedABIContracts.m",
    "QuickReply/MFPlatformQuickReplyRuntime.m",
    "QuickReply/MFQQDisplayCapabilityRegistry.m",
    "QuickReply/MFQQQuickReplyAdapter+Inventory.inc",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "peerUin": [
    "QuickReply/MFPlatformObservedABIContracts.m",
    "QuickReply/MFPlatformQuickReplyRuntime.m",
    "QuickReply/MFQQDisplayCapabilityRegistry.m",
    "QuickReply/MFQQQuickReplyAdapter+Inventory.inc",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "peerValue": [
    "QuickReply/MFQQAvatarProductionLoader.inc",
    "QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
   ],
   "peeruid": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "peeruin": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "pending": [
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m",
@@ -9279,9 +9282,9 @@
    "SmallWindow/Scene/MFWorkspaceVisualHandoff.m"
   ],
   "pid": [
-   "Barrage/MFAppSceneStatePublisher.m",
    "Runtime/Diagnostics/MFDiagnosticIdentityReporter.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFContentLayout.h",
    "Runtime/MFNativeApplicationRouter.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
@@ -9353,7 +9356,7 @@
   "position": [
    "SmallWindow/Presentation/MFFullscreenShrinkTakeover.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m"
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m"
   ],
   "possible": [
    "SmallWindow/Interaction/MFFullscreenShrinkGestureRecognizer.m"
@@ -9439,8 +9442,8 @@
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
   ],
   "present": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m",
    "SmallWindow/Core/MFSmallWindowSessionContext.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Service/MFSmallWindowService+UnderlayHandoff.inc"
@@ -9456,7 +9459,7 @@
    "SmallWindow/Service/MFSmallWindowService+UnderlayHandoff.inc"
   ],
   "presentationContentsAvailable": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m"
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m"
   ],
   "presentationContext": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -9469,10 +9472,10 @@
    "Runtime/MFPresentationContinuityDiagnostics.h"
   ],
   "presentationFrame": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m"
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m"
   ],
   "presentationHidden": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m"
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m"
   ],
   "presentationLayerTarget": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -9505,7 +9508,7 @@
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m"
   ],
   "presentationOpacity": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m"
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m"
   ],
   "presentationPhysicalContent": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
@@ -9534,7 +9537,7 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "presentationToken": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m"
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m"
   ],
   "presentationTransform": [
    "SmallWindow/Scene/MFSceneSurfaceHandoffSession.m"
@@ -9546,7 +9549,7 @@
    "SmallWindow/Service/MFSmallWindowService+Reporting.inc"
   ],
   "presentationView": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m",
@@ -9991,7 +9994,7 @@
    "SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m"
   ],
   "publisherBulletinID": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "purpose": [
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
@@ -10003,7 +10006,7 @@
    "QuickReply/MFNotificationIdentityMaterial.m"
   ],
   "qrcode": [
-   "SmallWindow/Interaction/MFSmallWindowFunctionCatalog.m"
+   "Runtime/MFSmallWindowFunctionCatalog.m"
   ],
   "quarantined": [
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
@@ -10125,15 +10128,15 @@
    "SmallWindow/Service/MFSmallWindowService.m"
   ],
   "reason": [
-   "Barrage/MFAppSceneStatePublisher.m",
    "QuickReply/MFABICapabilityResolver.m",
    "QuickReply/MFDouyinRuntimeCapability.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m",
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFInterprocessBridgeCore.m",
    "Runtime/MFLandscapeHorizontalReset.h",
    "Runtime/MFNativeApplicationRouter.m",
@@ -10146,7 +10149,7 @@
    "SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m",
    "SmallWindow/Presentation/MFKeyboardCarrierController.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
@@ -10256,7 +10259,7 @@
    "SmallWindow/Service/MFSmallWindowService+Reporting.inc"
   ],
   "recordID": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "recordIdentifier": [
    "SmallWindow/Core/MFSmallWindowSessionRegistry.m",
@@ -10275,7 +10278,7 @@
    "SmallWindow/Service/MFSmallWindowService+RoleContracts.inc"
   ],
   "recordid": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "recording": [
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
@@ -10510,24 +10513,22 @@
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
   "representedObject": [
-   "QuickReply/MFNotificationIdentityEnvelope.m",
-   "SmallWindow/Interaction/MFNotificationSmallWindowController.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "QuickReply/MFNotificationObjectGraph.h"
   ],
   "request": [
-   "QuickReply/MFNotificationIdentityEnvelope.m",
+   "QuickReply/MFNotificationObjectGraph.h",
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m",
    "SmallWindow/Interaction/MFNotificationSmallWindowController.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m",
    "SmallWindow/Service/MFSmallWindowService+UnderlayHandoff.inc"
   ],
   "requestClass": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m"
   ],
@@ -10719,7 +10720,7 @@
    "SmallWindow/Scene/MFScenePreservationResult.m"
   ],
   "resultPreserved": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "results": [
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
@@ -10897,9 +10898,9 @@
    "SmallWindow/Service/MFSmallWindowService+RolePresentation.inc"
   ],
   "root": [
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "rootBounds": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
@@ -10913,7 +10914,7 @@
   ],
   "rootContext": [
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "rootFrame": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
@@ -10940,7 +10941,7 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "rootToken": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "rootTransform": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
@@ -10967,11 +10968,11 @@
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
   ],
   "roundTripError": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "route": [
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
@@ -11200,7 +11201,7 @@
    "SmallWindow/Service/MFSmallWindowService+Close.inc"
   ],
   "sceneBounds": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFContentLayout.h",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
@@ -11222,7 +11223,7 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "sceneCoverageError": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "sceneDeactivation": [
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
@@ -11314,8 +11315,8 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "sceneIdentifier": [
-   "Barrage/MFAppSceneStatePublisher.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFInterprocessBridgeCore.m",
    "Runtime/MFKeyboardClientRuntime.m",
    "SmallWindow/Core/MFSmallWindowServiceSupport.m",
@@ -11405,7 +11406,7 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "sceneOrientation": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "SmallWindow/Scene/MFSceneOrientationSystemObserver.m"
   ],
   "scenePresenterClass": [
@@ -11545,7 +11546,7 @@
   ],
   "schema": [
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "schemaVersion": [
    "SmallWindow/Interaction/MFSmallWindowAppCatalog.m",
@@ -11554,7 +11555,7 @@
   ],
   "scheme": [
    "Runtime/MFAppLifecycleDiagnostics.m",
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFNativeApplicationRouter.m",
    "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m"
   ],
@@ -11615,9 +11616,9 @@
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
    "QuickReply/MFPlatformObservedABIContracts.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m",
+   "QuickReply/MFWeChatQuickReplyEntry.m",
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m",
    "Runtime/MFSystemPresentationDiagnostics.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
@@ -11631,7 +11632,7 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "sendActivationResultError:": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFNativeApplicationRouter.m"
   ],
   "senderImagePath": [
@@ -11641,10 +11642,10 @@
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
   ],
   "senderUin": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "senderuin": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "sentAt": [
    "Runtime/MFInterprocessBridgeCore.m"
@@ -11673,7 +11674,7 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "serviceCenter": [
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "serviceType": [
    "QuickReply/MFDouyinInventoryCache.m",
@@ -11689,7 +11690,7 @@
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
    "Runtime/MFPresentationContinuityDiagnostics.h",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m",
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m",
    "SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc",
    "SmallWindow/Service/MFSmallWindowService+Reporting.inc"
   ],
@@ -11702,12 +11703,12 @@
   ],
   "sessionID": [
    "QuickReply/MFDouyinQuickReplyAdapter.inc",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "sessionId": [
    "QuickReply/MFPlatformObservedABIContracts.m",
    "QuickReply/MFPlatformQuickReplyRuntime.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "sessionIdentifier": [
    "SmallWindow/Core/MFSmallWindowServiceSupport.m",
@@ -11749,13 +11750,13 @@
    "QuickReply/MFPlatformQuickReplyRuntime.m"
   ],
   "sessionid": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "setAngleFromHostReferenceUprightDirection:": [
    "SmallWindow/Scene/MFColdSceneOrientation.m"
   ],
   "setAnimationDisabled:": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFNativeApplicationRouter.m",
    "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m",
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
@@ -11767,10 +11768,11 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "setBackground:": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFNativeApplicationRouter.m"
   ],
   "setBackgrounded:": [
+   "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneSystemBackgroundTransition.m"
   ],
@@ -12218,16 +12220,16 @@
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m"
   ],
   "slashCount": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "slow": [
    "Barrage/MFBarrageController.m"
   ],
   "small10To99": [
-   "QuickReply/MFQQNotificationServiceProtobufProbe.m"
+   "QuickReply/MFQQNotificationServiceProtobuf.m"
   ],
   "small2To9": [
-   "QuickReply/MFQQNotificationServiceProtobufProbe.m"
+   "QuickReply/MFQQNotificationServiceProtobuf.m"
   ],
   "smallWindowEnabled": [
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
@@ -12270,7 +12272,7 @@
   ],
   "source": [
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m",
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFNativeApplicationRouter.m",
    "SmallWindow/Core/MFSmallWindowRequestOutcome.m",
    "SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m",
@@ -12394,8 +12396,8 @@
    "SmallWindow/Service/MFSmallWindowService+Reporting.inc"
   ],
   "sourcePID": [
-   "Barrage/MFAppSceneStatePublisher.m",
    "Runtime/MFAppLifecycleDiagnostics.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFContentLayout.h",
    "Runtime/MFInterprocessBridgeCore.m",
    "SmallWindow/Service/MFSmallWindowService+Diagnostics.inc",
@@ -12450,7 +12452,7 @@
    "SmallWindow/Service/MFSmallWindowService+ExternalHandoff.inc"
   ],
   "sourceWindow": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFContentLayout.h"
   ],
   "sources": [
@@ -12647,16 +12649,16 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "string": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "stringCandidateCount": [
    "SmallWindow/Interaction/MFNotificationConversationLookup.m",
-   "SmallWindow/Interaction/MFNotificationSmallWindowController.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m",
+   "SmallWindow/Interaction/MFNotificationSmallWindowController.m"
   ],
   "strongPath": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "structuralBindingValid": [
    "SmallWindow/Core/MFSmallWindowServiceSupport.m",
@@ -12664,10 +12666,10 @@
    "SmallWindow/Service/MFSmallWindowService+RoleContracts.inc"
   ],
   "sublayerCount": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m"
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m"
   ],
   "sublayers": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
@@ -12705,7 +12707,7 @@
    "SmallWindow/Service/MFSmallWindowService+Close.inc"
   ],
   "superview": [
-   "Runtime/MFLiveObjects.h"
+   "Runtime/MFLiveObjects.m"
   ],
   "supportedInterfaceOrientations": [
    "SmallWindow/Scene/MFSceneOrientationSystemObserver.m"
@@ -12998,7 +13000,7 @@
    "SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m"
   ],
   "target": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "Runtime/MFNativeApplicationRouter.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m",
@@ -13047,7 +13049,7 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "targetContentIdentifier": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "targetContract": [
    "SmallWindow/Service/MFSmallWindowService+RolePresentation.inc",
@@ -13227,7 +13229,7 @@
    "SmallWindow/Service/MFSmallWindowService+Reporting.inc"
   ],
   "targetcontentidentifier": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "taskBridge": [
    "SmallWindow/Service/MFSmallWindowService+Lifecycle.inc",
@@ -13270,27 +13272,27 @@
    "SmallWindow/Service/MFSmallWindowService+Reporting.inc"
   ],
   "test": [
-   "Runtime/MFExternalApplicationDiagnostics.m"
+   "Runtime/MFExternalApplicationRouter.m"
   ],
   "text": [
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
   ],
   "threadID": [
    "SmallWindow/Interaction/MFNotificationConversationLookup.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "threadIdentifier": [
    "SmallWindow/Interaction/MFNotificationConversationLookup.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "threadPresent": [
    "SmallWindow/Interaction/MFNotificationConversationLookup.m"
   ],
   "threadid": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "threadidentifier": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "tick:": [
    "SmallWindow/Presentation/MFFullscreenShrinkTakeover.m",
@@ -13331,9 +13333,9 @@
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
   ],
   "token": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Core/MFSmallWindowOpenTransaction.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
    "SmallWindow/Scene/MFWorkspaceRouteObserver.m",
@@ -13353,11 +13355,11 @@
    "SmallWindow/Presentation/MFKeyboardCarrierController.m"
   ],
   "topLevelCount": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "topLevelOverLimit": [
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "totalBytes": [
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
@@ -13494,7 +13496,7 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "traversalTruncated": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
    "SmallWindow/Scene/MFWorkspaceVisualHandoff.m"
   ],
   "trigger": [
@@ -13514,7 +13516,7 @@
    "SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m"
   ],
   "truncated": [
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
    "SmallWindow/Service/MFSmallWindowReportStore.m"
   ],
   "truncatedReportCount": [
@@ -13546,9 +13548,9 @@
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
    "QuickReply/MFPlatformObservedABIContracts.m",
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m",
+   "QuickReply/MFWeChatQuickReplyEntry.m",
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m",
    "Runtime/MFSystemPresentationDiagnostics.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m",
@@ -13564,8 +13566,8 @@
    "QuickReply/MFABIContractMetadata.m",
    "QuickReply/MFDouyinRuntimeCapability.m",
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
-   "QuickReply/MFWeChatUnreadEventProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m",
+   "QuickReply/MFWeChatUnreadEvents.m"
   ],
   "uiPresentationManager": [
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
@@ -13575,13 +13577,15 @@
   ],
   "unavailable": [
    "QuickReply/MFWeChatContextProvider.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
    "SmallWindow/Interaction/MFFullscreenShrinkGestureRecognizer.m",
    "SmallWindow/Interaction/MFNotificationBannerDismissal.m",
    "SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m",
    "SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
+   "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
+   "SmallWindow/Scene/MFSceneSessionRuntimeProbe.m",
    "SmallWindow/Scene/MFSceneSystemBackgroundTransition.m",
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m",
    "SmallWindow/Service/MFSmallWindowEnvironment.m",
@@ -13637,7 +13641,7 @@
    "SmallWindow/Core/MFSmallWindowSessionContext.m"
   ],
   "underscoreCount": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "unifiedPresentationGeometry": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
@@ -13658,7 +13662,7 @@
    "SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
   ],
   "uniqueMatchCount": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "universalLinksOnly": [
    "Runtime/MFAppLifecycleDiagnostics.m"
@@ -13672,7 +13676,7 @@
    "QuickReply/MFQuickReplyUnreadPipeline.inc",
    "QuickReply/MFWeChatContextProvider.m",
    "QuickReply/MFWeChatLiveDisplayProducer.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m",
+   "QuickReply/MFWeChatSessionInventory.m",
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m",
    "Runtime/MFPresentationContinuityDiagnostics.h",
    "SmallWindow/Core/MFSmallWindowOpenTransaction.m",
@@ -13732,7 +13736,7 @@
   ],
   "unreadStateKnown": [
    "QuickReply/MFWeChatLiveDisplayProducer.m",
-   "QuickReply/MFWeChatSessionInventoryProbe.m"
+   "QuickReply/MFWeChatSessionInventory.m"
   ],
   "unresolved": [
    "SmallWindow/Geometry/MFSmallWindowInstalledOrientationPolicy.m",
@@ -13794,9 +13798,9 @@
    "SmallWindow/Service/MFSmallWindowService+FullscreenHandoff.inc"
   ],
   "url": [
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m",
-   "Runtime/MFExternalApplicationDiagnostics.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "QuickReply/MFWeChatNotificationServiceIdentity.m",
+   "Runtime/MFExternalApplicationRouter.m",
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "urlHook": [
    "Runtime/MFAppLifecycleDiagnostics.m"
@@ -13810,19 +13814,19 @@
   ],
   "userInfo": [
    "QuickReply/MFNotificationIdentityEnvelope.m",
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
    "QuickReply/MFWeChatLocalNotificationIdentityProducer.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "userInfoIsDictionary": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFWeChatNotificationServiceIdentityProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFWeChatNotificationServiceIdentity.m"
   ],
   "userName": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "username": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "usesFBUpdateSceneTransaction": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
@@ -13837,7 +13841,7 @@
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
   ],
   "utf8Bytes": [
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
   ],
   "uuid": [
    "Runtime/Diagnostics/MFDiagnosticSessionStore.m"
@@ -13860,7 +13864,7 @@
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
   ],
   "value": [
-   "Runtime/MFExternalApplicationDiagnostics.m",
+   "Runtime/MFExternalApplicationRouter.m",
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m",
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m",
@@ -13901,9 +13905,9 @@
    "SmallWindow/Scene/MFSceneSystemBackgroundTransition.m"
   ],
   "version": [
-   "Barrage/MFAppSceneStatePublisher.m",
    "QuickReply/MFDouyinInventoryCache.m",
    "QuickReply/MFNotificationIdentityEnvelope.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFCameraAccessState.m",
    "Runtime/MFContentLayout.h"
   ],
@@ -13936,7 +13940,7 @@
   ],
   "viewDidAppear:": [
    "QuickReply/MFPlatformQuickReplyHookCoordinator.m",
-   "QuickReply/MFWeChatQuickReplyProbe.m"
+   "QuickReply/MFWeChatQuickReplyEntry.m"
   ],
   "viewEvidence": [
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
@@ -13945,7 +13949,7 @@
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "viewTraversalTruncated": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m"
   ],
   "viewWillAppear:": [
@@ -13977,28 +13981,28 @@
    "QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
   ],
   "visibleClientCandidateCount": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
   "visibleClientCandidateLayerCount": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
   "visibleClientCandidateViewCount": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m"
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m"
   ],
   "visibleContentsLayerCount": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m",
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
   "visibleDescendantLayerCount": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
   "visibleDescendantViewCount": [
-   "SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m",
+   "SmallWindow/Presentation/MFSmallWindowSurfaceReader.m",
    "SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
   ],
   "visibleFloatingDockLevelAvailable": [
@@ -14020,10 +14024,10 @@
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
   ],
   "visitedNodeCount": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
+   "QuickReply/MFQQNotificationServiceIdentity.m",
    "SmallWindow/Interaction/MFNotificationConversationLookup.m",
-   "SmallWindow/Interaction/MFNotificationSmallWindowController.m",
-   "SmallWindow/Interaction/MFWeChatNotificationIdentityProbe.m"
+   "SmallWindow/Interaction/MFNotificationIdentityCandidates.m",
+   "SmallWindow/Interaction/MFNotificationSmallWindowController.m"
   ],
   "visualDiameter": [
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
@@ -14089,8 +14093,7 @@
   "wechat": [
    "QuickReply/MFPlatformQuickReplyTransport.m",
    "QuickReply/MFQuickReplyPlatform.m",
-   "SmallWindow/Interaction/MFNotificationConversationLookup.m",
-   "SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+   "QuickReply/MFWeChatLiveDisplayProducer.m"
   ],
   "white": [
    "Barrage/MFBarrageController.m"
@@ -14105,7 +14108,7 @@
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "width": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFInterprocessBridgeCore.m",
    "Runtime/MFKeyboardClientRuntime.m",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
@@ -14117,7 +14120,7 @@
   ],
   "window": [
    "Runtime/MFAppLifecycleDiagnostics.m",
-   "Runtime/MFLiveObjects.h",
+   "Runtime/MFLiveObjects.m",
    "SmallWindow/Scene/MFSceneOwnerHandoffController.m",
    "SmallWindow/Scene/MFWorkspaceVisualHandoff.m"
   ],
@@ -14126,13 +14129,13 @@
    "SmallWindow/Scene/MFWorkspaceVisualHandoff.m"
   ],
   "windowBounds": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFContentLayout.h",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "windowClass": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "windowCommitted": [
    "Runtime/MFNativeApplicationRouter.m",
@@ -14150,7 +14153,7 @@
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
   ],
   "windowLevel": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "SmallWindow/Interaction/MFSmallWindowLauncherController.m",
    "SmallWindow/Presentation/MFKeyboardCarrierController.m",
    "SmallWindow/Service/MFSmallWindowEnvironment.m"
@@ -14174,19 +14177,19 @@
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
   ],
   "windowToFixed": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "windowToScene": [
-   "Barrage/MFAppSceneStatePublisher.m",
+   "Runtime/MFAppSceneStatePublisher.m",
    "Runtime/MFContentLayout.h",
    "Runtime/MFInterprocessBridgeCore.m",
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "windowToken": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "windowViewTransform": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "windowVisualContractSatisfied": [
    "SmallWindow/Geometry/MFSmallWindowShellInputContractPolicy.m",
@@ -14329,7 +14332,7 @@
    "QuickReply/MFNotificationIdentityMaterial.m"
   ],
   "xAxisDegreesInScene": [
-   "Barrage/MFAppSceneStatePublisher.m"
+   "Runtime/MFAppSceneStatePublisher.m"
   ],
   "xKey": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
@@ -14340,12 +14343,12 @@
   "yes": [
    "Runtime/MFInterprocessBridgeCore.m",
    "SmallWindow/Service/MFSmallWindowReportStore.m",
-   "SmallWindow/Service/MFSmallWindowService+Lifecycle.inc",
+   "SmallWindow/Service/MFSmallWindowService+Reporting.inc",
    "SmallWindow/Service/MFSmallWindowService+RoleContracts.inc"
   ],
   "zero": [
-   "QuickReply/MFQQNotificationServiceIdentityProbe.m",
-   "QuickReply/MFQQNotificationServiceProtobufProbe.m"
+   "QuickReply/MFQQNotificationServiceIdentity.m",
+   "QuickReply/MFQQNotificationServiceProtobuf.m"
   ],
   "zeroArgumentGetterOnly": [
    "SmallWindow/Scene/MFSceneLaunchLayoutContextProbe.m"
@@ -14670,7 +14673,7 @@
    "selector": "getContactHeadImage",
    "types": "@16@0:8",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
@@ -14684,7 +14687,7 @@
    "selector": "getService:",
    "types": "@24@0:8#16",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
@@ -14748,7 +14751,7 @@
    "selector": "isBrandContact",
    "types": "B16@0:8",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
@@ -14762,14 +14765,14 @@
    "selector": "isChatSession",
    "types": "B16@0:8",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
    "selector": "isChatroom",
    "types": "B16@0:8",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
@@ -14790,28 +14793,28 @@
    "selector": "isHidden",
    "types": "B16@0:8",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
    "selector": "isInChatBox",
    "types": "B16@0:8",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
    "selector": "isOpenIMChatroom",
    "types": "B16@0:8",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
    "selector": "jumpToAIOVC:originType:",
    "types": "v32@0:8@16Q24",
    "sources": [
-    "QuickReply/MFQQRemoteNotificationRoutePassiveProbe.m"
+    "QuickReply/MFQQRemoteNotificationRoute.m"
    ]
   },
   {
@@ -14853,28 +14856,28 @@
    "selector": "m_contact",
    "types": "@16@0:8",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
    "selector": "m_nsNickName",
    "types": "@16@0:8",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
    "selector": "m_nsUserName",
    "types": "@16@0:8",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
    "selector": "m_nsUsrName",
    "types": "@16@0:8",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
@@ -14895,7 +14898,7 @@
    "selector": "methodSignatureForSelector:",
    "types": "@24@0:8:16",
    "sources": [
-    "QuickReply/MFWeChatSessionInventoryProbe.m"
+    "QuickReply/MFWeChatSessionInventory.m"
    ]
   },
   {
@@ -14965,7 +14968,7 @@
    "selector": "p_notifyNewMsg:withNotifyFlag:",
    "types": "v32@0:8@16q24",
    "sources": [
-    "QuickReply/MFWeChatUnreadEventProbe.m"
+    "QuickReply/MFWeChatUnreadEvents.m"
    ]
   },
   {

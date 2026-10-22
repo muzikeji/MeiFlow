@@ -27,6 +27,7 @@ needle='static NSDictionary<NSString *, id> *MFWeChatLiveContactsByHandle('
 if needle in s:
  a=s.index(needle);b=s.index('\n}\n',a)+3;helper=s[a:b]
 output.write_text('''#import <Foundation/Foundation.h>
+#define MFVerboseLog(...) NSLog(__VA_ARGS__)
 '''+helper+'''
 @interface EpochHarness : NSObject
 @property uint64_t revision;

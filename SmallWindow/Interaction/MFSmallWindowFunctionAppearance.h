@@ -1,6 +1,6 @@
 #import <UIKit/UIKit.h>
 
-#import "MFSmallWindowFunctionCatalog.h"
+#import "../../Runtime/MFSmallWindowFunctionCatalog.h"
 
 // Background of a function item's round icon (More panel, quick bar, corner
 // fan): the App's color from the catalog, system blue for anything unknown.

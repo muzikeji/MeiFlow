@@ -2,7 +2,7 @@
 
 日期：2026-10-21。基线：`main` = `4ce2896`（`control` = `1.0.4-001`，工作树干净）。本文取代 2026-10-19 审查（基线 436，`git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md`），沿用其编号（D = 结构、R = 重复、B = 业务、F = 缺陷 / 死代码、M = 文档不符），新增问题接着往下编：D19–D22、R28–R29、B36–B37、F7–F9、M21–M32。
 
-验证状态：本文的全部数字由 §11 的命令在 `4ce2896` 上复算；完整 `sh tests/run.sh` 的最近一次结果见 [BASELINE](BASELINE.md)（1.0.4-002 候选树，4 分 18 秒）。本轮没有做设备内操作；设备证据沿用 DEVELOPMENT 437–464 与 1.0.2-001 至 1.0.2-004 各行。其余结论来自源码阅读与可复算统计。
+验证状态：本文的全部数字由 §11 的命令在 `4ce2896` 上复算；完整 `sh tests/run.sh` 的最近一次结果见 [BASELINE](BASELINE.md)（1.0.4-002 候选树，4 分 18 秒）。本轮没有做设备内操作；设备证据沿用 HISTORY 437–464 与 1.0.2-001 至 1.0.2-004 各行。其余结论来自源码阅读与可复算统计。
 
 ## 1. 结论
 
@@ -11,7 +11,7 @@
 3. **组合根藏在切片里（D20，新增，中）。** `Service+Lifecycle.inc` 的 `start`（第 360–782 行，423 行）同时做两件事：把 TaskBridge、RouteObserver、OwnerHandoffController、Launcher 的 7 个回调接到 Service 上（接线），以及决定“横屏宿主回桌面就关窗”（452/453 的业务策略，写在 frontDisplay 回调里）。接线应独立成一个组合对象，策略应回到 worker 方法；现在两者混在一个 400 行的方法里，是读代码时最难找到“谁调谁”的地方。
 4. **一个诊断头文件加了 20 条跨模块边（D21，新增，中）。** 439 为定位 B25 加的 `Runtime/MFLiveObjects.h` 被 23 个按窗对象的类 import，带来 Scene → Runtime 9、Presentation → Runtime 6、Core → Runtime 3、Service → Runtime 2 共 20 条边；`SmallWindow/Core` 对 Runtime 的依赖从 0 变成 3，全部来自它。头文件里是弱定义函数，每个编译单元各复制一份。它已经完成使命（B25 根因在 441 修复并实测通过），应降为一个 `.m` 或只在详细日志打开时计数。
 5. **重复逻辑**：上一轮 R10、R11、R12、R14–R17、R19、R21–R27 全部仍在，数字不变（§7）；R25 的锁屏 Darwin 观察从 3 处变 4 处（454 给 Launcher 又加了一处，R28）；新发现 R29：通知对象图遍历的子节点 selector 表（`notificationRequest / request / bulletin / …`）在三个文件各写一份。
-6. **业务设计偏差**：上轮的 B5、B17、B19、B21、B22 仍开放；B23–B35 全部已改，验收记录在 DEVELOPMENT 437–464 行与 1.0.2-004 的两机验收。新增两项小偏差（§8）：B36 Dock 点头像的激活期限 4 秒、通知进会话 6 秒，同一动作两个期限；B37 相机名单每次角色变化都在 SpringBoard 主线程同步写一份只供诊断归档的 plist。
+6. **业务设计偏差**：上轮的 B5、B17、B19、B21、B22 仍开放；B23–B35 全部已改，验收记录在 HISTORY 437–464 行与 1.0.2-004 的两机验收。新增两项小偏差（§8）：B36 Dock 点头像的激活期限 4 秒、通知进会话 6 秒，同一动作两个期限；B37 相机名单每次角色变化都在 SpringBoard 主线程同步写一份只供诊断归档的 plist。
 7. **测试**：295 个脚本中 186 个编译真实代码（其中 100 个先从生产源码切文本）、109 个只做文本检查、62 个 `.m.in` 模板，`run.sh` 覆盖全部脚本；四个脚本读取文档（`MFSettingsLayoutTests`、`MFUserGuideSourceTests`、`MFOutsideDoubleTapCloseSourceTests`、`MFBarrageTapOpenSourceTests`），本次文档改动后全部通过（§11）。
 
 ## 2. 方法
@@ -103,9 +103,9 @@ BUSINESS-CONTRACTS 的行为描述与代码一致（含 1.0.3 使用说明、1.0
 | B24 | 微信首次清单枚举落在启动看门狗窗口 | 438 / 439 修；真机 439 验收通过 |
 | B25 | SpringBoard 按窗泄漏（ARC 家族 selector） | 441 修；真机实测 4 次开关窗后满屏 IOSurface 0、footprint 172 MB |
 | B26 | 扫一扫在全屏下滑缩 Mini 后冻结 | 448 根因修复；真机 2026-10-20 12:25 验收通过 |
-| B27–B29 | Apple UI 服务装客户端；过渡后键盘留在小窗；键盘状态拉取过早放弃 | 444 / 445 修；真机验收见 DEVELOPMENT 445 行 |
+| B27–B29 | Apple UI 服务装客户端；过渡后键盘留在小窗；键盘状态拉取过早放弃 | 444 / 445 修；真机验收见 HISTORY 445 行 |
 | B30 / B31 | 黑名单头像黑角；横屏开窗非满高 | 449、451 / 452 修 |
-| B32–B35 | 翻转黑幕 / 小熊猫丢失、小窗翻转异常、键盘随旋转错位 | 453–464 改（Launcher、overlay、键盘载体、接管画布与幕布窗口全部锁竖屏、按显示空间重摆）；验收记录在 DEVELOPMENT 457–464 行；1.0.2-004（含这些改动）于 2026-10-21 两机验收通过 |
+| B32–B35 | 翻转黑幕 / 小熊猫丢失、小窗翻转异常、键盘随旋转错位 | 453–464 改（Launcher、overlay、键盘载体、接管画布与幕布窗口全部锁竖屏、按显示空间重摆）；验收记录在 HISTORY 457–464 行；1.0.2-004（含这些改动）于 2026-10-21 两机验收通过 |
 | F6 | `MFPlatformABIRegistryBindingTests.sh` 未被 `run.sh` 调用 | 已修（2026-10-19） |
 | M12–M20 | 上轮文档不符 | 已改正（2026-10-19） |
 
@@ -192,6 +192,7 @@ D1–D4、D6、D9、D11、D13–D18 见 §5，评估未变。
 | F7【新增】 | `MFSmallWindowService workersByBundle` getter | 每次访问新建一个 `MFSmallWindowFacadeLookup`（切片里 69 处，含 `allValues` 遍历与 `removeObjectForKey:`）；它只是 Router 表的投影，不该是对象 | 随 D19 删除；在此之前至少缓存为 Router 的一个属性 |
 | F8【新增】 | `MFSmallWindowService` 的 `setSessionRegistry:`、`setRetainedBackgroundTasks:`、`setWorkersByBundle:`、`setPendingLauncherInteractionEvents:`、`setRouterMode:` | 空实现（“保留旧外观合同”），全仓无调用 | 删除 |
 | F9【新增，工具】 | `MFSmallWindowService.m` 第 10 与 13 行重复 import `Runtime/MFContentLayout.h`；`tools/audit_coupling.py` 的边数按 include 行而非按对计数（与其文档字符串不符） | Service → Runtime 报 16，按对是 15 | 删重复行；工具改为 `len(detail[(a, b)])` |
+| F10【新增，2026-10-22 扫描】 | 产品树里没有调用方的导出符号 | 扫描 2,292 个 `MF` 符号（静态函数、导出函数、宏、类）后只剩 12 个无人引用：`MFKeyboardStateBridge` 与 `MFSceneStateBridge` 各两个候选校验包装（`…AcceptedCandidate`、`MFSceneStateSemanticallyEqual`）、`MFDiagnosticControlPath`、`MFOpenTimelineIsActive`、prefs 的 `MFQQFetchBlacklistLivePreview`、`MF_KEYBOARD_CARRIER_REFERENCE_HEIGHT`，以及微信头像 / 昵称的旧公开入口 `MFWeChatCopyConversationAvatar` / `MFWeChatCopyConversationNickname`（它们自己做整套 receiver / type / image / offset 校验，而活路径 `…UsingImplementation` 只接受能力解析器批准的 IMP，offset 由 `MFWeChatDisplayCapabilityRegistry` 判定）及只为它们服务的 5 个静态辅助。静态函数与静态常量没有死的：Theos 构建的 `-Wall` 会报 unused，QuickReply 还带 `-Werror` | 全部删除（共 333 行）；守卫 `MFQuickReplyIntegrationSourceTests` 的头像合同改钉活路径与注册表里的 offset |
 
 ## 10. 优化方案（按风险从低到高）
 
@@ -199,7 +200,7 @@ D1–D4、D6、D9、D11、D13–D18 见 §5，评估未变。
 
 ### 阶段 0：文档与统计（本次）
 
-M21–M32 改正；本文取代 2026-10-19 审查。另一项需要产品决定的文档结构调整：DEVELOPMENT 的 404 至 1.0.4 逐包表（约 110 KB，占该文件 85%）与 CONSTRAINTS §9 “逐包发布记录不再单独成文”的本意相悖——它没有单独成文，但把开发计划变成了发布记录。建议把这张表整体搬到 `docs/HISTORY.md`（一个文件、按版本倒序、每行照搬），DEVELOPMENT 只留“当前状态 / 待办 / 不做”三节（约 15 KB）；审查与 PITFALLS 引用 `HISTORY.md` 的行号或版本号即可。本次未搬，列为 DEVELOPMENT 待办。
+M21–M32 改正；本文取代 2026-10-19 审查。另一项需要产品决定的文档结构调整：DEVELOPMENT 的 404 至 1.0.4 逐包表（约 110 KB，占该文件 85%）与 CONSTRAINTS §9 “逐包发布记录不再单独成文”的本意相悖——它没有单独成文，但把开发计划变成了发布记录。建议把这张表整体搬到 `docs/HISTORY.md`（一个文件、按版本倒序、每行照搬），DEVELOPMENT 只留“当前状态 / 待办 / 不做”三节（约 15 KB）；审查与 PITFALLS 引用 `HISTORY.md` 的行号或版本号即可。本次未搬，列为 DEVELOPMENT 待办。（后记：2026-10-22 用户同意后已搬，`docs/HISTORY.md`，顺序未倒，见 §11。）
 
 ### 阶段 1：零行为变化的机械整理（1–2 个包）
 
@@ -249,6 +250,36 @@ M21–M32 改正；本文取代 2026-10-19 审查。另一项需要产品决定�
 2026-10-22 完成 §10 阶段 1 第 6 项的第一步（工作树、未出包）：新建 header-only 的 `Runtime/MFPrivateABI.h`（166 行）：`MFPrivateABIUnqualifiedType`、`MFPrivateABIInstanceMethod`、`MFPrivateABIMethodReturns(Method, 接受的返回类型编码)`、严格对象 getter `MFPrivateABIObjectForSelector` / `MFPrivateABIObjectGetter`（原始类型编码首字符必须是 `@`，与通知代码被审的门一致）、`MFPrivateABIObjectOrClassGetter`（去限定符后 `@` / `#`）、`MFPrivateABIBoolGetter`（按调用方给的编码集）、`MFPrivateABIIntegerGetter`（`qQlLiI`，按 NSInteger 读，沿用原副本的读法）、`MFPrivateABIDoubleGetter`；以及 `MSHookMessageEx` 的原型（有 `substrate.h` 时引它）。20 个文件里的 22 个辅助函数改为调用这些函数的一行包装，**名字与签名全部保留**，调用点和切源码文本的夹具一行未动，各文件在包装里写明自己接受的编码（Banner `Bc`、Handoff / Environment / QuickItem `BcC`、Background `B`）。等价性：共享实现对数值 getter 按去限定符的返回类型比较，原副本有的按原始首字符比较——`compat/` 两个构建号的合同清单里带限定符的只有多参的 `oneway void` 方法，无参 getter 一个都没有，所以在支持的构建上两者行为相同；QQ 通知扩展的副本保留它的 `respondsToSelector:` 前置检查；`MFQuickItemReadOptionalBool` 原来经 `NSMethodSignature` 校验，改为同一编码集的直接校验。保留各自实现的 10 处：`MFIOS17SceneSessionProvider` 的三个（无 `@try`、带完整类型 switch 的诊断读取）、`MFSceneSessionRuntimeProbe`、`MFSceneLaunchLayoutGetterValue`、`MFSceneOrientationProbeGetterEntry`、`MFSystemOrientationRead`（`NSInvocation` 读取）、`MFWeChatContextIsUserContext`（精确编码 + IMP 一致性）、`MFQuickItemObjectGetterContract`（按 Class 与类方法标志）、`MFSceneOwnerHandoffObjectGetterContract`（同时校验参数类型）、`MFEnvironmentReadRect`（结构体返回）。R3：10 个文件的 `extern void MSHookMessageEx(...)` 删除，改 import 共用头文件。测试：切片含包装的五个夹具（键盘 dismissal / republish、全屏原生动画、task snapshot persist、后台回读）加 import；`MFNotificationDiagnosticSourceTests` 的“只读 ABI 门”三条合同改到共用头文件的严格 getter 上，并钉两个本地包装调用它；`MFScenePrimaryLayerSelectionSourceTests` 原来钉 double getter 的返回类型检查文本，改为钉包装调用 `MFPrivateABIDoubleGetter` 与头文件里的 `"d"` 校验。数字：`method_getNumberOfArguments(method) != 2` 的文件 20 → 10（含头文件），`MSHookMessageEx` 原型 10 → 1，跨模块边 304 → 327（`MFPrivateABI.h` 23 条：Scene 7、QuickReply 8、Interaction 6、Service 1、Barrage 1），闭包 455 / 112,817，主 dylib 编译单元行数 79,760，Runtime 16 个单元 3,904 行。D17 其余（静态合同表、记录安装结果的 hook 安装函数、`presentation-abi.plist` 按表生成）未做。Theos 构建通过；完整 `tests/run.sh` 结果见 BASELINE。
 
 阶段 1 六项以一个包 `1.0.4-002`（代码提交 `0faea99`）发布到越狱源（2026-10-22，用户要求一次出包，未上机）；这违反“一个包只改一条可验证边界”的发布纪律，是用户的决定，各项的复查要点见 DEVELOPMENT 的 1.0.4-002 行。
+
+2026-10-22 死代码扫描（F10，工作树）：按 §9 F10 删除 12 个无人引用的导出符号与它们独占的 5 个静态辅助，共 333 行；`MFKeyboardStateBridge` / `MFSceneStateBridge` 现在只剩通知名与类方法包装；微信头像 / 昵称提供者只剩经能力解析器批准 IMP 的入口；`MFQuickReplyIntegrationSourceTests` 原来钉旧入口的四处合同改钉活路径（`object_getClass(conversationObject) != contactClass`、`admittedImplementation` 唯一调用点）与注册表里的 offset `13291472`；顺手修正该守卫里第 1 项留下的 `$MF_ROOT` 未定义变量（应为 `$MF_PROJECT_DIR`，单独运行时会被 `set -u` 中止）。扫描方法：把产品树的标识符做一次词频统计，静态符号出现 1 次、导出符号 2 次（声明 + 定义）即为候选，再逐个核对；`-Wall` 已保证静态函数 / 常量无死，所以候选只可能是导出函数、宏与类。数字：主 dylib 编译单元行数 79,760 → 79,484，闭包 455 / 112,493。Theos 构建通过；完整 `tests/run.sh` 结果见 BASELINE。
+
+2026-10-22 用户裁决后的改动（工作树）：**B36** `MFQuickReplyDockActivationTimeToLive` 4.0 → 6.0，Dock 点头像与通知进会话用同一期限。**B22** 微信假名密钥不再存自身 standard defaults：`MFQuickReplyPseudonymKeyMaterial` 新增带 `migratingFromUserDefaults:defaultsKey:` 的装载，文件不存在而 defaults 有记录时把记录原样写成容器文件（0600、排除备份），随后删掉 defaults 项；文件已存在时以文件为准、同样删掉 defaults 项；记录损坏或 magic 不符仍是错误、不换钥匙。`MFWeChatLiveDisplayProducer start` 改走这条路，日志行写 `storage=container-file migratedFromDefaults=`；只给 defaults 用的 `loadOrCreateWithMagic:inUserDefaults:` 删除，`MFWeChatStableSessionPseudonymTests` 改测迁移、文件优先、损坏与异 magic 四种情况。M18 据此改回三平台一致。**文档结构**：DEVELOPMENT 的 404 起逐包表（71 行，约 119 KB）整体搬到 `docs/HISTORY.md`，顺序未倒、每行照搬，DEVELOPMENT 只留当前状态、待办、不做三节（约 21 KB）；本文、BASELINE、CONSTRAINTS、docs/README 里“DEVELOPMENT NNN 行”改为 HISTORY。
+
+**D5 / D12 改名**（2026-10-22，用户允许）：11 个名字说 Probe / Diagnostics 而职责是生产组件的文件、类与测试改名，`git mv` 加全文替换，调用点、Makefile、`run.sh`、测试与当前文档一并改；`tools/abi-probe/contracts.json` / `contracts.h` 用 `extract_contracts.py` 重新生成（它按源文件路径记录合同，顺带把 R29 之后 selector 表所在的 `MFNotificationObjectGraph.h` 记进去）；本文正文、HISTORY 与 `compat/` 保留旧名作为历史。名字仍带 Probe / Diagnostic 的只剩取证与诊断服务本身。
+
+| 旧名 | 新名 | 职责 |
+| --- | --- | --- |
+| `MFWeChatSessionInventoryProbe` | `MFWeChatSessionInventory` | 微信会话清单 |
+| `MFWeChatUnreadEventProbe` | `MFWeChatUnreadEvents` | 微信未读事件 |
+| `MFWeChatQuickReplyProbe` | `MFWeChatQuickReplyEntry` | 微信侧入口 |
+| `MFQQNotificationServiceIdentityProbe` | `MFQQNotificationServiceIdentity` | QQ 通知扩展写身份信封 |
+| `MFWeChatNotificationServiceIdentityProbe` | `MFWeChatNotificationServiceIdentity` | 微信通知扩展写身份信封 |
+| `MFQQNotificationServiceProtobufProbe` | `MFQQNotificationServiceProtobuf` | QQ 通知扩展的 protobuf 读取 |
+| `MFWeChatNotificationIdentityProbe` | `MFNotificationIdentityCandidates` | 三平台通知对象图的身份候选 |
+| `MFQuickReplyRuntimeValueProbe` | `MFQuickReplyRuntimeValues` | 运行时取值 |
+| `MFQQRemoteNotificationRoutePassiveProbe` | `MFQQRemoteNotificationRoute` | QQ 远程通知路由 hook（含两个受详细日志门控的取证 hook） |
+| `MFSmallWindowSurfaceProbe` | `MFSmallWindowSurfaceReader` | 小窗表面读取 |
+| `MFExternalApplicationDiagnostics` | `MFExternalApplicationRouter` | 应用打开路由入口（D16 的改名） |
+
+**D20 组合根**（2026-10-22，工作树、未出包，§10 阶段 2 第 1 项）：`Lifecycle.inc` 的 `start`（423 行）拆成三份。接线进新单元 `SmallWindow/Service/MFSmallWindowComposition`（`+installForService:`，147 行）：8 个 NSNotification 观察、`MFSmallWindowSynchronizePreferences()`、旧报告键清理、方向探针按详细日志启动、`MFSceneTaskLifecycleBridge` 的 frontDisplay / sceneDidDestroy 两个块、`MFWorkspaceRouteObserver` 与 `MFSceneOwnerHandoffController` 各一块、Launcher 的 launch / appSelectionExpansion / fullscreenShrinkIntentWillCommit / fullscreenShrinkCandidateSample / fullscreenShrinkProgress / interactionEvent 六个 handler、可见 Switcher 窗口扫描、`[launcher start]`，每个回调一行转交给 Service 方法（经 `MFSmallWindowService+Composition.h` 类别声明）。策略回到切片方法：`Lifecycle.inc` 新增 `handleFrontDisplayDidChangeAtRoot:`（含 452 / 453 的 `leftToHome && landscapeWindow` 判定）、`handleSceneHandle:didDestroySceneAtRoot:`、`handleWorkspaceRouteObservationAtRoot:`、`setLauncherAppSelectionExpandedForWorkers:`，`Reporting.inc` 新增 `clearLegacyReportKeys`、`recordLauncherInteractionEvent:details:`，`FullscreenHandoff.inc` 新增 `sampleFullscreenShrinkCandidateForGesture:` 与 `handleFullscreenShrinkProgressForGesture:`（D9 过渡对象的第一块）。`start` 只剩预热、安装组合根、两个 Darwin 观察与锁屏令牌、横屏重置请求、持久化（66 行）。块体逐行照搬，`weakSelf` 换成组合根里的 `weakService`、块内 `self` 换成方法里的 `self`，顺序不变（观察注册仍在 TaskBridge 装块之前，`[launcher start]` 仍在 Darwin 观察之前）。数字：主 dylib 编译单元 180、去重 198、主 dylib 编译单元行数 79,641、闭包 458 / 112,620、Service 本体 + 21 个 `.inc` 14,445 行（`Lifecycle.inc` 变短、新单元 147 行）、跨模块边 327 → 336（`MFSmallWindowComposition.m` 自己的 import：Scene 4、Runtime 2、Interaction 2、Core 1，是 `Lifecycle.inc` 原有依赖换了源文件）。测试：7 个切文本 / 钉文本的守卫改钉新位置（见 DEVELOPMENT 已做行）；`MFFullscreenWorkspaceIssuanceTests` 把 `yieldFullscreenCanvasWithEvidence:` 之后到文件末尾当成轮询段编进夹具，追加在末尾的两个手势方法曾使它编译失败，方法挪到 `awaitFullscreenVisualForCoordinator:` 之前后通过、测试本身未改。Theos 构建通过；完整 `tests/run.sh` 结果见 BASELINE。
+
+**日志门第二轮**（2026-10-22，工作树、未出包，§10 阶段 2 第 2 项）：QuickReply 的 253 条常开 `NSLog` 逐条按 433 的规则判定——结果级保留（失败 / 拒绝 / 超时 / 耗尽 / 取消、hook 与观察者安装、启动与启动拒绝、密钥就绪与镜像、挑战解析结果、客户端 / 查找 / 激活 ACK、提交与完成结论、用户触发的置顶 / 黑名单变更、一次性能力解析与引导结果、`global-dock-activation` 的两条多事件行、黑名单预览服务），逐次状态转 `MFVerboseLog`（每次发布 / 未读接受 / 入队 / 挑战登记 / 查找推迟与重发 / 清单与头像流水 / 选择增量 / 返回事务步骤 / 激活等待 / 探针与 ABI 转储 / Dock 几何）。结果 150 条改、103 条留：其中 4 条 ABI 行（`MFPlatformConversationABIDiagnosticProbe` 的 `abi-capability-190 shadow`、`MFWeChatSessionInventory` 的 `abi-189 class-chain` / `contract` 与 `abi-capability-190 shadow`）本应转门控，但 `MFPlatformConversationABIDiagnosticSourceTests` 与 `MFWeChatSessionInventorySourceTests` 的结构守卫把这几个发射函数钉为“恰好一次 `NSLog`”并校验预处理后的 C 调用表，`MFVerboseLog` 展开后多出 `MFVerboseLoggingEnabled()` 与 `do/while`，守卫不认；本轮不改守卫，保留 `NSLog`（探针那条只在详细日志打开时到达，微信清单的三条每次能力解析各一行）。15 个 `.m` 补 `../Runtime/MFVerboseLogging.h` import；通知扩展与沙盒 App 一样经 SpringBoard 发布的 App 开关快照读门（`MFAppClientFlagsGovernBundle` 只排除 SpringBoard 与设置）。数字：QuickReply 常开 `NSLog` 253 → 103，主 dylib 常开 `NSLog` / `MFVerboseLog` 587 / 162 → 437 / 312，主 dylib 编译单元行数 79,641 → 79,656（15 行 import），闭包 458 / 112,635。测试：`MFQQVisibleConversationTests` 的切片锚点改 `MFVerboseLog`；11 个切 QuickReply 文本的夹具加测试侧 `#define MFVerboseLog(...) NSLog(__VA_ARGS__)`（7 个 `.m.in`、`MFLivePublicationLookupOrderingTests` / `run_live_inventory_publication_epoch` / `run_wechat_live_asset_projection` 的内联夹具、`MFDouyinLivePublicationTests.m`）；`MFVerboseEvidenceGateSourceTests` 未改即通过。Theos 构建通过；完整 `tests/run.sh` 结果见 BASELINE。
+
+**B5 诊断服务按需启动与用量提醒**（2026-10-22，工作树、未出包、未上机，§10 阶段 2 第 3 项）：`layout/Library/LaunchDaemons/com.xcode.meiflow.diagnostics.plist` 与 `Diagnostics/main.m --install` 写出的定义去掉 `RunAtLoad` / `KeepAlive`，加 `MachServices = {com.xcode.meiflow.diagnostics.ipc: true}`——launchd 持有接收权，`CFMessagePortCreateLocal` 以 check-in 取得它，第一条消息拉起进程；`MFDiagnosticCollector` 记录最近一次请求的 uptime，1 秒 tick 里 `MFDiagnosticShouldExitIdle(status, source != nil, idle)` 为真（未采集、未归档、没有日志源、空闲 ≥ 60 秒）时 `exit(0)`，报告留在磁盘，下一条消息起新实例；采集中进程常在，与原来相同。设置页客户端 `MFDiagnosticSend` 在发送 / 接收超时后重连重发一次以覆盖冷启动，控制请求带 requestID、服务按回执应答，重发不会执行两次；`--install` 的健康检查（`--check-service` 循环发 status）本身就会拉起服务，postinst / prerm 与 `meiflow-service-control` 未改。用量提醒在设置页：`MFDiagnosticUsageExceeded` 按 `startedAt` 与 `report.bytes` 判定超过 2 小时或 1 GB，状态行追加“已采集 X 小时、Y MB，已超过提醒线”，并每个会话弹一次“停止采集 / 继续采集”，停止走与开关相同的 `stop` 命令；没有配额，采集不会自动停止（业务合同 §12 保持“无配额”）。ThrottleInterval 10 秒只约束 10 秒内退出又重启的实例，空闲退出的实例至少活了 60 秒，不会被节流。测试：`MFDiagnosticCollectorTests` 加纯函数五例；`MFDiagnosticCaptureTests` 钉定义、采集器、客户端、设置页；`tools/verify_diagnostic_package.py` 核对包内定义为按需。Theos 构建通过；完整 `tests/run.sh` 结果见 BASELINE。**上机前不算完成**：launchd 按需拉起 CFMessagePort 服务、设置页（`com.apple.Preferences` 经 libSandy 例外查找该名字）在服务未运行时的查找与首条消息、prerm 在进程不存在时的 bootout，都要在 17.1.1 与 16.0.2 两台上各验一次。
+
+**B19 / B21**（2026-10-22 用户裁决，工作树、未出包、未上机）：B19 选“加进设置页”——弹幕样式页新增“长度”组，`BarrageMaximumCharacters` 用 `MFIntegerSliderCell` 滑杆（20–160，默认 80），`BarrageMaximumWidthRatio` 用四档列表（0.40 / 0.50 / 0.68 / 0.80，默认 0.68）；两个读取方（SpringBoard 合成时截断、App 端标签宽度上限）与夹紧常量一行未动，范围与夹紧一致，`MFSettingsLayoutTests` 钉住这组对应关系，合同 §3 表加两行、§“弹幕”的偏差改为无，使用说明两处文字补齐。B21 选“退出时震动一次”——`Router.inc` 在 `plan.miniRecordToReplace != nil` 分支、`closeActiveWindowWithReason:@"mini-role-replacement"` 之前放一次中等力度 `UIImpactFeedbackGenerator`，不加横幅、不加找回槽位；全屏缩小顶掉已有 Mini（`miniSelectionPlanForBundleIdentifier:` 也走这个分支）同样震一次。新守卫 `MFMiniReplacementFeedbackSourceTests` 钉门控、恰好一次、在关窗之前，并钉合同与使用说明的措辞；`run.sh` 接入（`tests/*.sh` 296、只做文本检查 110）。Theos 构建通过；完整 `tests/run.sh` 结果见 BASELINE。
+
+**D13 / D16 搬动**（2026-10-22，工作树、未出包，只移动不改逻辑）：`MFSmallWindowFunctionCatalog`（“更多”面板功能直达的目录、请求时钟与 App 内快捷请求戳）从 `SmallWindow/Interaction` 搬到 `Runtime/`——它只依赖 `MFConstants.h`，而 QQ 进程的 `MFAppShortcutPerformer` 要读同一份目录，搬过去后 QuickReply → SW/Interaction 的反向边归零；类名保留 `MFSmallWindow` 前缀，改名留给以后。`MFAppSceneStatePublisher`（App → SpringBoard 的 Scene / 几何 / 内容布局上报）从 `Barrage/` 搬到 `Runtime/`——它只 import 六个 Runtime 头文件，与弹幕无关。两处都是 `git mv` 加 import / Makefile / 测试路径改写，`contracts.json` 重新生成。边数账目：日志门第二轮给 15 个 QuickReply 文件加 `MFVerboseLogging.h` import，跨模块边 336 → 351（上一段漏记）；本次 Barrage → Runtime −6 +1、Interaction → Runtime −1 +2、Tweak → Barrage −1 / → Runtime +1、QuickReply → Interaction −1 / → Runtime +1，合计 347；Runtime 18 个单元 4,384 行，Barrage 10 / 1,661，Interaction 17 / 9,233，闭包 458 / 112,759。`MFSceneHostSelectionSourceTests` 钉的 import 文本随路径改为同目录形式。Theos 构建通过；完整 `tests/run.sh` 结果见 BASELINE。
 
 ## 12. 复核命令
 

@@ -64,9 +64,6 @@ void MFOpenTimelineMark(NSString *name) {
     MFOpenTimelineCount += 1;
 }
 
-BOOL MFOpenTimelineIsActive(void) {
-    return MFOpenTimelineActive;
-}
 
 void MFOpenTimelineFlush(NSString *reason) {
     if (!NSThread.isMainThread || !MFOpenTimelineActive) return;

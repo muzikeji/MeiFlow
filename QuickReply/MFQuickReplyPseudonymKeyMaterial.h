@@ -9,8 +9,9 @@ NS_ASSUME_NONNULL_BEGIN
 // magic it has always written: "MFQQKEY1" (QQ), "MFWXKEY1" (WeChat),
 // "MFPSKEY1" (Douyin); 435 merged their three copies of this code.
 // File: <directory>/<name>-pseudonym-material-v1.bin, 0600 in a 0700
-// directory, excluded from backup. WeChat keeps the record in its standard
-// defaults instead.
+// directory, excluded from backup. WeChat kept its record in its standard
+// defaults from 234 to 1.0.4-002 and moves it into the file on the first
+// start after that (audit B22), so it stops travelling with the App backup.
 @interface MFQuickReplyPseudonymKeyMaterial : NSObject
 
 @property (nonatomic, copy, readonly) NSData *key;
@@ -30,12 +31,22 @@ NS_ASSUME_NONNULL_BEGIN
 + (nullable instancetype)loadOrCreateNamedInCurrentContainer:(NSString *)name
                                                        magic:(NSString *)magic
                                                        error:(NSError * _Nullable * _Nullable)error;
-// The same record as NSData under `defaultsKey`; an invalid stored value is
-// an error, never replaced.
-+ (nullable instancetype)loadOrCreateWithMagic:(NSString *)magic
-                                inUserDefaults:(NSUserDefaults *)defaults
-                                    defaultsKey:(NSString *)defaultsKey
-                                         error:(NSError * _Nullable * _Nullable)error;
+// The same, migrating a legacy record: when the file does not exist yet and
+// `defaults` hold a record under `defaultsKey`, that record becomes the file
+// unchanged (same key and key ID); once the file is the authority the
+// defaults entry is removed. A legacy record with another magic or an invalid
+// key ID is an error, never replaced. `defaults` may be nil.
++ (nullable instancetype)loadOrCreateNamed:(NSString *)name
+                                     magic:(NSString *)magic
+                            inDirectoryURL:(NSURL *)directoryURL
+                 migratingFromUserDefaults:(nullable NSUserDefaults *)defaults
+                               defaultsKey:(nullable NSString *)defaultsKey
+                                     error:(NSError * _Nullable * _Nullable)error;
++ (nullable instancetype)loadOrCreateNamedInCurrentContainer:(NSString *)name
+                                                       magic:(NSString *)magic
+                                   migratingFromUserDefaults:(nullable NSUserDefaults *)defaults
+                                                 defaultsKey:(nullable NSString *)defaultsKey
+                                                       error:(NSError * _Nullable * _Nullable)error;
 
 @end
 

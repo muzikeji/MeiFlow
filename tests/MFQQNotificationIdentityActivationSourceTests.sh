@@ -7,7 +7,7 @@ MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m"
 MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFQQQuickReplyAdapter+Inventory.inc"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationConversationLookup.m"
-MF_EXTENSION="$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceIdentityProbe.m"
+MF_EXTENSION="$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceIdentity.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {

@@ -9,12 +9,12 @@ MF_AVATAR_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatAvatarProvider.h"
 MF_AVATAR="$MF_PROJECT_DIR/QuickReply/MFWeChatAvatarProvider.m"
 MF_NICKNAME_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatNicknameProvider.h"
 MF_NICKNAME="$MF_PROJECT_DIR/QuickReply/MFWeChatNicknameProvider.m"
-MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyProbe.m"
+MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyEntry.m"
 MF_WECHAT_LIVE_PRODUCER="$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayProducer.m"
 MF_WECHAT_LIVE_BUILDER="$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayItemBuilder.m"
 MF_WECHAT_SOURCE_ROUTER="$MF_PROJECT_DIR/QuickReply/MFWeChatSourceRelativeRouter.m"
-MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventoryProbe.m"
-MF_UNREAD="$MF_PROJECT_DIR/QuickReply/MFWeChatUnreadEventProbe.m"
+MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventory.m"
+MF_UNREAD="$MF_PROJECT_DIR/QuickReply/MFWeChatUnreadEvents.m"
 MF_PLATFORM_CATALOG="$MF_PROJECT_DIR/QuickReply/MFPlatformObservedABIContracts.m"
 MF_PLATFORM_DIAGNOSTIC="$MF_PROJECT_DIR/QuickReply/MFPlatformConversationABIDiagnosticProbe.m"
 MF_SESSION_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
@@ -485,7 +485,7 @@ assert_sequence "$MF_AVATAR" \
     'MFQuickReplyCurrentProcessMatchesPlatform(' \
     'Class contactClass = NSClassFromString(MFWeChatAvatarContactClassName);' \
     'Class baseClass = NSClassFromString(MFWeChatAvatarBaseContactClassName);' \
-    'MFWeChatAvatarUniqueDirectMethod(baseClass, selector)' \
+    'object_getClass(conversationObject) != contactClass ||' \
     "avatar getter must gate exact process identity and class ownership"
 for obsolete in MFWeChatAvatarBundleIdentifier MFWeChatAvatarVersion \
                 MFWeChatAvatarBuild CFBundleShortVersionString \
@@ -498,17 +498,19 @@ contains "$MF_AVATAR" \
     "avatar provider must use only the inspected avatar getter"
 contains "$MF_AVATAR" 'MFWeChatAvatarExpectedTypes = "@16@0:8"' \
     "avatar getter ABI must remain exact"
-contains "$MF_AVATAR" \
-    'MFWeChatAvatarExpectedImageOffset = 0x00cacfd0' \
-    "avatar getter IMP must retain the inspected image offset"
+# The image offset admission lives in the WeChat capability registry (the
+# provider only accepts the implementation the resolver admitted).
+contains "$MF_PROJECT_DIR/QuickReply/MFWeChatDisplayCapabilityRegistry.m" \
+    'MFABICapabilityImagePolicyExact, 13291472)' \
+    "avatar getter IMP must retain the inspected image offset 0x00cacfd0 in the capability registry"
 count_exactly "$MF_AVATAR" \
-    '((MFWeChatAvatarGetterIMP)(void *)dispatchImplementation)' 1 \
+    '((MFWeChatAvatarGetterIMP)(void *)admittedImplementation)' 1 \
     "avatar provider must have one typed private call site"
 assert_sequence_five "$MF_AVATAR" \
-    'implementationReason != MFWeChatAvatarProviderReasonNone' \
+    'MFWeChatAvatarProviderReasonImplementationMismatch);' \
     'result.contractMatched = YES;' \
     'result.privateInvocationPerformed = YES;' \
-    '((MFWeChatAvatarGetterIMP)(void *)dispatchImplementation)' \
+    '((MFWeChatAvatarGetterIMP)(void *)admittedImplementation)' \
     '[value isKindOfClass:UIImage.class]' \
     "the sole private call must follow the full contract and return UIImage"
 contains "$MF_AVATAR" 'MFWeChatAvatarEncodedSide = 96.0' \
@@ -737,11 +739,11 @@ contains "$MF_PROBE" 'observerOnly=1 privateInvocation=0 contentCaptured=0' \
 assert_sequence_five "$MF_TWEAK" \
     'if (![bundleIdentifier isEqualToString:@"com.apple.springboard"])' \
     'case MFQuickReplyPlatformWeChat:' \
-    '[[MFWeChatQuickReplyProbe sharedProbe] start];' \
+    '[[MFWeChatQuickReplyEntry sharedProbe] start];' \
     '[MFPlatformQuickReplyTransport startSpringBoardServerState];' \
     '[[MFQuickSessionDockCoordinator sharedCoordinator] start];' \
     "WeChat must start only its client while SpringBoard starts server and shared Core"
-assert_sequence_five "$MF_ROOT/SmallWindow/Service/MFSmallWindowWorkerExecution.m" \
+assert_sequence_five "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowWorkerExecution.m" \
     '- (BOOL)replacePresenter:' \
     'MFQuickReplyPlatformFromBundleIdentifier(' \
     'detachPresenterIfCurrent:previous' \

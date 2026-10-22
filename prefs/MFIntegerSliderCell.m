@@ -6,7 +6,20 @@ NSString *MFIntegerSliderValueText(double value) {
     return [NSString stringWithFormat:@"%ld", (long)lround(value)];
 }
 
+// Two lines (2026-10-22, user feedback on the height row): the title and the
+// value share the first line like a title/value row, the slider has the second
+// line to itself, and both lines start and end on the cell's layout margins,
+// so they line up with the text of the rows around them. The stock slider
+// cell shows no title at all, which left a bare number next to a slider.
+const CGFloat MFIntegerSliderRowHeight = 76.0;
+static const CGFloat MFIntegerSliderTitleTop = 11.0;
+static const CGFloat MFIntegerSliderTitleHeight = 22.0;
+static const CGFloat MFIntegerSliderTrackTop = 39.0;
+static const CGFloat MFIntegerSliderTrackHeight = 31.0;
+static const CGFloat MFIntegerSliderTitleValueGap = 8.0;
+
 @interface MFIntegerSliderCell ()
+@property (nonatomic, strong) UILabel *integerTitleLabel;
 @property (nonatomic, strong) UILabel *integerValueLabel;
 @property (nonatomic, weak) UISlider *observedSlider;
 @end
@@ -18,16 +31,38 @@ NSString *MFIntegerSliderValueText(double value) {
                     specifier:(PSSpecifier *)specifier {
     self = [super initWithStyle:style reuseIdentifier:reuseIdentifier specifier:specifier];
     if (self != nil) {
-        UILabel *label = [UILabel new];
-        label.font = [UIFont monospacedDigitSystemFontOfSize:17.0 weight:UIFontWeightRegular];
-        label.textColor = UIColor.secondaryLabelColor;
-        label.textAlignment = NSTextAlignmentRight;
-        [self.contentView addSubview:label];
-        self.integerValueLabel = label;
+        UILabel *title = [UILabel new];
+        title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        title.adjustsFontForContentSizeCategory = YES;
+        title.textColor = UIColor.labelColor;
+        title.textAlignment = NSTextAlignmentNatural;
+        title.lineBreakMode = NSLineBreakByTruncatingTail;
+        [self.contentView addSubview:title];
+        self.integerTitleLabel = title;
+
+        UILabel *value = [UILabel new];
+        value.font = [UIFont monospacedDigitSystemFontOfSize:title.font.pointSize weight:UIFontWeightRegular];
+        value.textColor = UIColor.secondaryLabelColor;
+        value.textAlignment = NSTextAlignmentRight;
+        [self.contentView addSubview:value];
+        self.integerValueLabel = value;
+
+        [self refreshTitleWithSpecifier:specifier];
         [self observeSliderIfNeeded];
         [self updateValueLabel];
     }
     return self;
+}
+
+// The row is two lines tall whichever way the list controller asks.
+- (CGFloat)preferredHeightForWidth:(CGFloat)width {
+    (void)width;
+    return MFIntegerSliderRowHeight;
+}
+
+- (CGFloat)preferredHeightForWidth:(CGFloat)width inTableView:(UITableView *)tableView {
+    (void)width; (void)tableView;
+    return MFIntegerSliderRowHeight;
 }
 
 - (UISlider *)slider {
@@ -71,8 +106,17 @@ NSString *MFIntegerSliderValueText(double value) {
 
 - (void)refreshCellContentsWithSpecifier:(PSSpecifier *)specifier {
     [super refreshCellContentsWithSpecifier:specifier];
+    [self refreshTitleWithSpecifier:specifier];
     [self observeSliderIfNeeded];
     [self updateValueLabel];
+}
+
+// The title is ours; whatever title the stock cell may draw stays empty so the
+// row never shows it twice.
+- (void)refreshTitleWithSpecifier:(PSSpecifier *)specifier {
+    self.integerTitleLabel.text = specifier.name ?: @"";
+    self.textLabel.text = nil;
+    [self setNeedsLayout];
 }
 
 - (void)updateValueLabel {
@@ -87,24 +131,31 @@ NSString *MFIntegerSliderValueText(double value) {
     [super layoutSubviews];
     [self observeSliderIfNeeded];
     UISlider *slider = [self slider];
-    UILabel *label = self.integerValueLabel;
-    if (slider == nil || label == nil) {
+    UILabel *title = self.integerTitleLabel;
+    UILabel *value = self.integerValueLabel;
+    if (title == nil || value == nil) {
         return;
     }
+    UIEdgeInsets margins = self.contentView.layoutMargins;
+    CGRect content = self.contentView.bounds;
+    CGFloat left = CGRectGetMinX(content) + margins.left;
+    CGFloat right = CGRectGetMaxX(content) - margins.right;
+    CGFloat lineHeight = MAX(MFIntegerSliderTitleHeight, ceil(title.font.lineHeight));
+
     // Wide enough for the largest whole number this slider can show.
     double maximum = [[self.specifier propertyForKey:@"max"] respondsToSelector:@selector(doubleValue)] ?
         [[self.specifier propertyForKey:@"max"] doubleValue] : 100.0;
     NSString *widest = [MFIntegerSliderValueText(maximum) stringByReplacingOccurrencesOfString:@"1"
                                                                                   withString:@"8"];
-    CGFloat width = ceil([widest sizeWithAttributes:@{NSFontAttributeName: label.font}].width) + 2.0;
-    CGFloat spacing = 12.0;
-    CGRect content = self.contentView.bounds;
-    CGFloat right = CGRectGetMaxX(content) - self.contentView.layoutMargins.right;
-    CGRect sliderFrame = slider.frame;
-    CGFloat sliderRight = MIN(CGRectGetMaxX(sliderFrame), right - width - spacing);
-    sliderFrame.size.width = MAX(44.0, sliderRight - CGRectGetMinX(sliderFrame));
-    slider.frame = sliderFrame;
-    label.frame = CGRectMake(right - width, CGRectGetMidY(sliderFrame) - 12.0, width, 24.0);
+    value.font = [UIFont monospacedDigitSystemFontOfSize:title.font.pointSize weight:UIFontWeightRegular];
+    CGFloat valueWidth = ceil([widest sizeWithAttributes:@{NSFontAttributeName: value.font}].width) + 2.0;
+
+    value.frame = CGRectMake(right - valueWidth, MFIntegerSliderTitleTop, valueWidth, lineHeight);
+    title.frame = CGRectMake(left, MFIntegerSliderTitleTop,
+                             MAX(0.0, right - left - valueWidth - MFIntegerSliderTitleValueGap), lineHeight);
+    if (slider != nil) {
+        slider.frame = CGRectMake(left, MFIntegerSliderTrackTop, MAX(44.0, right - left), MFIntegerSliderTrackHeight);
+    }
 }
 
 @end

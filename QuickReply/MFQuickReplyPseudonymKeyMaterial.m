@@ -121,6 +121,16 @@ static BOOL MFPseudonymNameValid(NSString *name) {
                                      magic:(NSString *)magic
                             inDirectoryURL:(NSURL *)directoryURL
                                      error:(NSError **)error {
+    return [self loadOrCreateNamed:name magic:magic inDirectoryURL:directoryURL
+          migratingFromUserDefaults:nil defaultsKey:nil error:error];
+}
+
++ (nullable instancetype)loadOrCreateNamed:(NSString *)name
+                                     magic:(NSString *)magic
+                            inDirectoryURL:(NSURL *)directoryURL
+                 migratingFromUserDefaults:(NSUserDefaults *)defaults
+                               defaultsKey:(NSString *)defaultsKey
+                                     error:(NSError **)error {
     if (error != NULL) *error = nil;
     NSData *magicData = MFPseudonymMagicData(magic);
     if (!MFPseudonymNameValid(name) || magicData == nil || !directoryURL.isFileURL) {
@@ -154,18 +164,37 @@ static BOOL MFPseudonymNameValid(NSString *name) {
         MFPseudonymSetError(error, MFPseudonymErrorUnsafeFilesystem, @"key material file contract failed");
         return nil;
     }
+    BOOL legacyPresent = defaults != nil && defaultsKey.length > 0 &&
+        [defaults objectForKey:defaultsKey] != nil;
     if (MFPseudonymFileContract(materialURL)) {
         NSData *data = [NSData dataWithContentsOfURL:materialURL options:0 error:nil];
         MFQuickReplyPseudonymKeyMaterial *material = [self materialWithRecord:data magic:magicData];
         if (material != nil && MFPseudonymExcludeFromBackup(materialURL)) {
+            if (legacyPresent) {
+                [defaults removeObjectForKey:defaultsKey];
+                [defaults synchronize];
+            }
             return material;
         }
         MFPseudonymSetError(error, MFPseudonymErrorRead, @"persisted key material is invalid");
         return nil;
     }
 
+    // No file yet: a legacy defaults record moves in unchanged (B22); only
+    // without one is a fresh key created.
     MFQuickReplyPseudonymKeyMaterial *created = nil;
-    NSData *data = [self newRecordWithMagic:magicData material:&created];
+    NSData *data = nil;
+    if (legacyPresent) {
+        id stored = [defaults objectForKey:defaultsKey];
+        created = [self materialWithRecord:stored magic:magicData];
+        if (created == nil) {
+            MFPseudonymSetError(error, MFPseudonymErrorRead, @"legacy defaults material is invalid");
+            return nil;
+        }
+        data = [stored copy];
+    } else {
+        data = [self newRecordWithMagic:magicData material:&created];
+    }
     if (data == nil ||
         ![data writeToURL:materialURL
                   options:(NSDataWritingAtomic |
@@ -177,11 +206,24 @@ static BOOL MFPseudonymNameValid(NSString *name) {
         MFPseudonymSetError(error, MFPseudonymErrorWrite, @"key material write failed");
         return nil;
     }
+    if (legacyPresent) {
+        [defaults removeObjectForKey:defaultsKey];
+        [defaults synchronize];
+    }
     return created;
 }
 
 + (nullable instancetype)loadOrCreateNamedInCurrentContainer:(NSString *)name
                                                        magic:(NSString *)magic
+                                                       error:(NSError **)error {
+    return [self loadOrCreateNamedInCurrentContainer:name magic:magic
+                           migratingFromUserDefaults:nil defaultsKey:nil error:error];
+}
+
++ (nullable instancetype)loadOrCreateNamedInCurrentContainer:(NSString *)name
+                                                       magic:(NSString *)magic
+                                   migratingFromUserDefaults:(NSUserDefaults *)defaults
+                                                 defaultsKey:(NSString *)defaultsKey
                                                        error:(NSError **)error {
     NSURL *supportURL = [NSFileManager.defaultManager URLForDirectory:NSApplicationSupportDirectory
                                                              inDomain:NSUserDomainMask
@@ -196,46 +238,9 @@ static BOOL MFPseudonymNameValid(NSString *name) {
                              magic:magic
                     inDirectoryURL:[supportURL URLByAppendingPathComponent:MFPseudonymDirectoryName
                                                                isDirectory:YES]
+         migratingFromUserDefaults:defaults
+                       defaultsKey:defaultsKey
                              error:error];
-}
-
-+ (nullable instancetype)loadOrCreateWithMagic:(NSString *)magic
-                                inUserDefaults:(NSUserDefaults *)defaults
-                                    defaultsKey:(NSString *)defaultsKey
-                                         error:(NSError **)error {
-    if (error != NULL) *error = nil;
-    NSData *magicData = MFPseudonymMagicData(magic);
-    if (magicData == nil || ![defaults isKindOfClass:NSUserDefaults.class] ||
-        ![defaultsKey isKindOfClass:NSString.class] || defaultsKey.length == 0) {
-        MFPseudonymSetError(error, MFPseudonymErrorInvalidArgument, @"magic or defaults store is invalid");
-        return nil;
-    }
-    @synchronized (defaults) {
-        id stored = [defaults objectForKey:defaultsKey];
-        if (stored != nil) {
-            MFQuickReplyPseudonymKeyMaterial *material = [self materialWithRecord:stored magic:magicData];
-            if (material == nil) {
-                MFPseudonymSetError(error, MFPseudonymErrorRead, @"persisted defaults material is invalid");
-            }
-            return material;
-        }
-        MFQuickReplyPseudonymKeyMaterial *created = nil;
-        NSData *data = [self newRecordWithMagic:magicData material:&created];
-        if (data == nil) {
-            MFPseudonymSetError(error, MFPseudonymErrorWrite, @"defaults material creation failed");
-            return nil;
-        }
-        [defaults setObject:data forKey:defaultsKey];
-        BOOL synchronized = [defaults synchronize];
-        MFQuickReplyPseudonymKeyMaterial *committed =
-            [self materialWithRecord:[defaults objectForKey:defaultsKey] magic:magicData];
-        if (!synchronized || committed == nil || ![committed.key isEqualToData:created.key] ||
-            ![committed.keyID isEqualToString:created.keyID]) {
-            MFPseudonymSetError(error, MFPseudonymErrorWrite, @"defaults material commit failed");
-            return nil;
-        }
-        return committed;
-    }
 }
 
 @end

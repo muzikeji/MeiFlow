@@ -85,7 +85,7 @@
     if ([self.platformIdentifier isEqualToString:@"qq"]) {
         BOOL refreshed = [self refreshQQLiveDisplayInventoryFromController:
             self.latestQQRecentController];
-        NSLog(@"[MeiFlow] qq-live-display event=event-refresh source=%@ sourceEvents=%lu refreshed=%d fullReplacement=1 unreadDeltaPublished=0 identityLogged=0",
+        MFVerboseLog(@"[MeiFlow] qq-live-display event=event-refresh source=%@ sourceEvents=%lu refreshed=%d fullReplacement=1 unreadDeltaPublished=0 identityLogged=0",
               source, (unsigned long)sourceEventCount, refreshed);
         return;
     }
@@ -150,7 +150,7 @@
             }
         }
     }
-    NSLog(@"[MeiFlow] platform-quick-reply-unread event=foreground-scan platform=douyin source=%@ sourceEvents=%lu debounceMilliseconds=%ld baseControllerPresent=%d modelCount=%lu countWithinBound=%d compatibleModel=1 eligibleModelCount=%lu unreadKnownCount=%lu unreadPositiveSessionCount=%lu changedCount=%lu unreadValuesLogged=0 identityLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-unread event=foreground-scan platform=douyin source=%@ sourceEvents=%lu debounceMilliseconds=%ld baseControllerPresent=%d modelCount=%lu countWithinBound=%d compatibleModel=1 eligibleModelCount=%lu unreadKnownCount=%lu unreadPositiveSessionCount=%lu changedCount=%lu unreadValuesLogged=0 identityLogged=0 contentCaptured=0",
           source,
           (unsigned long)sourceEventCount,
           (long)llround(MFObservedUnreadDiagnosticDebounce * 1000.0),
@@ -212,7 +212,7 @@
             }
         }
         if (accepted) strongSelf.unreadDeltaRetryCount = 0;
-        NSLog(@"[MeiFlow] platform-quick-reply-unread event=client-completed platform=%@ requested=%lu accepted=%d pending=%d identityLogged=0 contentCaptured=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-unread event=client-completed platform=%@ requested=%lu accepted=%d pending=%d identityLogged=0 contentCaptured=0",
               strongSelf.platformIdentifier, (unsigned long)changes.count,
               accepted, strongSelf.unreadDeltaPending);
         if (strongSelf.publishPending) {

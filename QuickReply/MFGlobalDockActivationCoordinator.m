@@ -1,4 +1,5 @@
 #import "MFGlobalDockActivationCoordinator.h"
+#import "../Runtime/MFVerboseLogging.h"
 
 #import "MFGlobalDockActivationPolicy.h"
 
@@ -191,7 +192,7 @@ static BOOL MFGlobalDockIsAppOwnedController(UIViewController *controller) {
     self.returnWindow = window;
     self.returnScene = window.windowScene;
     self.returnAwaitingCommit = YES;
-    NSLog(@"[MeiFlow] global-dock-activation event=return-origin-captured sequence=%llu originPresent=1 targetPresent=1 sameChild=0 sameWindow=1 sameScene=1 awaitingCommit=1 identityLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] global-dock-activation event=return-origin-captured sequence=%llu originPresent=1 targetPresent=1 sameChild=0 sameWindow=1 sameScene=1 awaitingCommit=1 identityLogged=0 contentCaptured=0",
           (unsigned long long)self.returnSequence);
 }
 
@@ -305,7 +306,7 @@ static BOOL MFGlobalDockIsAppOwnedController(UIViewController *controller) {
          self.returnScene == window.windowScene &&
          self.returnAwaitingCommit);
     BOOL ready = decision.route_ready && originCaptured;
-    NSLog(@"[MeiFlow] global-dock-activation event=native-route-context-prepared sequence=%llu tabPresent=%d targetChildPresent=%d selectedChildPresent=%d foregroundWindowPresent=%d scenePresent=%d foregroundSceneActive=%d tabWindowMatches=%d navigationWindowPresent=%d navigationWindowMatches=%d rootContainsTab=%d surfaceContractReady=%d targetSelected=%d modalPresent=%d originCaptureRequested=%d originCaptured=%d ready=%d behaviorMutated=%d identityLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] global-dock-activation event=native-route-context-prepared sequence=%llu tabPresent=%d targetChildPresent=%d selectedChildPresent=%d foregroundWindowPresent=%d scenePresent=%d foregroundSceneActive=%d tabWindowMatches=%d navigationWindowPresent=%d navigationWindowMatches=%d rootContainsTab=%d surfaceContractReady=%d targetSelected=%d modalPresent=%d originCaptureRequested=%d originCaptured=%d ready=%d behaviorMutated=%d identityLogged=0 contentCaptured=0",
           (unsigned long long)self.returnSequence,
           tabPresent,
           targetChildPresent,
@@ -367,7 +368,7 @@ static BOOL MFGlobalDockIsAppOwnedController(UIViewController *controller) {
     BOOL modalAppOwned = !modalPresent ||
         MFGlobalDockIsAppOwnedController(presented);
     BOOL tabSwitchNeeded = tab.selectedViewController != targetChild;
-    NSLog(@"[MeiFlow] global-dock-activation event=prepare sequence=%llu platformBundle=%@ targetTabPresent=1 targetChildPresent=1 tabSwitchNeeded=%d modalPresent=%d modalClass=%@ modalAppOwned=%d sameWindow=1 behaviorMutated=0 identityLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] global-dock-activation event=prepare sequence=%llu platformBundle=%@ targetTabPresent=1 targetChildPresent=1 tabSwitchNeeded=%d modalPresent=%d modalClass=%@ modalAppOwned=%d sameWindow=1 behaviorMutated=0 identityLogged=0 contentCaptured=0",
           (unsigned long long)sequence,
           NSBundle.mainBundle.bundleIdentifier ?: @"",
           tabSwitchNeeded,
@@ -413,7 +414,7 @@ static BOOL MFGlobalDockIsAppOwnedController(UIViewController *controller) {
                             @"return-origin-prepare-rollback"];
                 }
             }
-            NSLog(@"[MeiFlow] global-dock-activation event=surface-settled sequence=%llu tabSwitched=%d modalDismissed=%d ready=%d navigationWindowPresent=%d sameWindow=%d identityLogged=0 contentCaptured=0",
+            MFVerboseLog(@"[MeiFlow] global-dock-activation event=surface-settled sequence=%llu tabSwitched=%d modalDismissed=%d ready=%d navigationWindowPresent=%d sameWindow=%d identityLogged=0 contentCaptured=0",
                   (unsigned long long)sequence,
                   tabSwitchNeeded,
                   modalPresent,
@@ -444,7 +445,7 @@ static BOOL MFGlobalDockIsAppOwnedController(UIViewController *controller) {
         return;
     }
     self.returnActivationInFlight = YES;
-    NSLog(@"[MeiFlow] global-dock-activation event=return-activation-began sequence=%llu awaitingCommit=%d originPreserved=1 identityLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] global-dock-activation event=return-activation-began sequence=%llu awaitingCommit=%d originPreserved=1 identityLogged=0 contentCaptured=0",
           (unsigned long long)self.returnSequence,
           self.returnAwaitingCommit);
 }

@@ -7,6 +7,8 @@
 - (id)diagnosticCaptureStatus:(PSSpecifier *)specifier;
 - (void)setDiagnosticCaptureValue:(id)value specifier:(PSSpecifier *)specifier;
 - (void)showDiagnosticReports;
+- (void)performDiagnosticCommand:(NSDictionary *)command;
+- (void)remindDiagnosticUsageIfNeeded;
 @end
 @interface MFDiagnosticReportsController : UITableViewController
 @end

@@ -80,40 +80,10 @@ int main(void) {
                  @"WeChat key material is not one exact 0600 record");
         [[NSFileManager defaultManager] removeItemAtURL:root error:nil];
 
-        NSString *suiteName = [@"com.xcode.meiflow.tests.wechat-pseudonym."
-            stringByAppendingString:NSUUID.UUID.UUIDString];
-        NSUserDefaults *defaults = [[NSUserDefaults alloc]
-            initWithSuiteName:suiteName];
-        [defaults removePersistentDomainForName:suiteName];
-        MFQuickReplyPseudonymKeyMaterial *defaultsFirst =
-            [MFQuickReplyPseudonymKeyMaterial loadOrCreateWithMagic:@"MFWXKEY1" inUserDefaults:defaults defaultsKey:MFWeChatDefaultsKey error:&error];
-        MFAssert(defaultsFirst != nil && error == nil &&
-                 defaultsFirst.key.length == 32,
-                 @"initial defaults-backed WeChat material creation failed");
-        MFQuickReplyPseudonymKeyMaterial *defaultsSecond =
-            [MFQuickReplyPseudonymKeyMaterial loadOrCreateWithMagic:@"MFWXKEY1" inUserDefaults:defaults defaultsKey:MFWeChatDefaultsKey error:&error];
-        MFAssert([defaultsFirst.key isEqualToData:defaultsSecond.key] &&
-                 [defaultsFirst.keyID isEqualToString:defaultsSecond.keyID],
-                 @"same defaults domain reload changed WeChat key material");
-
-        NSString *invalidSuiteName =
-            [@"com.xcode.meiflow.tests.wechat-pseudonym.invalid."
-                stringByAppendingString:NSUUID.UUID.UUIDString];
-        NSUserDefaults *invalidDefaults = [[NSUserDefaults alloc]
-            initWithSuiteName:invalidSuiteName];
-        [invalidDefaults removePersistentDomainForName:invalidSuiteName];
-        [invalidDefaults setObject:[NSData dataWithBytes:"bad" length:3]
-                            forKey:@"com.xcode.meiflow.quickreply.wechat."
-                                   "pseudonym-material-v1"];
-        [invalidDefaults synchronize];
-        error = nil;
-        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateWithMagic:@"MFWXKEY1" inUserDefaults:invalidDefaults defaultsKey:MFWeChatDefaultsKey error:&error] == nil && error != nil,
-                 @"invalid defaults-backed WeChat material was rotated");
-        [defaults removePersistentDomainForName:suiteName];
-        [invalidDefaults removePersistentDomainForName:invalidSuiteName];
-
-        // 435: a record written by the WeChat implementation of 234-434
-        // loads the same key and key ID; another platform's magic is refused.
+        // B22 (1.0.4-002): a record WeChat wrote into its standard defaults
+        // from 234 on moves into the container file unchanged on the first
+        // load, and the defaults entry is removed so it stops travelling with
+        // the App backup.
         NSString *legacySuiteName = [@"com.xcode.meiflow.tests.wechat-pseudonym.legacy."
             stringByAppendingString:NSUUID.UUID.UUIDString];
         NSUserDefaults *legacyDefaults = [[NSUserDefaults alloc] initWithSuiteName:legacySuiteName];
@@ -125,19 +95,61 @@ int main(void) {
         [legacyRecord appendBytes:legacyKey length:sizeof(legacyKey)];
         [legacyRecord appendData:[legacyKeyID dataUsingEncoding:NSUTF8StringEncoding]];
         [legacyDefaults setObject:legacyRecord forKey:MFWeChatDefaultsKey];
+        NSURL *migrationRoot = MFTemporaryDirectory();
+        NSURL *migrationDirectory = [migrationRoot URLByAppendingPathComponent:@"keys" isDirectory:YES];
+        NSURL *migratedURL = [migrationDirectory URLByAppendingPathComponent:@"wechat-pseudonym-material-v1.bin"];
         error = nil;
-        MFQuickReplyPseudonymKeyMaterial *legacy = [MFQuickReplyPseudonymKeyMaterial
-            loadOrCreateWithMagic:@"MFWXKEY1" inUserDefaults:legacyDefaults
-                      defaultsKey:MFWeChatDefaultsKey error:&error];
-        MFAssert(legacy != nil && error == nil &&
-                 [legacy.key isEqualToData:[NSData dataWithBytes:legacyKey length:sizeof(legacyKey)]] &&
-                 [legacy.keyID isEqualToString:legacyKeyID] &&
-                 [[legacyDefaults objectForKey:MFWeChatDefaultsKey] isEqualToData:legacyRecord],
-                 @"a WeChat record written before 435 did not load unchanged");
-        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateWithMagic:@"MFQQKEY1"
-                    inUserDefaults:legacyDefaults defaultsKey:MFWeChatDefaultsKey error:&error] == nil &&
+        MFQuickReplyPseudonymKeyMaterial *migrated = [MFQuickReplyPseudonymKeyMaterial
+            loadOrCreateNamed:@"wechat" magic:@"MFWXKEY1" inDirectoryURL:migrationDirectory
+            migratingFromUserDefaults:legacyDefaults defaultsKey:MFWeChatDefaultsKey error:&error];
+        MFAssert(migrated != nil && error == nil &&
+                 [migrated.key isEqualToData:[NSData dataWithBytes:legacyKey length:sizeof(legacyKey)]] &&
+                 [migrated.keyID isEqualToString:legacyKeyID],
+                 @"the legacy defaults record did not move into the file unchanged");
+        MFAssert(lstat(migratedURL.path.fileSystemRepresentation, &status) == 0 &&
+                 (status.st_mode & 0777) == 0600 && status.st_size == 76 &&
+                 [[NSData dataWithContentsOfURL:migratedURL] isEqualToData:legacyRecord],
+                 @"the migrated file is not the exact legacy record");
+        MFAssert([legacyDefaults objectForKey:MFWeChatDefaultsKey] == nil,
+                 @"the defaults entry must be removed once the file holds the record");
+        MFQuickReplyPseudonymKeyMaterial *reloaded = [MFQuickReplyPseudonymKeyMaterial
+            loadOrCreateNamed:@"wechat" magic:@"MFWXKEY1" inDirectoryURL:migrationDirectory
+            migratingFromUserDefaults:legacyDefaults defaultsKey:MFWeChatDefaultsKey error:&error];
+        MFAssert(reloaded != nil && error == nil &&
+                 [reloaded.key isEqualToData:migrated.key] && [reloaded.keyID isEqualToString:migrated.keyID],
+                 @"reloading after the migration changed the key");
+        // A file that already exists wins over a defaults record; the defaults
+        // entry is still removed.
+        [legacyDefaults setObject:legacyRecord forKey:MFWeChatDefaultsKey];
+        NSMutableData *otherRecord = [NSMutableData dataWithBytes:"MFWXKEY1" length:8];
+        uint8_t otherKey[32]; for (NSUInteger index = 0; index < sizeof(otherKey); index += 1) otherKey[index] = (uint8_t)(0x80 + index);
+        [otherRecord appendBytes:otherKey length:sizeof(otherKey)];
+        [otherRecord appendData:[@"7B5D2E88-1B0E-4F7B-9E8A-2C6D5F3A1B2C" dataUsingEncoding:NSUTF8StringEncoding]];
+        [legacyDefaults setObject:otherRecord forKey:MFWeChatDefaultsKey];
+        MFQuickReplyPseudonymKeyMaterial *fileWins = [MFQuickReplyPseudonymKeyMaterial
+            loadOrCreateNamed:@"wechat" magic:@"MFWXKEY1" inDirectoryURL:migrationDirectory
+            migratingFromUserDefaults:legacyDefaults defaultsKey:MFWeChatDefaultsKey error:&error];
+        MFAssert(fileWins != nil && [fileWins.keyID isEqualToString:legacyKeyID] &&
+                 [legacyDefaults objectForKey:MFWeChatDefaultsKey] == nil,
+                 @"an existing file must win over a defaults record and the defaults entry must go");
+        [[NSFileManager defaultManager] removeItemAtURL:migrationRoot error:nil];
+        // An invalid or foreign-magic legacy record is an error, never replaced.
+        NSURL *invalidRoot = MFTemporaryDirectory();
+        NSURL *invalidDirectory = [invalidRoot URLByAppendingPathComponent:@"keys" isDirectory:YES];
+        [legacyDefaults setObject:[NSData dataWithBytes:"bad" length:3] forKey:MFWeChatDefaultsKey];
+        error = nil;
+        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"wechat" magic:@"MFWXKEY1" inDirectoryURL:invalidDirectory
+                    migratingFromUserDefaults:legacyDefaults defaultsKey:MFWeChatDefaultsKey error:&error] == nil &&
+                 error != nil && [[legacyDefaults objectForKey:MFWeChatDefaultsKey] length] == 3 &&
+                 lstat([invalidDirectory URLByAppendingPathComponent:@"wechat-pseudonym-material-v1.bin"].path.fileSystemRepresentation, &status) != 0,
+                 @"an invalid legacy record was replaced or migrated");
+        [legacyDefaults setObject:legacyRecord forKey:MFWeChatDefaultsKey];
+        error = nil;
+        MFAssert([MFQuickReplyPseudonymKeyMaterial loadOrCreateNamed:@"wechat" magic:@"MFQQKEY1" inDirectoryURL:invalidDirectory
+                    migratingFromUserDefaults:legacyDefaults defaultsKey:MFWeChatDefaultsKey error:&error] == nil &&
                  error != nil && [[legacyDefaults objectForKey:MFWeChatDefaultsKey] isEqualToData:legacyRecord],
-                 @"a WeChat record must not load or be replaced under another magic");
+                 @"a WeChat record must not migrate under another magic");
+        [[NSFileManager defaultManager] removeItemAtURL:invalidRoot error:nil];
         [legacyDefaults removePersistentDomainForName:legacySuiteName];
 
         puts("MFWeChatStableSessionPseudonym tests passed");

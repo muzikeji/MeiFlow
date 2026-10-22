@@ -41,8 +41,10 @@ assert tweak.rindex(gate, 0, snapshot) > tweak.rindex('dispatch_after', 0, snaps
 assert '[MFSystemPresentationDiagnostics removeSnapshot];' in tweak[snapshot:snapshot + 200], \
     'without verbose diagnostics a stale presentation snapshot is removed'
 lifecycle = (r / 'SmallWindow/Service/MFSmallWindowService+Lifecycle.inc').read_text()
-starts = [i for i in range(len(lifecycle)) if lifecycle.startswith('[orientationAuthorityProbe start];', i)]
-assert len(starts) == 2 and all(lifecycle.rindex(gate, 0, i) > i - 120 for i in starts), \
+# D20: one start in the composition root (start-up), one in the front-display method.
+composition = (r / 'SmallWindow/Service/MFSmallWindowComposition.m').read_text()
+starts = [(text, i) for text in (lifecycle, composition) for i in range(len(text)) if text.startswith('[orientationAuthorityProbe start];', i)]
+assert len(starts) == 2 and all(text.rindex(gate, 0, i) > i - 120 for text, i in starts), \
     'the orientation authority probe starts only with verbose diagnostics'
 front = lifecycle.index('observeFrontDisplay:frontDisplay')
 assert lifecycle.rindex(gate, 0, front) > front - 200, 'front-display evidence is verbose-only'
@@ -62,7 +64,7 @@ diagnostics = (r / 'SmallWindow/Service/MFSmallWindowService+Diagnostics.inc').r
 pulse = block_after(diagnostics, '- (void)handleAppDiagnosticPulse:', 300)
 assert 'if(!MFVerboseLoggingEnabled())return;' in pulse, 'App pulses are ignored without verbose diagnostics'
 assert 'NSLog(@"[MeiFlow] app-lifecycle-surface' not in diagnostics
-route = (r / 'QuickReply/MFQQRemoteNotificationRoutePassiveProbe.m').read_text()
+route = (r / 'QuickReply/MFQQRemoteNotificationRoute.m').read_text()
 assert 'NSUInteger expectedCount = MFVerboseLoggingEnabled() ? 3 : 1;' in route, \
     'only the production basic route hook installs without verbose diagnostics'
 note = block_after(route, '                  userInfo:(id)userInfo {', 200)

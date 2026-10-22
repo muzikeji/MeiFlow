@@ -69,6 +69,7 @@
 #import "MFWorkspaceVisualHandoff.h"
 #import "MFWorkspaceRouteObserver.h"
 #import "MFSmallWindowRouter.h"
+#import "MFSmallWindowComposition.h"
 #import "MFSmallWindowWorker.h"
 #import "MFSmallWindowWorkerExecution.h"
 #import "MFLandscapeHorizontalResetRequest.h"

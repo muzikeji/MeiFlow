@@ -1,4 +1,5 @@
 #import "MFQuickReplyVisibleSurface.h"
+#import "../Runtime/MFVerboseLogging.h"
 #import "../Runtime/MFConstants.h"
 #import "MFWeChatLiveDisplayProducer.h"
 
@@ -14,7 +15,7 @@
 #import "MFWeChatIdentityReader.h"
 #import "MFWeChatSourceRelativeRoutePolicy.h"
 #import "MFWeChatSourceRelativeRouter.h"
-#import "MFWeChatSessionInventoryProbe.h"
+#import "MFWeChatSessionInventory.h"
 #import "MFWeChatStableSessionPseudonym.h"
 #import "MFQuickReplyPseudonymKeyMaterial.h"
 
@@ -155,16 +156,20 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
             MFQuickReplyPlatformWeChat)) {
         return self.started;
     }
-    // WeChat's record lives in its standard defaults (since 234).
+    // The record lived in WeChat's standard defaults from 234 to 1.0.4-002; it
+    // now lives in the container file like QQ / Douyin and moves there once,
+    // same key and key ID (audit B22).
     NSError *error = nil;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSString *defaultsKey = @"com.xcode.meiflow.quickreply.wechat.pseudonym-material-v1";
-    BOOL existed = [defaults objectForKey:defaultsKey] != nil;
+    BOOL legacyPresent = [defaults objectForKey:defaultsKey] != nil;
     MFQuickReplyPseudonymKeyMaterial *material = [MFQuickReplyPseudonymKeyMaterial
-        loadOrCreateWithMagic:@"MFWXKEY1" inUserDefaults:defaults
-                  defaultsKey:defaultsKey error:&error];
-    NSLog(@"[MeiFlow] wechat-pseudonym-material event=%@ storage=host-standard-defaults ready=%d identityLogged=0 contentCaptured=0",
-          existed ? @"loaded" : @"created", material != nil);
+        loadOrCreateNamedInCurrentContainer:@"wechat" magic:@"MFWXKEY1"
+                  migratingFromUserDefaults:defaults defaultsKey:defaultsKey
+                                      error:&error];
+    NSLog(@"[MeiFlow] wechat-pseudonym-material event=%@ storage=container-file migratedFromDefaults=%d ready=%d identityLogged=0 contentCaptured=0",
+          legacyPresent ? @"migrated" : @"loaded-or-created",
+          legacyPresent && material != nil, material != nil);
     if (material == nil || error != nil) {
         NSLog(@"[MeiFlow] wechat-live-display event=start-rejected reason=key-material errorCode=%ld identityLogged=0",
               (long)error.code);
@@ -446,7 +451,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
                     }
                 });
             }
-            NSLog(@"[MeiFlow] wechat-live-display event=transient-unready invalid=%lu retainedConfirmedSnapshot=1 retentionSeconds=%.1f inventoryEpoch=%llu activationAvailable=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+            MFVerboseLog(@"[MeiFlow] wechat-live-display event=transient-unready invalid=%lu retainedConfirmedSnapshot=1 retentionSeconds=%.1f inventoryEpoch=%llu activationAvailable=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
                   (unsigned long)invalidCandidates,
                   MFWeChatTransientInventoryRetentionSeconds,
                   (unsigned long long)retentionEpoch);
@@ -517,7 +522,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
             self.contactsByHandle = currentContactsByHandle;
             self.routeManagerProxy = routeReady ? routeManagerProxy : nil;
             self.notificationIdentityRecords = [identityRecords copy];
-            NSLog(@"[MeiFlow] wechat-live-display event=unchanged incoming=%lu ready=%lu avatarUnavailable=%lu nicknameUnavailable=%lu invalid=%lu routeReady=%d avatarCacheHit=%lu avatarCacheExactImageHit=%lu avatarCacheSharedCGImageHit=%lu avatarCacheSourceReleased=%lu avatarCacheCGImageChanged=%lu avatarCacheColdMiss=%lu avatarCacheInvalid=%lu avatarEncoded=%lu avatarCacheEvicted=%lu processingMs=%ld nativeBindingsRefreshed=1 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+            MFVerboseLog(@"[MeiFlow] wechat-live-display event=unchanged incoming=%lu ready=%lu avatarUnavailable=%lu nicknameUnavailable=%lu invalid=%lu routeReady=%d avatarCacheHit=%lu avatarCacheExactImageHit=%lu avatarCacheSharedCGImageHit=%lu avatarCacheSourceReleased=%lu avatarCacheCGImageChanged=%lu avatarCacheColdMiss=%lu avatarCacheInvalid=%lu avatarEncoded=%lu avatarCacheEvicted=%lu processingMs=%ld nativeBindingsRefreshed=1 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
                   (unsigned long)candidates.count, (unsigned long)items.count,
                   (unsigned long)avatarUnavailable,
                   (unsigned long)nicknameUnavailable,
@@ -596,7 +601,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
             }
             strongSelf.notificationIdentityRecords = capturedIdentityRecords;
         }
-        NSLog(@"[MeiFlow] wechat-live-display event=publish-completed revision=%llu accepted=%d current=%d items=%lu mappings=%lu routeReady=%d reason=%@ identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] wechat-live-display event=publish-completed revision=%llu accepted=%d current=%d items=%lu mappings=%lu routeReady=%d reason=%@ identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
               (unsigned long long)revision, accepted, current,
               (unsigned long)items.count, (unsigned long)mappings.count,
               routeReady, reasonCode ?: @"unknown");
@@ -610,7 +615,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
         [self drainPendingInventory];
         [self drainSelectionDelta];
     }
-    NSLog(@"[MeiFlow] wechat-live-display event=inventory incoming=%lu ready=%lu avatarUnavailable=%lu nicknameUnavailable=%lu invalid=%lu revision=%llu submitted=%d routeReady=%d avatarCacheHit=%lu avatarCacheExactImageHit=%lu avatarCacheSharedCGImageHit=%lu avatarCacheSourceReleased=%lu avatarCacheCGImageChanged=%lu avatarCacheColdMiss=%lu avatarCacheInvalid=%lu avatarEncoded=%lu avatarCacheEvicted=%lu processingMs=%ld identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+    MFVerboseLog(@"[MeiFlow] wechat-live-display event=inventory incoming=%lu ready=%lu avatarUnavailable=%lu nicknameUnavailable=%lu invalid=%lu revision=%llu submitted=%d routeReady=%d avatarCacheHit=%lu avatarCacheExactImageHit=%lu avatarCacheSharedCGImageHit=%lu avatarCacheSourceReleased=%lu avatarCacheCGImageChanged=%lu avatarCacheColdMiss=%lu avatarCacheInvalid=%lu avatarEncoded=%lu avatarCacheEvicted=%lu processingMs=%ld identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
           (unsigned long)candidates.count, (unsigned long)items.count,
           (unsigned long)avatarUnavailable,
           (unsigned long)nicknameUnavailable,
@@ -692,7 +697,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
         currentVisible && isChat && username.length > 0 ? username : nil;
     self.desiredSelectionToken =
         decision == MFWeChatVisibleSelectionDecisionSelect ? recordID : @"";
-    NSLog(@"[MeiFlow] wechat-live-selection event=surface-observed decision=%lu currentVisible=%d chat=%d contactContract=%d mapped=%d controllerClass=%@ usernameLogged=0 recordIDLogged=0 identityLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] wechat-live-selection event=surface-observed decision=%lu currentVisible=%d chat=%d contactContract=%d mapped=%d controllerClass=%@ usernameLogged=0 recordIDLogged=0 identityLogged=0 contentCaptured=0",
           (unsigned long)decision, currentVisible, isChat,
           contactContractExact, recordID.length == 36,
           appearing == nil ? @"" : NSStringFromClass(appearing.class));
@@ -714,7 +719,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
     self.appliedSelectionToken = nil;
     self.selectionRetryGeneration += 1;
     self.selectionRetryScheduled = NO;
-    [[MFWeChatSessionInventoryProbe sharedProbe]
+    [[MFWeChatSessionInventory sharedProbe]
         requestRefreshForReason:@"transport-connection-changed"];
 }
 
@@ -784,7 +789,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
         }
         BOOL superseded = ![strongSelf.desiredSelectionToken
             isEqualToString:capturedToken];
-        NSLog(@"[MeiFlow] wechat-live-selection event=delta-completed accepted=%d clear=%d superseded=%d reason=%@ recordIDLogged=0 identityLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] wechat-live-selection event=delta-completed accepted=%d clear=%d superseded=%d reason=%@ recordIDLogged=0 identityLogged=0 avatarBytesLogged=0",
               accepted, capturedToken.length == 0, superseded,
               reasonCode ?: @"");
         if (superseded) {
@@ -800,7 +805,7 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
         self.lastPublicationConfirmed = publicationWasConfirmed;
         [self scheduleSelectionDeltaRetry];
     }
-    NSLog(@"[MeiFlow] wechat-live-selection event=delta-submitted submitted=%d clear=%d fullSnapshotRepublished=0 avatarBytesSent=0 recordIDLogged=0 identityLogged=0",
+    MFVerboseLog(@"[MeiFlow] wechat-live-selection event=delta-submitted submitted=%d clear=%d fullSnapshotRepublished=0 avatarBytesSent=0 recordIDLogged=0 identityLogged=0",
           submitted, capturedToken.length == 0);
 }
 

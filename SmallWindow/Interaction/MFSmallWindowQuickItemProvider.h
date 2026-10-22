@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "MFSmallWindowFunctionCatalog.h"
+#import "../../Runtime/MFSmallWindowFunctionCatalog.h"
 #import "MFSmallWindowQuickItem.h"
 
 NS_ASSUME_NONNULL_BEGIN

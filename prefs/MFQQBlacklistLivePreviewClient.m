@@ -161,15 +161,6 @@ MFQuickReplyBlacklistLivePreviewFetchUsingSender(
         sender(request), pseudonymKeyID, blacklistedPseudonyms);
 }
 
-void MFQQFetchBlacklistLivePreview(
-    NSString *pseudonymKeyID,
-    NSSet<NSData *> *blacklistedPseudonyms,
-    MFQQBlacklistLivePreviewCompletion completion
-) {
-    MFQuickReplyFetchBlacklistLivePreview(
-        MF_NS(MF_BUNDLE_ID_QQ), pseudonymKeyID, blacklistedPseudonyms,
-        completion);
-}
 
 void MFQuickReplyFetchBlacklistLivePreview(
     NSString *bundleIdentifier,

@@ -1,4 +1,5 @@
 #import "MFQuickReplyVisibleSurface.h"
+#import "../Runtime/MFVerboseLogging.h"
 #import "MFQuickReplyLimits.h"
 #import "MFWeChatSourceRelativeRouter.h"
 #import "MFWeChatIdentityReader.h"
@@ -295,7 +296,7 @@ static BOOL MFWeChatStackHasIdentityPrefix(
         MFWeChatContactMatchesTarget(sourceContact, targetContact,
             MFWeChatIdentityUsernameForContact(targetContact)) &&
         MFQuickReplyControllerIsSettledOnScreen(source)) {
-        NSLog(@"[MeiFlow] wechat-source-route event=already-current pushOtherInvoked=0 identityLogged=0 contentCaptured=0");
+        MFVerboseLog(@"[MeiFlow] wechat-source-route event=already-current pushOtherInvoked=0 identityLogged=0 contentCaptured=0");
         completion(YES, @"completed");
         return;
     }
@@ -335,7 +336,7 @@ static BOOL MFWeChatStackHasIdentityPrefix(
         // new conversation; the route then runs as a plain single push.
         self.returnTransaction = nil;
         activeReturn = nil;
-        NSLog(@"[MeiFlow] wechat-source-route event=return-context-dropped reason=not-nested-eligible identityLogged=0 contentCaptured=0");
+        MFVerboseLog(@"[MeiFlow] wechat-source-route event=return-context-dropped reason=not-nested-eligible identityLogged=0 contentCaptured=0");
     }
     MFWeChatSourceRoutePreflightInput preflight = {
         .main_thread = NSThread.isMainThread,
@@ -358,7 +359,7 @@ static BOOL MFWeChatStackHasIdentityPrefix(
         .nested_route_eligible = nestedRouteEligible,
     };
     BOOL ready = MFWeChatSourceRoutePreflightAccepts(preflight);
-    NSLog(@"[MeiFlow] wechat-source-route event=preflight ready=%d requestInFlight=%d returnTransactionActive=%d nestedRouteEligible=%d nestedSourceCurrentTarget=%d nestedPrefixUnchanged=%d managerExact=%d selectorExact=%d sourceVisible=%d navigationPresent=%d windowPresent=%d foregroundScene=%d observerReady=%d sourceClass=%@ sourceStack=%lu versionRead=0 rootResetInvoked=0 listSelectionInvoked=0 shortInvoked=0 fullInvoked=0 logicCacheMutated=0 identityLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] wechat-source-route event=preflight ready=%d requestInFlight=%d returnTransactionActive=%d nestedRouteEligible=%d nestedSourceCurrentTarget=%d nestedPrefixUnchanged=%d managerExact=%d selectorExact=%d sourceVisible=%d navigationPresent=%d windowPresent=%d foregroundScene=%d observerReady=%d sourceClass=%@ sourceStack=%lu versionRead=0 rootResetInvoked=0 listSelectionInvoked=0 shortInvoked=0 fullInvoked=0 logicCacheMutated=0 identityLogged=0 contentCaptured=0",
           ready, preflight.request_in_flight,
           preflight.return_transaction_active,
           nestedRouteEligible,
@@ -420,7 +421,7 @@ static BOOL MFWeChatStackHasIdentityPrefix(
              NSSelectorFromString(MFWeChatSourceRouteSelectorName),
              targetContact, navigation, YES);
         transaction.nativeInvocationReturned = YES;
-        NSLog(@"[MeiFlow] wechat-source-route event=invoked nativeReturned=1 pushOtherInvoked=1 sourceStack=%lu nestedRoute=%d originalSourceStack=%lu rootResetInvoked=0 listSelectionInvoked=0 shortInvoked=0 fullInvoked=0 logicCacheMutated=0 identityLogged=0 contentCaptured=0",
+        MFVerboseLog(@"[MeiFlow] wechat-source-route event=invoked nativeReturned=1 pushOtherInvoked=1 sourceStack=%lu nestedRoute=%d originalSourceStack=%lu rootResetInvoked=0 listSelectionInvoked=0 shortInvoked=0 fullInvoked=0 logicCacheMutated=0 identityLogged=0 contentCaptured=0",
               (unsigned long)transaction.sourceStackCount,
               transaction.nestedRoute,
               (unsigned long)(transaction.parentReturnTransaction == nil ?
@@ -585,7 +586,7 @@ static BOOL MFWeChatStackHasIdentityPrefix(
                 parent.targetUsername = pending.targetUsername;
                 parent.targetController = newTarget;
             }
-            NSLog(@"[MeiFlow] wechat-source-route event=nested-compaction admitted=%d attempted=%d accepted=%d rollbackAttempted=%d exceptionCaught=%d transitionCoordinatorPresent=%d transitionAnimated=%d originalStack=%lu finalStack=%lu originalPrefix=%lu previousDirectlyBelow=%d newTargetTop=%d parentReturnPreserved=%d navigationMutated=%d rootResetInvoked=0 listSelectionInvoked=0 identityLogged=0 contentCaptured=0",
+            MFVerboseLog(@"[MeiFlow] wechat-source-route event=nested-compaction admitted=%d attempted=%d accepted=%d rollbackAttempted=%d exceptionCaught=%d transitionCoordinatorPresent=%d transitionAnimated=%d originalStack=%lu finalStack=%lu originalPrefix=%lu previousDirectlyBelow=%d newTargetTop=%d parentReturnPreserved=%d navigationMutated=%d rootResetInvoked=0 listSelectionInvoked=0 identityLogged=0 contentCaptured=0",
                   decision.admitted, attempted, accepted,
                   rollbackAttempted, exceptionCaught,
                   transitionCoordinator != nil, transitionAnimated,
@@ -674,7 +675,7 @@ static BOOL MFWeChatStackHasIdentityPrefix(
             MFQuickReplyControllerIsSettledOnScreen(appearing);
         BOOL accepted = exactSettle || onScreenSettle;
         if (contactContractExact || appearing == pending.sourceController) {
-            NSLog(@"[MeiFlow] wechat-source-route event=settle-observed accepted=%d targetController=%d targetContact=%d sameNavigation=%d sameWindow=%d sameScene=%d stackPlusOne=%d targetTop=%d targetInWindow=%d identityLogged=0 contentCaptured=0",
+            MFVerboseLog(@"[MeiFlow] wechat-source-route event=settle-observed accepted=%d targetController=%d targetContact=%d sameNavigation=%d sameWindow=%d sameScene=%d stackPlusOne=%d targetTop=%d targetInWindow=%d identityLogged=0 contentCaptured=0",
                   accepted,
                   settle.appearing_controller_is_pending_target,
                   settle.target_contact_matches, settle.same_navigation,
@@ -700,7 +701,7 @@ static BOOL MFWeChatStackHasIdentityPrefix(
             if (pending.nestedRoute) {
                 [self scheduleNestedCompactionForTransaction:pending
                                          appearingController:appearing];
-                NSLog(@"[MeiFlow] wechat-source-route event=nested-settled compactionScheduled=%d sourceStack=%lu targetStack=%lu parentReturnPreserved=%d identityLogged=0 contentCaptured=0",
+                MFVerboseLog(@"[MeiFlow] wechat-source-route event=nested-settled compactionScheduled=%d sourceStack=%lu targetStack=%lu parentReturnPreserved=%d identityLogged=0 contentCaptured=0",
                       pending.compactionScheduled,
                       (unsigned long)pending.sourceStackCount,
                       (unsigned long)navigation.viewControllers.count,
@@ -753,7 +754,7 @@ static BOOL MFWeChatStackHasIdentityPrefix(
     BOOL consume = MFWeChatSourceRouteReturnConsumesTransaction(returned);
     if (appearing == transaction.sourceController ||
         appearing == transaction.targetController) {
-        NSLog(@"[MeiFlow] wechat-source-route event=return-observed consume=%d sourceAppeared=%d sameNavigation=%d sameWindow=%d sameScene=%d sourceStackRestored=%d sourceTop=%d targetAbsent=%d requestInFlight=%d identityLogged=0 contentCaptured=0",
+        MFVerboseLog(@"[MeiFlow] wechat-source-route event=return-observed consume=%d sourceAppeared=%d sameNavigation=%d sameWindow=%d sameScene=%d sourceStackRestored=%d sourceTop=%d targetAbsent=%d requestInFlight=%d identityLogged=0 contentCaptured=0",
               consume, returned.appearing_controller_is_source,
               returned.same_navigation, returned.same_window,
               returned.same_scene, returned.source_stack_restored,
@@ -763,7 +764,7 @@ static BOOL MFWeChatStackHasIdentityPrefix(
     }
     if (consume) {
         self.returnTransaction = nil;
-        NSLog(@"[MeiFlow] wechat-source-route event=transaction-consumed nativeBackOwned=1 sourceRestored=1 nestedActivationUnblocked=1 managerMutation=0 identityLogged=0 contentCaptured=0");
+        MFVerboseLog(@"[MeiFlow] wechat-source-route event=transaction-consumed nativeBackOwned=1 sourceRestored=1 nestedActivationUnblocked=1 managerMutation=0 identityLogged=0 contentCaptured=0");
     }
 }
 

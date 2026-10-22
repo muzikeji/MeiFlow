@@ -5,7 +5,7 @@
 #import "MFLauncherPandaInteraction.h"
 #import "../../Runtime/MFConstants.h"
 #import "../../Runtime/MFLauncherOrbImageStore.h"
-#import "../../Runtime/MFExternalApplicationDiagnostics.h"
+#import "../../Runtime/MFExternalApplicationRouter.h"
 
 #import <QuartzCore/QuartzCore.h>
 #import <roothide.h>
@@ -2380,7 +2380,7 @@ static BOOL const MFLauncherHidesWindowDuringRotation = YES;
         // No URL reaches this page: the URL only opens the App; once it landed
         // in the window, ask the App to run its own quick action there.
         __weak typeof(self) weakSelf = self;
-        smallWindow = [MFExternalApplicationDiagnostics
+        smallWindow = [MFExternalApplicationRouter
             expectFunctionOpenForTarget:spec.targetBundleIdentifier
                               delivered:^(BOOL accepted) {
             __strong typeof(weakSelf) self = weakSelf;
@@ -2396,7 +2396,7 @@ static BOOL const MFLauncherHidesWindowDuringRotation = YES;
             });
         }];
     } else {
-        smallWindow = [MFExternalApplicationDiagnostics
+        smallWindow = [MFExternalApplicationRouter
             expectFunctionOpenForTarget:spec.targetBundleIdentifier];
     }
     [self emitInteractionEvent:@"launcher-function-committed"

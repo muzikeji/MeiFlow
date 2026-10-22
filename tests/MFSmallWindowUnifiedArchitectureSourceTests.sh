@@ -8,7 +8,7 @@ MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresent
 MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m"
 MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Barrage/MFAppSceneStatePublisher.m"
+MF_SCENE_PUBLISHER="$MF_PROJECT_DIR/Runtime/MFAppSceneStatePublisher.m"
 MF_BARRAGE_CLIENT="$MF_PROJECT_DIR/Barrage/MFForegroundBarrageClient.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 
@@ -35,7 +35,7 @@ require "$MF_MAKEFILE" 'SmallWindow/Geometry/MFSmallWindowStartupRoleGeometry.c'
     "startup Lightweight/Mini role geometry must be linked"
 require "$MF_MAKEFILE" 'SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c' \
     "the explicit Scene acquisition policy must be linked"
-require "$MF_MAKEFILE" 'Barrage/MFAppSceneStatePublisher.m' \
+require "$MF_MAKEFILE" 'Runtime/MFAppSceneStatePublisher.m' \
     "event-driven App Scene publisher must be linked"
 reject "$MF_BARRAGE_CLIENT" '[MFAppSceneStatePublisher start];' \
     "Scene publisher ownership must stay in Tweak app admission"
@@ -50,8 +50,8 @@ body = Path(sys.argv[1]).read_text().split('%ctor', 1)[1]
 settings = body.index('%init(MFSettingsIconHooks)')
 generic = body.index('MFShouldStartApplicationSceneClient')
 assert settings < generic, 'Preferences hook must precede generic UIKit admission'
-assert body.count('[MFExternalApplicationDiagnostics installHooksIfNeeded]') == 2
-assert '[MFExternalApplicationDiagnostics start]' not in body
+assert body.count('[MFExternalApplicationRouter installHooksIfNeeded]') == 2
+assert '[MFExternalApplicationRouter start]' not in body
 print('PASS narrow Preferences admission and explicit diagnostics installation source wiring')
 PY
 require "$MF_PROVIDER" 'MFSmallWindowResolveNativeSceneGeometry(' \

@@ -10,8 +10,21 @@ static void MFDiagnosticAlert(UIViewController *owner,NSString *message) {
     [alert addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
     [owner presentViewController:alert animated:YES completion:nil];
 }
+// Reminder line (audit B5): not a quota. Capture never stops by itself; past
+// either bound the status row says so and the page offers a one-tap stop once
+// per session.
+static const NSTimeInterval MFDiagnosticReminderSeconds=2*60*60;
+static const unsigned long long MFDiagnosticReminderBytes=1024ull*1024*1024;
+static BOOL MFDiagnosticUsageExceeded(NSDictionary *status,NSString **summary) {
+    double started=[status[@"startedAt"] doubleValue];
+    NSTimeInterval elapsed=started>0 ? MAX(0,NSDate.date.timeIntervalSince1970-started) : 0;
+    unsigned long long bytes=[status[@"report"][@"bytes"] unsignedLongLongValue];
+    if(summary) *summary=[NSString stringWithFormat:@"已采集 %.1f 小时、%.0f MB",elapsed/3600.0,bytes/1048576.0];
+    return elapsed>MFDiagnosticReminderSeconds || bytes>MFDiagnosticReminderBytes;
+}
 @interface MFDiagnosticUIState : NSObject
 @property (nonatomic, copy) NSDictionary *status;
+@property (nonatomic, copy) NSString *remindedSession;
 @property (nonatomic, assign) BOOL busy,refreshing;
 @property (nonatomic, assign) NSUInteger generation;
 @property (nonatomic, assign) int token;
@@ -39,7 +52,9 @@ static NSString *MFStatusText(NSDictionary *status) {
     if([status[@"enabled"] boolValue]) {
         if(![status[@"streamReady"] boolValue]) return status[@"sourceError"] && [status[@"sourceError"] length] ? status[@"sourceError"] : @"等待系统日志源，请确认收到日志后再操作";
         NSDictionary *r=status[@"report"];
-        return [NSString stringWithFormat:@"采集中：系统 %@ 条，MeiFlow %@ 条；完成操作后请关闭开关",r[@"systemEvents"] ?: @0,r[@"meiflowEvents"] ?: @0];
+        NSString *usage=nil; BOOL exceeded=MFDiagnosticUsageExceeded(status,&usage);
+        return [NSString stringWithFormat:@"采集中：系统 %@ 条，MeiFlow %@ 条；完成操作后请关闭开关%@",r[@"systemEvents"] ?: @0,r[@"meiflowEvents"] ?: @0,
+            exceeded ? [NSString stringWithFormat:@"（%@，已超过 2 小时或 1 GB 提醒线）",usage] : @""];
     }
     return [status[@"sourceError"] length] ? status[@"sourceError"] : @"未采集；已保存的报告不会自动删除";
 }
@@ -50,8 +65,38 @@ static NSString *MFStatusText(NSDictionary *status) {
     [MFDiagnosticClient request:@{@"op":@"status"} completion:^(NSDictionary *response){
         state.refreshing=NO;
         if(state.generation!=generation || state.busy) return;
-        state.status=response;[weakSelf reloadSpecifiers];
+        state.status=response;[weakSelf reloadSpecifiers];[weakSelf remindDiagnosticUsageIfNeeded];
     }];
+}
+- (void)performDiagnosticCommand:(NSDictionary *)command {
+    MFDiagnosticUIState *state=MFState(self);__weak typeof(self) weakSelf=self;
+    [MFDiagnosticClient request:command completion:^(NSDictionary *result){
+        NSString *failure=![result[@"ok"] boolValue] ? result[@"error"] : nil;
+        [MFDiagnosticClient request:@{@"op":@"status"} completion:^(NSDictionary *actual){
+            state.busy=NO;state.status=actual;[weakSelf reloadSpecifiers];
+            if(failure) MFDiagnosticAlert(weakSelf,[NSString stringWithFormat:@"%@\n当前状态：%@",failure,MFStatusText(actual)]);
+            else if(![actual[@"ok"] boolValue]) MFDiagnosticAlert(weakSelf,MFStatusText(actual));
+        }];
+    }];
+}
+- (void)remindDiagnosticUsageIfNeeded {
+    MFDiagnosticUIState *state=MFState(self);NSDictionary *status=state.status;NSString *session=status[@"session"];
+    NSString *usage=nil;
+    if(state.busy || ![status[@"ok"] boolValue] || ![status[@"enabled"] boolValue] || [status[@"stopping"] boolValue] ||
+        !MFDiagnosticUsageExceeded(status,&usage) || !session.length || [state.remindedSession isEqualToString:session]) return;
+    if(!self.viewIfLoaded.window || self.presentedViewController) return;
+    state.remindedSession=session;__weak typeof(self) weakSelf=self;
+    UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"诊断日志已超过提醒线"
+        message:[NSString stringWithFormat:@"%@。采集不会自动停止，报告越大导出越慢；如果要排查的操作已经完成，现在就停止。",usage]
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"继续采集" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"停止采集" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *a){
+        typeof(self) strong=weakSelf;if(!strong) return;
+        MFDiagnosticUIState *current=MFState(strong);if(current.busy) return;
+        current.busy=YES;current.generation++;
+        [strong performDiagnosticCommand:@{@"op":@"stop",@"session":session}];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 - (id)diagnosticCaptureValue:(__unused PSSpecifier *)specifier {return @([MFState(self).status[@"enabled"] boolValue]);}
 - (id)diagnosticCaptureStatus:(__unused PSSpecifier *)specifier {return MFStatusText(MFState(self).status);}
@@ -62,14 +107,7 @@ static NSString *MFStatusText(NSDictionary *status) {
     state.busy=YES;state.generation++;__weak typeof(self) weakSelf=self;
     void (^send)(void)=^{
         NSDictionary *command=enabled ? @{@"op":@"start"} : @{@"op":@"stop",@"session":state.status[@"session"] ?: @""};
-        [MFDiagnosticClient request:command completion:^(NSDictionary *result){
-            NSString *failure=![result[@"ok"] boolValue] ? result[@"error"] : nil;
-            [MFDiagnosticClient request:@{@"op":@"status"} completion:^(NSDictionary *actual){
-                state.busy=NO;state.status=actual;[weakSelf reloadSpecifiers];
-                if(failure) MFDiagnosticAlert(weakSelf,[NSString stringWithFormat:@"%@\n当前状态：%@",failure,MFStatusText(actual)]);
-                else if(![actual[@"ok"] boolValue]) MFDiagnosticAlert(weakSelf,MFStatusText(actual));
-            }];
-        }];
+        [weakSelf performDiagnosticCommand:command];
     };
     if(!enabled) {send();return;}
     UIAlertController *alert=[UIAlertController alertControllerWithTitle:@"开始采集设备与魅流诊断日志？"

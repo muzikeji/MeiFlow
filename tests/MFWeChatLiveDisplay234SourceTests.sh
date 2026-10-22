@@ -4,13 +4,13 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
-MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyProbe.m"
-MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventoryProbe.m"
+MF_PROBE="$MF_PROJECT_DIR/QuickReply/MFWeChatQuickReplyEntry.m"
+MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventory.m"
 MF_PRODUCER="$MF_PROJECT_DIR/QuickReply/MFWeChatLiveDisplayProducer.m"
 MF_AVATAR="$MF_PROJECT_DIR/QuickReply/MFWeChatAvatarProvider.m"
 MF_NICKNAME="$MF_PROJECT_DIR/QuickReply/MFWeChatNicknameProvider.m"
-MF_INVENTORY_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventoryProbe.h"
-MF_UNREAD="$MF_PROJECT_DIR/QuickReply/MFWeChatUnreadEventProbe.m"
+MF_INVENTORY_HEADER="$MF_PROJECT_DIR/QuickReply/MFWeChatSessionInventory.h"
+MF_UNREAD="$MF_PROJECT_DIR/QuickReply/MFWeChatUnreadEvents.m"
 MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/MFQuickSessionDockCoordinator.m"
 MF_PROFILE="$MF_PROJECT_DIR/layout/Library/libSandy/MeiFlowQuickReplyWeChatV2.plist"
 MF_RUN_REGION=$(mktemp /private/tmp/mf-wechat-inventory-run.XXXXXX)

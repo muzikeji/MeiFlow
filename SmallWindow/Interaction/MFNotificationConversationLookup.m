@@ -6,7 +6,7 @@
 #import <objc/runtime.h>
 #include <stdlib.h>
 
-#import "MFWeChatNotificationIdentityProbe.h"
+#import "MFNotificationIdentityCandidates.h"
 #import "QuickReply/MFDouyinSessionIdentity.h"
 #import "QuickReply/MFNotificationIdentityChallenge.h"
 #import "QuickReply/MFPlatformQuickReplyTransport.h"

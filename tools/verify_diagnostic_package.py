@@ -196,7 +196,12 @@ def main() -> int:
                     images[name]["rootHideBaseEntitlementsVerified"] = True
                     images[name]["rootHidePathRequiresDeviceResolution"] = True
                     assert files[matches[0]].mode & 0o111
-        assert any(p.endswith("Library/LaunchDaemons/com.xcode.meiflow.diagnostics.plist") for p in files)
+        definitions = [p for p in files if p.endswith("Library/LaunchDaemons/com.xcode.meiflow.diagnostics.plist")]
+        assert len(definitions) == 1
+        definition = plistlib.loads(archive.extractfile(files[definitions[0]]).read())
+        # Audit B5: launchd holds the port and starts the service on demand; no resident root process.
+        assert definition["MachServices"] == {"com.xcode.meiflow.diagnostics.ipc": True}
+        assert not definition.get("KeepAlive") and not definition.get("RunAtLoad")
         profiles = [p for p in files if p.endswith("libSandy/MeiFlowDiagnostics.plist")]
         assert len(profiles) == 1
         profile = plistlib.loads(archive.extractfile(files[profiles[0]]).read())

@@ -303,6 +303,7 @@ static const char *const MFProbeSelectors[] = {
     "anchoredAtTop",
     "anchoredSide",
     "angle",
+    "angleContract",
     "angleFromHostReferenceUprightDirection",
     "angleMode",
     "angleModeReadable",
@@ -465,6 +466,7 @@ static const char *const MFProbeSelectors[] = {
     "backgroundedIsDerived",
     "backgroundedReadable",
     "backgroundedSetterSucceeded",
+    "backgroundedSetterUsed",
     "banner",
     "barrage",
     "barrageConfiguration",
@@ -855,7 +857,6 @@ static const char *const MFProbeSelectors[] = {
     "createPresenterTypes",
     "createPresenterWithIdentifier:",
     "createRequestWithOptions:displayConfiguration:",
-    "created",
     "createdAt",
     "createsFloatingScenePresenter",
     "createsSecondScene",
@@ -1155,6 +1156,8 @@ static const char *const MFProbeSelectors[] = {
     "existingPresentationView",
     "existingPresenter",
     "existingProcessClass",
+    "existingProcessRunning",
+    "existingProcessRunningReadable",
     "existingProcessToken",
     "existingSceneResumeGate",
     "existingSession",
@@ -1891,6 +1894,7 @@ static const char *const MFProbeSelectors[] = {
     "left",
     "leftToHome",
     "legacy",
+    "legacyContract",
     "legacyParkDelaySeconds",
     "legacyPresenterFallbackUsed",
     "legacyReadable",
@@ -1935,7 +1939,6 @@ static const char *const MFProbeSelectors[] = {
     "loadRemainingChatListWithCompletion:",
     "loadSessions",
     "loadView",
-    "loaded",
     "loadedImageUUID",
     "loadingApplications",
     "localOrigin",
@@ -2050,6 +2053,7 @@ static const char *const MFProbeSelectors[] = {
     "methodSignatureForSelector:",
     "methodTypes",
     "methods",
+    "migrated",
     "mime",
     "mini",
     "miniContentInteractionBlocked",
@@ -3822,7 +3826,7 @@ static const char *const MFProbeSelectors[] = {
     "zeroBusinessMutation",
     "zeroMutation"
 };
-static const unsigned MFProbeSelectorsCount = 3691;
+static const unsigned MFProbeSelectorsCount = 3695;
 static const char *const MFProbeIvars[] = {
     "_activeDisplaySwitcherController",
     "_backgroundingAppSceneEntities",

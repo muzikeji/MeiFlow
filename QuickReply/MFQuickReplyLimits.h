@@ -15,10 +15,10 @@
 // B36). The App settles a route within MFQuickReplyActivationSettleSeconds
 // (the WeChat source route timeout and the QQ / Douyin observed activation
 // deadline are the same value). SpringBoard then waits for the ACK: a Dock
-// avatar tap allows settle + 1 s, a notification / barrage entry allows the
-// App's ready wait (<= 1.5 s) + settle + 1.5 s. Two deadlines for one command
-// is the B36 finding; unifying them at 6 s lengthens the Dock wait and is a
-// device-validated change (DEVELOPMENT P5), so the values stay as they are.
+// avatar tap and a notification / barrage entry both allow the App's ready
+// wait (<= 1.5 s) + settle + 1.5 s. The Dock path used to allow only
+// settle + 1 s, so a main-thread stall produced "negative ACK but arrived"
+// (audit B36); since 2026-10-22 both deadlines are the same value.
 #define MFQuickReplyActivationSettleSeconds 3.0
-#define MFQuickReplyDockActivationTimeToLive 4.0
+#define MFQuickReplyDockActivationTimeToLive 6.0
 #define MFQuickReplyNotificationActivationTimeToLive 6.0

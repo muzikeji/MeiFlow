@@ -29,6 +29,13 @@ static NSDictionary *MFDiagnosticSend(NSDictionary *request) {
     CFDataRef reply=NULL;
     SInt32 status=data ? CFMessagePortSendRequest(port,1,(__bridge CFDataRef)data,1,3,kCFRunLoopDefaultMode,&reply) : kCFMessagePortTransportError;
     CFRelease(port);
+    // The service starts on demand (audit B5); the first message after an idle
+    // exit pays its launch. Control requests carry a requestID the service
+    // answers from its receipts, so a repeated request cannot run twice.
+    if(!reply && (status==kCFMessagePortSendTimeout || status==kCFMessagePortReceiveTimeout)) {
+        port=CFMessagePortCreateRemote(kCFAllocatorDefault,(__bridge CFStringRef)MFDiagnosticPortName);
+        if(port) { status=CFMessagePortSendRequest(port,1,(__bridge CFDataRef)data,1,3,kCFRunLoopDefaultMode,&reply); CFRelease(port); }
+    }
     if(status!=kCFMessagePortSuccess || !reply) {
         if(reply) CFRelease(reply);
         return MFFailure(@"请求尚未确认，状态可能已改变。请刷新后核对，超时不等于已停止。");

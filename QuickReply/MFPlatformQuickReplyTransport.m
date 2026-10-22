@@ -1,4 +1,5 @@
 #import "MFPlatformQuickReplyTransport.h"
+#import "../Runtime/MFVerboseLogging.h"
 #import "../Runtime/MFConstants.h"
 
 #import "MFQuickReplyLimits.h"
@@ -496,7 +497,7 @@ static BOOL MFPlatformApplyUnreadChanges(
     }
     MFPlatformNoteUnreadEvidenceForPendingActivation(state, changes);
     if (!changed) {
-        NSLog(@"[MeiFlow] platform-quick-reply-unread event=no-change platform=%@ requested=%lu snapshotRepublished=0 channel=live-v2 identityLogged=0 contentCaptured=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply-unread event=no-change platform=%@ requested=%lu snapshotRepublished=0 channel=live-v2 identityLogged=0 contentCaptured=0",
               state.platformIdentifier,
               (unsigned long)changes.count);
         return YES;
@@ -509,7 +510,7 @@ static BOOL MFPlatformApplyUnreadChanges(
         MFPlatformSnapshotByApplyingLiveUnreadOverrides(
             state, state.liveDisplayState.latestSnapshot, NO);
     MFPlatformPostSnapshot(state);
-    NSLog(@"[MeiFlow] platform-quick-reply-unread event=accepted platform=%@ requested=%lu revision=%llu snapshotRepublished=1 channel=live-v2 identityLogged=0 contentCaptured=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply-unread event=accepted platform=%@ requested=%lu revision=%llu snapshotRepublished=1 channel=live-v2 identityLogged=0 contentCaptured=0",
           state.platformIdentifier,
           (unsigned long)changes.count,
           (unsigned long long)
@@ -723,7 +724,7 @@ static void MFPlatformScheduleNotificationLookupReissue(
             CFNotificationCenterGetDarwinNotifyCenter(),
             MFPlatformQuickReplyCommandNotificationName,
             NULL, NULL, true);
-        NSLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-reissued platform=%@ attempt=%lu wasAwaitingRevision=%d remainingMs=%.0f currentGeneration=1 identityLogged=0 tokenLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-reissued platform=%@ attempt=%lu wasAwaitingRevision=%d remainingMs=%.0f currentGeneration=1 identityLogged=0 tokenLogged=0",
               state.platformIdentifier, (unsigned long)(attempt + 1), wasAwaitingRevision,
               [state.pendingExpiration timeIntervalSinceNow] * 1000.0);
         MFPlatformScheduleNotificationLookupReissue(state, requestIdentifier, attempt + 1);
@@ -766,7 +767,7 @@ static BOOL MFPlatformResumeNotificationLookupAfterRevisionAdvance(
             MFPlatformQuickReplyCommandNotificationName,
             NULL, NULL, true);
     });
-    NSLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-resumed platform=%@ previousRevision=%llu currentRevision=%llu requestRetained=1 currentGeneration=1 identityLogged=0 tokenLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-resumed platform=%@ previousRevision=%llu currentRevision=%llu requestRetained=1 currentGeneration=1 identityLogged=0 tokenLogged=0",
           state.platformIdentifier,
           (unsigned long long)previousRevision,
           (unsigned long long)currentRevision);
@@ -1635,7 +1636,7 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
         BOOL notificationLookupReady =
             [request[@"rebindComplete"] boolValue] &&
             MFPlatformResumeNotificationLookupAfterRevisionAdvance(state);
-        NSLog(@"[MeiFlow] live-display-server event=accepted platform=%@ revision=%llu incoming=%lu mapped=%lu available=%d clear=%d changed=%d idempotent=%d notificationLookupReady=%d storeRead=0 storeWrite=0 storeOverlay=0 identityLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] live-display-server event=accepted platform=%@ revision=%llu incoming=%lu mapped=%lu available=%d clear=%d changed=%d idempotent=%d notificationLookupReady=%d storeRead=0 storeWrite=0 storeOverlay=0 identityLogged=0 avatarBytesLogged=0",
               state.platformIdentifier, (unsigned long long)revision,
               (unsigned long)[request[@"items"] count],
               (unsigned long)result.mappings.count,
@@ -1685,7 +1686,7 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
                 MFPlatformPostSnapshot(state);
             }
         }
-        NSLog(@"[MeiFlow] live-selection-server event=%@ changed=%d revision=%llu reason=%ld recordIDLogged=0 identityLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] live-selection-server event=%@ changed=%d revision=%llu reason=%ld recordIDLogged=0 identityLogged=0 avatarBytesLogged=0",
               accepted ? @"accepted" : @"rejected", changed,
               (unsigned long long)
                   [state.latestSnapshot[@"revision"] unsignedLongLongValue],
@@ -1744,7 +1745,7 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
                 BOOL resumedImmediately =
                     MFPlatformResumeNotificationLookupAfterRevisionAdvance(
                         state);
-                NSLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-deferred platform=%@ reason=%@ issuedRevision=%llu currentRevision=%llu waitingForNewerRevision=%d resumedImmediately=%d requestRetained=1 currentGeneration=1 identityLogged=0 tokenLogged=0",
+                MFVerboseLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-deferred platform=%@ reason=%@ issuedRevision=%llu currentRevision=%llu waitingForNewerRevision=%d resumedImmediately=%d requestRetained=1 currentGeneration=1 identityLogged=0 tokenLogged=0",
                       state.platformIdentifier, reasonCode,
                       (unsigned long long)
                           issuedRevision,
@@ -1787,7 +1788,7 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
             state.pendingNotificationLookupAwaitingRevision = YES;
             BOOL resumedImmediately =
                 MFPlatformResumeNotificationLookupAfterRevisionAdvance(state);
-            NSLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-deferred platform=%@ reason=record-not-published issuedRevision=%llu currentRevision=%llu waitingForNewerRevision=%d resumedImmediately=%d requestRetained=1 currentGeneration=1 identityLogged=0 tokenLogged=0",
+            MFVerboseLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-deferred platform=%@ reason=record-not-published issuedRevision=%llu currentRevision=%llu waitingForNewerRevision=%d resumedImmediately=%d requestRetained=1 currentGeneration=1 identityLogged=0 tokenLogged=0",
                   state.platformIdentifier,
                   (unsigned long long)issuedRevision,
                   (unsigned long long)
@@ -2231,7 +2232,7 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
         (int64_t)(timeToLive * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         MFPlatformPruneNotificationChallenges(state);
     });
-    NSLog(@"[MeiFlow] platform-quick-reply event=notification-challenge-registered platform=%@ tokens=%lu ttlMs=%ld identityLogged=0 tokenLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply event=notification-challenge-registered platform=%@ tokens=%lu ttlMs=%ld identityLogged=0 tokenLogged=0",
           state.platformIdentifier,
           (unsigned long)candidateTokens.count,
           (long)llround(timeToLive * 1000.0));
@@ -2374,7 +2375,7 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
         MFPlatformQuickReplyCommandNotificationName,
         NULL, NULL, true);
     MFPlatformScheduleNotificationLookupReissue(state, requestID, 0);
-    NSLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-enqueued platform=%@ action=%@ tokens=%lu currentGeneration=1 identityLogged=0 tokenLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply event=notification-lookup-enqueued platform=%@ action=%@ tokens=%lu currentGeneration=1 identityLogged=0 tokenLogged=0",
           state.platformIdentifier, action,
           (unsigned long)challenge.tokens.count);
     return requestID;
@@ -2500,7 +2501,7 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
         CFNotificationCenterGetDarwinNotifyCenter(),
         MFPlatformQuickReplyCommandNotificationName,
         NULL, NULL, true);
-    NSLog(@"[MeiFlow] platform-quick-reply event=activation-enqueued platform=%@ ttlMs=%ld identityLogged=0",
+    MFVerboseLog(@"[MeiFlow] platform-quick-reply event=activation-enqueued platform=%@ ttlMs=%ld identityLogged=0",
           state.platformIdentifier, (long)llround(timeToLive * 1000.0));
     return requestID;
 }

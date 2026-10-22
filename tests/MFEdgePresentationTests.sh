@@ -9,7 +9,7 @@ import sys
 r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Presentation/MFSmallWindowShellPresenter.m').read_text()
 def method(name):
  a=s.index(name,s.index('@implementation MFSmallWindowShellPresenter'));b=s.find('\n- (',a+2);return s[a:b]
-probe=(r/'SmallWindow/Presentation/MFSmallWindowSurfaceProbe.m').read_text()
+probe=(r/'SmallWindow/Presentation/MFSmallWindowSurfaceReader.m').read_text()
 a=probe.index('BOOL MFSmallWindowSurfaceViewHasVisibleGeometry(');b=probe.index('\nBOOL MFSmallWindowSurfaceClassDescribesClientSurface',a)
 surface=probe[a:b].replace('MFSmallWindowSurfaceViewHasVisibleGeometry','MFShellViewHasVisibleGeometry')
 body=surface+'\n@implementation Presenter\n'+ '\n'.join(method(n) for n in ['- (NSDictionary<NSString *, id> *)surfaceBindingSnapshotForSession:', '- (BOOL)hideHostViewAtEdgeForRequest:', '- (BOOL)restoreMinimizedHostViewForRequest:'])+'\n@end\n'

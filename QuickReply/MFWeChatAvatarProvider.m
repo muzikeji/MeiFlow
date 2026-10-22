@@ -19,7 +19,6 @@ static NSString * const MFWeChatAvatarBaseContactClassName = @"CBaseContact";
 static NSString * const MFWeChatAvatarSelectorName = @"getContactHeadImage";
 static const char * const MFWeChatAvatarExpectedTypes = "@16@0:8";
 static unsigned int const MFWeChatAvatarExpectedArgumentCount = 2;
-static uintptr_t const MFWeChatAvatarExpectedImageOffset = 0x00cacfd0;
 static CGFloat const MFWeChatAvatarEncodedSide = 96.0;
 typedef id (*MFWeChatAvatarGetterIMP)(id, SEL);
 
@@ -64,28 +63,6 @@ static MFWeChatAvatarProviderResult *MFWeChatAvatarFailure(
     return result;
 }
 
-static Method MFWeChatAvatarUniqueDirectMethod(Class candidateClass,
-                                                SEL selector) {
-    if (candidateClass == Nil || selector == NULL) {
-        return NULL;
-    }
-    unsigned int count = 0;
-    Method *methods = class_copyMethodList(candidateClass, &count);
-    Method found = NULL;
-    for (unsigned int index = 0; index < count; index += 1) {
-        if (method_getName(methods[index]) != selector) {
-            continue;
-        }
-        if (found != NULL) {
-            found = NULL;
-            break;
-        }
-        found = methods[index];
-    }
-    free(methods);
-    return found;
-}
-
 static const void *MFWeChatAvatarNormalizedImplementation(
     IMP implementation
 ) {
@@ -98,29 +75,6 @@ static const void *MFWeChatAvatarNormalizedImplementation(
 #else
     return (const void *)implementation;
 #endif
-}
-
-static MFWeChatAvatarProviderReason MFWeChatAvatarImplementationReason(
-    IMP implementation
-) {
-    const void *address =
-        MFWeChatAvatarNormalizedImplementation(implementation);
-    Dl_info info = {0};
-    if (address == NULL || dladdr(address, &info) == 0 ||
-        info.dli_fname == NULL || info.dli_fbase == NULL) {
-        return MFWeChatAvatarProviderReasonImplementationImageMismatch;
-    }
-    NSString *path = [NSString stringWithUTF8String:info.dli_fname];
-    if (![path.lastPathComponent isEqualToString:@"WeChat"]) {
-        return MFWeChatAvatarProviderReasonImplementationImageMismatch;
-    }
-    uintptr_t resolved = (uintptr_t)address;
-    uintptr_t base = (uintptr_t)info.dli_fbase;
-    if (resolved < base ||
-        resolved - base != MFWeChatAvatarExpectedImageOffset) {
-        return MFWeChatAvatarProviderReasonImplementationOffsetMismatch;
-    }
-    return MFWeChatAvatarProviderReasonNone;
 }
 
 static NSData *MFWeChatAvatarEncodedData(UIImage *image) {
@@ -316,106 +270,6 @@ MFWeChatCopyConversationAvatarUsingCache(
 
 @end
 
-MFWeChatAvatarProviderResult *MFWeChatCopyConversationAvatar(
-    id conversationObject
-) {
-    if (!NSThread.isMainThread) {
-        return MFWeChatAvatarFailure(
-            MFWeChatAvatarProviderReasonWrongExecutionContext);
-    }
-    if (!MFQuickReplyCurrentProcessMatchesPlatform(
-            MFQuickReplyPlatformWeChat)) {
-        return MFWeChatAvatarFailure(MFWeChatAvatarProviderReasonHostMismatch);
-    }
-
-    Class contactClass = NSClassFromString(MFWeChatAvatarContactClassName);
-    Class baseClass = NSClassFromString(MFWeChatAvatarBaseContactClassName);
-    SEL selector = NSSelectorFromString(MFWeChatAvatarSelectorName);
-    if (contactClass == Nil || baseClass == Nil || selector == NULL) {
-        return MFWeChatAvatarFailure(
-            MFWeChatAvatarProviderReasonClassUnavailable);
-    }
-    if (conversationObject == nil ||
-        object_getClass(conversationObject) != contactClass ||
-        ![conversationObject isKindOfClass:baseClass]) {
-        return MFWeChatAvatarFailure(
-            MFWeChatAvatarProviderReasonReceiverMismatch);
-    }
-    if (MFWeChatAvatarUniqueDirectMethod(contactClass, selector) != NULL) {
-        return MFWeChatAvatarFailure(
-            MFWeChatAvatarProviderReasonSubclassOverride);
-    }
-    Method method = MFWeChatAvatarUniqueDirectMethod(baseClass, selector);
-    if (method == NULL) {
-        return MFWeChatAvatarFailure(
-            MFWeChatAvatarProviderReasonMethodUnavailable);
-    }
-    const char *types = method_getTypeEncoding(method);
-    if (types == NULL || strcmp(types, MFWeChatAvatarExpectedTypes) != 0) {
-        return MFWeChatAvatarFailure(
-            MFWeChatAvatarProviderReasonTypeEncodingMismatch);
-    }
-    if (method_getNumberOfArguments(method) !=
-            MFWeChatAvatarExpectedArgumentCount) {
-        return MFWeChatAvatarFailure(
-            MFWeChatAvatarProviderReasonArgumentCountMismatch);
-    }
-    IMP directImplementation = method_getImplementation(method);
-    IMP dispatchImplementation = class_getMethodImplementation(
-        object_getClass(conversationObject),
-        selector
-    );
-    if (directImplementation == NULL || dispatchImplementation == NULL ||
-        dispatchImplementation != directImplementation) {
-        return MFWeChatAvatarFailure(
-            MFWeChatAvatarProviderReasonImplementationMismatch);
-    }
-    MFWeChatAvatarProviderReason implementationReason =
-        MFWeChatAvatarImplementationReason(directImplementation);
-    if (implementationReason != MFWeChatAvatarProviderReasonNone) {
-        return MFWeChatAvatarFailure(implementationReason);
-    }
-
-    MFWeChatAvatarProviderResult *result =
-        [MFWeChatAvatarProviderResult new];
-    result.contractMatched = YES;
-    result.privateInvocationPerformed = YES;
-    @try {
-        id value = ((MFWeChatAvatarGetterIMP)(void *)dispatchImplementation)(
-            conversationObject,
-            selector
-        );
-        if (![value isKindOfClass:UIImage.class]) {
-            result.reason = MFWeChatAvatarProviderReasonResultMismatch;
-            return result;
-        }
-        UIImage *image = value;
-        CGImageRef cgImage = image.CGImage;
-        if (cgImage == NULL || CGImageGetWidth(cgImage) == 0 ||
-            CGImageGetHeight(cgImage) == 0) {
-            result.reason = MFWeChatAvatarProviderReasonResultMismatch;
-            return result;
-        }
-        result.sourcePixelWidth = CGImageGetWidth(cgImage);
-        result.sourcePixelHeight = CGImageGetHeight(cgImage);
-        NSData *avatarData = MFWeChatAvatarEncodedData(image);
-        if (avatarData.length == 0) {
-            result.reason = MFWeChatAvatarProviderReasonEncodingFailed;
-            return result;
-        }
-        if (avatarData.length > MFQuickReplyAvatarByteLimit) {
-            result.reason = MFWeChatAvatarProviderReasonPayloadTooLarge;
-            return result;
-        }
-        result.avatarData = avatarData;
-        result.avatarAccepted = YES;
-        result.reason = MFWeChatAvatarProviderReasonNone;
-        return result;
-    } @catch (__unused NSException *exception) {
-        result.reason = MFWeChatAvatarProviderReasonInvocationException;
-        return result;
-    }
-}
 
 MFWeChatAvatarProviderResult *
 MFWeChatCopyConversationAvatarUsingImplementation(

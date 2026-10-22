@@ -66,7 +66,7 @@ static void MFTestPost(CFNotificationCenterRef center,CFStringRef name,
 - (NSString *)bundleIdentifier { return @"com.example.delivery"; }
 @end
 #define NSBundle MFTestBundle
-#import "Barrage/MFAppSceneStatePublisher.m"
+#import "Runtime/MFAppSceneStatePublisher.m"
 #undef NSBundle
 
 @interface MFTestSceneIdentity : NSObject
