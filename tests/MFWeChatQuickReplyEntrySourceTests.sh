@@ -124,7 +124,7 @@ assert_sequence "$MF_PROBE_SOURCE" \
 assert_sequence "$MF_PROBE_SOURCE" \
     'BOOL producerStarted = [[MFWeChatLiveDisplayProducer sharedProducer] start];' \
     'if (!producerStarted)' \
-    'MSHookMessageEx(controllerClass, didAppear,' \
+    'MFPrivateABIInstallHook(@"wechat-quick-reply-entry", controllerClass, didAppear,' \
     "runtime observer hook must follow producer readiness"
 for obsolete in MFWeChatBundleIdentifier CFBundleShortVersionString \
                 CFBundleVersion 'version=%@' 'build=%@'; do
@@ -151,7 +151,7 @@ contains "$MF_PROBE_SOURCE" "method_getNumberOfArguments" \
     "capability inventory must record the ABI argument count"
 contains "$MF_PROBE_SOURCE" "method_getImplementation" \
     "capability inventory must identify the current implementation"
-contains "$MF_PROBE_SOURCE" "MSHookMessageEx(controllerClass, didAppear" \
+contains "$MF_PROBE_SOURCE" "MFPrivateABIInstallHook(@\"wechat-quick-reply-entry\", controllerClass, didAppear" \
     "runtime observer must install only the exact viewDidAppear hook"
 contains "$MF_PROBE_SOURCE" "MFWeChatOriginalViewDidAppear(controller, selector, animated);" \
     "runtime observer must forward the original lifecycle call"

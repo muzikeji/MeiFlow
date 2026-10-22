@@ -7,7 +7,7 @@ MF_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 python3 - "$MF_ROOT" <<'PY'
 import pathlib, sys
 r = pathlib.Path(sys.argv[1])
-s = (r / 'SmallWindow/Interaction/MFNotificationSmallWindowController.m').read_text()
+s = (r / 'Notification/MFNotificationSmallWindowController.m').read_text()
 start = s.index('- (void)observePublishedBulletin:(id)bulletin')
 body = s[start:s.index('\n- (', start + 10)]
 gate = body.index('hasLiveClientGenerationForBundleIdentifier:sectionIdentifier]')

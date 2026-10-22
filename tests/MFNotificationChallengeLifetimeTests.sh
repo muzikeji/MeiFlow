@@ -6,14 +6,14 @@ trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
 python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PYCODE'
 from pathlib import Path
 import sys
-r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Interaction/MFNotificationSmallWindowController.m').read_text()
+r,out=map(Path,sys.argv[1:]);s=(r/'Notification/MFNotificationSmallWindowController.m').read_text()
 a=s.index('- (void)observePublishedBulletin:');b=s.index('- (BOOL)handleBannerTransitionForRequestPresenter:',a)
 background=s[a:b]
 a=s.index('- (BOOL)handleBannerTransitionForRequestPresenter:');b=s.index('\n@end',a)
 out.write_text((r/'tests/MFNotificationChallengeLifetimeTests.m.in').read_text().replace('/* BACKGROUND_OBSERVATION */',background).replace('/* BANNER_ADMISSION */',s[a:b]))
 PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
- -I "$MF_ROOT/SmallWindow/Interaction" -I "$MF_ROOT/QuickReply" -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/test.m" \
+ -I "$MF_ROOT/SmallWindow/Interaction" -I "$MF_ROOT/Notification" -I "$MF_ROOT/QuickReply" -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/test.m" \
  "$MF_ROOT/QuickReply/MFNotificationUnreadQueue.m" "$MF_ROOT/QuickReply/MFQuickReplyPlatform.m" \
  "$MF_ROOT/QuickReply/MFQuickReplyLiveDisplayState.m" "$MF_ROOT/QuickReply/MFQQBlacklistLivePreview.m" \
  "$MF_ROOT/QuickReply/MFPlatformQuickReplyTransport.m" -o "$MF_TMP/test"

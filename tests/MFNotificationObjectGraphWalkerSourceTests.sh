@@ -14,13 +14,13 @@ require "$MF_GRAPH" 'static inline NSUInteger MFNotificationObjectGraphWalk(' 't
 require "$MF_GRAPH" 'NSHashTableObjectPointerPersonality' 'the walker must dedupe by pointer identity'
 require "$MF_GRAPH" 'if (child == nil || child == object || queue.count >= maxNodes) {' 'enqueue must refuse nil, the node itself and a full queue'
 require "$MF_GRAPH" 'if (!visit(object, path, depth, depth < maxDepth, enqueue)) {' 'the depth gate and the stop signal are missing'
-for f in SmallWindow/Interaction/MFNotificationSmallWindowController.m SmallWindow/Interaction/MFNotificationIdentityCandidates.m QuickReply/MFNotificationIdentityEnvelope.m; do
+for f in Notification/MFNotificationSmallWindowController.m Notification/MFNotificationIdentityCandidates.m QuickReply/MFNotificationIdentityEnvelope.m; do
     require "$MF_PROJECT_DIR/$f" 'MFNotificationObjectGraphWalk(' "$f does not use the shared walker"
     ! grep -q 'NSHashTable \*visited' "$MF_PROJECT_DIR/$f" || fail "$f keeps a visited set of its own"
     ! grep -q 'NSMutableArray<NSDictionary<NSString \*, id> \*> \*queue\|NSMutableArray<id> \*queue' "$MF_PROJECT_DIR/$f" || fail "$f keeps a queue of its own"
 done
-require "$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m" 'MFNotificationObjectGraphWalk(rootObject, 28, NSUIntegerMax,' 'the section lookup lost its 28-node cap'
-require "$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationIdentityCandidates.m" 'MFWeChatNotificationMaximumNodeCount, MFWeChatNotificationMaximumDepth,' 'the candidates lost their caps'
+require "$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m" 'MFNotificationObjectGraphWalk(rootObject, 28, NSUIntegerMax,' 'the section lookup lost its 28-node cap'
+require "$MF_PROJECT_DIR/Notification/MFNotificationIdentityCandidates.m" 'MFWeChatNotificationMaximumNodeCount, MFWeChatNotificationMaximumDepth,' 'the candidates lost their caps'
 require "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityEnvelope.m" 'MFNotificationEnvelopeMaximumNodeCount, MFNotificationEnvelopeMaximumDepth,' 'the envelope lost its caps'
 require "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityEnvelope.m" 'if (!enqueueChild(child, nil)) {' 'the envelope must mark truncation when the queue is full'
 echo 'MFNotificationObjectGraphWalkerSourceTests passed'

@@ -4,7 +4,7 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
-MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
 MF_LOCK_STATE="$MF_PROJECT_DIR/Runtime/MFSystemLockState.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-notification-keyboard.XXXXXX)
 MF_REACQUIRE_REGION=$(mktemp /private/tmp/mf-keyboard-reacquire-region.XXXXXX)

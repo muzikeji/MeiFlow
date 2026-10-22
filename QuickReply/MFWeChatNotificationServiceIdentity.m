@@ -368,7 +368,7 @@ static void MFWeChatNotificationServiceHook(
     MFWeChatNotificationServiceOriginal =
         (MFWeChatNotificationServiceInnerIMP)(void *)admittedImplementation;
     IMP capturedOriginal = NULL;
-    MSHookMessageEx(handlerMetaClass, selector,
+    MFPrivateABIInstallHook(@"wechat-notification-service-identity", handlerMetaClass, selector,
                     (IMP)MFWeChatNotificationServiceHook,
                     &capturedOriginal);
     if (capturedOriginal != NULL) {

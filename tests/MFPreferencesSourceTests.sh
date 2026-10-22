@@ -44,5 +44,5 @@ done
 ! grep -q 'MFSmallWindowPreference\|CFPreferences' "$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowSystemAdaptation.m" || fail 'the system adaptation unit reads preferences'
 ! grep -q 'MFSmallWindowPreference\|CFPreferences' "$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowOverlayState.m" || fail 'the overlay unit reads preferences'
 below=$(grep -rl '#import "MFSmallWindowService.h"\|#import "../Service/' "$MF_PROJECT_DIR/SmallWindow/Scene" "$MF_PROJECT_DIR/SmallWindow/Presentation" "$MF_PROJECT_DIR/SmallWindow/Core" "$MF_PROJECT_DIR/SmallWindow/Interaction" 2>/dev/null | sed "s|$MF_PROJECT_DIR/||" | sort | tr '\n' ' ')
-[ "$below" = "SmallWindow/Interaction/MFNotificationSmallWindowController.m " ] || fail "layers below Service import Service/: $below"
+[ -z "$below" ] || fail "layers below Service import Service/: $below"
 echo 'MFPreferencesSourceTests passed'

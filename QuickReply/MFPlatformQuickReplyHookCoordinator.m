@@ -364,12 +364,12 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
     if (!self.started || attempt > 8) return;
     self.retryAttempt = attempt;
     if (MFObservedOriginalViewWillAppear == NULL) {
-        MSHookMessageEx(UIViewController.class, @selector(viewWillAppear:),
+        MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", UIViewController.class, @selector(viewWillAppear:),
                         (IMP)MFObservedViewWillAppearHook,
                         (IMP *)&MFObservedOriginalViewWillAppear);
     }
     if (MFObservedOriginalViewDidAppear == NULL) {
-        MSHookMessageEx(UIViewController.class, @selector(viewDidAppear:),
+        MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", UIViewController.class, @selector(viewDidAppear:),
                         (IMP)MFObservedViewDidAppearHook,
                         (IMP *)&MFObservedOriginalViewDidAppear);
     }
@@ -386,7 +386,7 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
         SEL bindSelector = NSSelectorFromString(@"msgListCellSetDataWithPeerUin:chatType:");
         IMP bindImplementation = [capabilities implementationForCapability:MFQQDisplayCapabilityAvatarListBind];
         if (bindImplementation != NULL && MFObservedOriginalQQAvatarListBind == NULL) {
-            MSHookMessageEx(avatarViewClass, bindSelector, (IMP)MFObservedQQAvatarListBindHook,
+            MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", avatarViewClass, bindSelector, (IMP)MFObservedQQAvatarListBindHook,
                             (IMP *)&MFObservedOriginalQQAvatarListBind);
             Method installed = class_getInstanceMethod(avatarViewClass, bindSelector);
             MFObservedQQAvatarListBindAdmission = MFObservedIMPMatches((IMP)MFObservedOriginalQQAvatarListBind, bindImplementation) && installed != NULL && MFObservedIMPMatches(method_getImplementation(installed), (IMP)MFObservedQQAvatarListBindHook);
@@ -394,7 +394,7 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
         SEL loadSelector = NSSelectorFromString(@"loadAvatarWithIdentity:type:sceneId:size:shape:param:");
         IMP loadImplementation = [capabilities implementationForCapability:MFQQDisplayCapabilityAvatarLoad];
         if (loadImplementation != NULL && MFObservedOriginalQQAvatarLoad == NULL) {
-            MSHookMessageEx(avatarViewClass, loadSelector, (IMP)MFObservedQQAvatarLoadHook,
+            MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", avatarViewClass, loadSelector, (IMP)MFObservedQQAvatarLoadHook,
                             (IMP *)&MFObservedOriginalQQAvatarLoad);
             Method installed = class_getInstanceMethod(avatarViewClass, loadSelector);
             MFObservedQQAvatarLoadAdmission = MFObservedIMPMatches((IMP)MFObservedOriginalQQAvatarLoad, loadImplementation) && installed != NULL && MFObservedIMPMatches(method_getImplementation(installed), (IMP)MFObservedQQAvatarLoadHook);
@@ -408,7 +408,7 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
         IMP selection = NULL;
         BOOL selectContract = MFObservedMethodContract(listClass, selectSelector, "v36@0:8@16@24B32", @"AwemeCore", MFObservedDouyinSelectOffset, &selection);
         if (selectContract && MFObservedOriginalDouyinSelect == NULL) {
-            MSHookMessageEx(listClass, selectSelector, (IMP)MFObservedDouyinSelectHook, (IMP *)&MFObservedOriginalDouyinSelect);
+            MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", listClass, selectSelector, (IMP)MFObservedDouyinSelectHook, (IMP *)&MFObservedOriginalDouyinSelect);
             Method installed = class_getInstanceMethod(listClass, selectSelector);
             MFObservedDouyinSelectAdmission = MFObservedIMPMatches((IMP)MFObservedOriginalDouyinSelect, selection) && installed != NULL && MFObservedIMPMatches(method_getImplementation(installed), (IMP)MFObservedDouyinSelectHook);
         }
@@ -416,7 +416,7 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
         IMP listImplementation = NULL;
         BOOL listContract = MFObservedMethodContract(listClass, listSelector, "v24@0:8@16", @"AwemeCore", MFObservedDouyinListSetChatListOffset, &listImplementation);
         if (listContract && MFObservedOriginalDouyinListSetChatList == NULL) {
-            MSHookMessageEx(listClass, listSelector, (IMP)MFObservedDouyinListSetChatListHook, (IMP *)&MFObservedOriginalDouyinListSetChatList);
+            MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", listClass, listSelector, (IMP)MFObservedDouyinListSetChatListHook, (IMP *)&MFObservedOriginalDouyinListSetChatList);
             Method installed = class_getInstanceMethod(listClass, listSelector);
             MFObservedDouyinListUpdateAdmission = MFObservedIMPMatches((IMP)MFObservedOriginalDouyinListSetChatList, listImplementation) && installed != NULL && MFObservedIMPMatches(method_getImplementation(installed), (IMP)MFObservedDouyinListSetChatListHook);
         }
@@ -425,7 +425,7 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
         IMP legacyImplementation = NULL;
         BOOL legacyContract = MFObservedMethodContract(managerClass, legacySelector, "v24@0:8@16", @"AwemeCore", MFObservedDouyinChatsUpdatedLegacyOffset, &legacyImplementation);
         if (legacyContract && MFObservedOriginalDouyinChatsUpdatedLegacy == NULL) {
-            MSHookMessageEx(managerClass, legacySelector, (IMP)MFObservedDouyinChatsUpdatedLegacyHook, (IMP *)&MFObservedOriginalDouyinChatsUpdatedLegacy);
+            MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", managerClass, legacySelector, (IMP)MFObservedDouyinChatsUpdatedLegacyHook, (IMP *)&MFObservedOriginalDouyinChatsUpdatedLegacy);
             Method installed = class_getInstanceMethod(managerClass, legacySelector);
             MFObservedDouyinChatsUpdatedLegacyAdmission = MFObservedIMPMatches((IMP)MFObservedOriginalDouyinChatsUpdatedLegacy, legacyImplementation) && installed != NULL && MFObservedIMPMatches(method_getImplementation(installed), (IMP)MFObservedDouyinChatsUpdatedLegacyHook);
         }
@@ -433,7 +433,7 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
         IMP updatedImplementation = NULL;
         BOOL updatedContract = MFObservedMethodContract(managerClass, updatedSelector, "v24@0:8@16", @"AwemeCore", MFObservedDouyinChatsUpdatedOffset, &updatedImplementation);
         if (updatedContract && MFObservedOriginalDouyinChatsUpdated == NULL) {
-            MSHookMessageEx(managerClass, updatedSelector, (IMP)MFObservedDouyinChatsUpdatedHook, (IMP *)&MFObservedOriginalDouyinChatsUpdated);
+            MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", managerClass, updatedSelector, (IMP)MFObservedDouyinChatsUpdatedHook, (IMP *)&MFObservedOriginalDouyinChatsUpdated);
             Method installed = class_getInstanceMethod(managerClass, updatedSelector);
             MFObservedDouyinChatsUpdatedAdmission = MFObservedIMPMatches((IMP)MFObservedOriginalDouyinChatsUpdated, updatedImplementation) && installed != NULL && MFObservedIMPMatches(method_getImplementation(installed), (IMP)MFObservedDouyinChatsUpdatedHook);
         }
@@ -441,7 +441,7 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
         IMP allImplementation = NULL;
         BOOL allContract = MFObservedMethodContract(managerClass, allSelector, "v32@0:8@16@24", @"AwemeCore", MFObservedDouyinDidLoadAllOffset, &allImplementation);
         if (allContract && MFObservedOriginalDouyinDidLoadAll == NULL) {
-            MSHookMessageEx(managerClass, allSelector, (IMP)MFObservedDouyinDidLoadAllHook, (IMP *)&MFObservedOriginalDouyinDidLoadAll);
+            MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", managerClass, allSelector, (IMP)MFObservedDouyinDidLoadAllHook, (IMP *)&MFObservedOriginalDouyinDidLoadAll);
             Method installed = class_getInstanceMethod(managerClass, allSelector);
             MFObservedDouyinDidLoadAllAdmission = MFObservedIMPMatches((IMP)MFObservedOriginalDouyinDidLoadAll, allImplementation) && installed != NULL && MFObservedIMPMatches(method_getImplementation(installed), (IMP)MFObservedDouyinDidLoadAllHook);
         }
@@ -460,7 +460,7 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
 
 - (void)ensureQQCollectionSelectionHookForDelegate:(id)delegate owner:(Class)owner selector:(SEL)selector implementation:(IMP)implementation {
     if (!self.started || self.platform != MFQuickReplyPlatformQQ || owner == Nil || selector == NULL || implementation == NULL || MFObservedQQCollectionSelectAdmission || MFObservedOriginalQQCollectionSelect != NULL) return;
-    MSHookMessageEx(owner, selector, (IMP)MFObservedQQCollectionSelectHook, (IMP *)&MFObservedOriginalQQCollectionSelect);
+    MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", owner, selector, (IMP)MFObservedQQCollectionSelectHook, (IMP *)&MFObservedOriginalQQCollectionSelect);
     Method installed = class_getInstanceMethod(owner, selector);
     MFObservedQQCollectionSelectAdmission = MFObservedIMPMatches((IMP)MFObservedOriginalQQCollectionSelect, implementation) && installed != NULL && MFObservedIMPMatches(method_getImplementation(installed), (IMP)MFObservedQQCollectionSelectHook);
 }
@@ -472,7 +472,7 @@ static void MFObservedQQGroupRemoteNotificationOpenHook(
     SEL selector = NSSelectorFromString(@"openAIOWithIsInGroupAssistant:groupCode:type:jumpGroupGuild:bodyContent:userInfo:");
     MFObservedDynamicMethodEvidence evidence = MFObservedCollectDynamicMethodEvidence(metaClass, selector, "v56@0:8B16@20Q28B36@40@48", 8, @"QQ");
     if (!evidence.dynamicContractReady) return;
-    MSHookMessageEx(metaClass, selector, (IMP)MFObservedQQGroupRemoteNotificationOpenHook, (IMP *)&MFObservedOriginalQQGroupRemoteNotificationOpen);
+    MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", metaClass, selector, (IMP)MFObservedQQGroupRemoteNotificationOpenHook, (IMP *)&MFObservedOriginalQQGroupRemoteNotificationOpen);
     Method installed = class_getInstanceMethod(metaClass, selector);
     MFObservedQQGroupRemoteNotificationOpenAdmission = MFObservedIMPMatches((IMP)MFObservedOriginalQQGroupRemoteNotificationOpen, evidence.implementation) && installed != NULL && MFObservedIMPMatches(method_getImplementation(installed), (IMP)MFObservedQQGroupRemoteNotificationOpenHook);
     if (!MFObservedQQGroupRemoteNotificationInstallLogged) {

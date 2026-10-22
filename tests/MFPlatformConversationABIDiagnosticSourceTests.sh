@@ -147,7 +147,7 @@ reject "$MF_EXACT_TABLE" '@"collectionView:didSelectItemAtIndexPath:"' \
     'exact table binds the Douyin selection offset to the stale collection selector'
 tr -d '[:space:]' < "$MF_EXACT_TABLE" > "$MF_EXACT_TABLE_COMPACT"
 cat "$MF_NATIVE_ACCESS" \
-    "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyHookCoordinator.m" "$MF_PROJECT_DIR/Runtime/MFPrivateABI.m" \
     "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m" \
     > "$MF_PRODUCTION"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" "$MF_RUNTIME" \

@@ -226,7 +226,7 @@ static void MFUnreadHookCountChange(id receiver,
         (MFUnreadNotifyNewMsgIMP)(void *)implementation,
         memory_order_release);
     IMP original = NULL;
-    MSHookMessageEx(cls, selector, (IMP)MFUnreadHookNotifyNewMsg, &original);
+    MFPrivateABIInstallHook(@"wechat-unread-events", cls, selector, (IMP)MFUnreadHookNotifyNewMsg, &original);
     if (original != NULL) {
         atomic_store_explicit(
             &MFUnreadOriginalNotifyNewMsg,
@@ -260,7 +260,7 @@ static void MFUnreadHookCountChange(id receiver,
         (MFUnreadCountChangeIMP)(void *)implementation,
         memory_order_release);
     IMP original = NULL;
-    MSHookMessageEx(cls, selector, (IMP)MFUnreadHookCountChange, &original);
+    MFPrivateABIInstallHook(@"wechat-unread-events", cls, selector, (IMP)MFUnreadHookCountChange, &original);
     if (original != NULL) {
         atomic_store_explicit(
             &MFUnreadOriginalCountChange,

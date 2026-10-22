@@ -368,7 +368,7 @@ static void MFWorkspaceHookUntrusted(id receiver,
             if (safe && original != NULL) {
                 *original = (MFWorkspaceOpenRouteImplementation)
                     method_getImplementation(method);
-                MSHookMessageEx(workspaceClass, selector, replacement,
+                MFPrivateABIInstallHook(@"workspace-route-observer", workspaceClass, selector, replacement,
                                 (IMP *)original);
             }
             contracts[name] = @{

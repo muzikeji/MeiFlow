@@ -164,3 +164,18 @@ static inline BOOL MFPrivateABIDoubleGetter(id object, NSString *selectorName,
 #else
 extern void MSHookMessageEx(Class _class, SEL message, IMP hook, IMP *old);
 #endif
+
+// Every hook installation goes through here (audit D17, 2026-10-22). The call
+// is MSHookMessageEx as before; afterwards the installation is recorded —
+// owner, class, selector, type encoding, whether an original was captured —
+// in the process-wide table Runtime/MFPrivateABI.m keeps, which the verbose
+// presentation ABI snapshot writes out; offline fixtures that compile a hooking
+// unit link that file next to their MSHookMessageEx stub. Validation stays at
+// the call site, which knows the contract it depends on.
+extern void MFPrivateABIRecordHookInstallation(NSString *owner, Class cls, SEL selector, BOOL originalCaptured);
+static inline void MFPrivateABIInstallHook(NSString *owner, Class cls, SEL selector, IMP replacement, IMP *original) {
+    MSHookMessageEx(cls, selector, replacement, original);
+    MFPrivateABIRecordHookInstallation(owner, cls, selector, original != NULL && *original != NULL);
+}
+// The table, oldest first: owner, class, selector, types, originalCaptured, at.
+extern NSArray<NSDictionary<NSString *, id> *> *MFPrivateABIInstalledHooks(void);

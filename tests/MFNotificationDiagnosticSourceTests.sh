@@ -3,9 +3,9 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
-MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationConversationLookup.m"
-MF_NOTIFICATION_PROBE="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationIdentityCandidates.m"
+MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
+MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
+MF_NOTIFICATION_PROBE="$MF_PROJECT_DIR/Notification/MFNotificationIdentityCandidates.m"
 MF_NOTIFICATION_PROBE_TEST="$MF_TEST_DIR/MFNotificationIdentityCandidatesTests.m"
 MF_BRIDGE="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
 MF_BRIDGE_HEADER="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.h"

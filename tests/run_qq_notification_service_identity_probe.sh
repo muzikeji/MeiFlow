@@ -12,7 +12,7 @@ xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityMaterial.m" \
     "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityEnvelope.m" \
     "$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceProtobuf.m" \
-    "$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceIdentity.m" \
+    "$MF_PROJECT_DIR/QuickReply/MFQQNotificationServiceIdentity.m" "$MF_PROJECT_DIR/Runtime/MFPrivateABI.m" \
     "$MF_TEST_DIR/MFQQNotificationServiceIdentityTests.m" \
     -o "$MF_TEST_BINARY"
 

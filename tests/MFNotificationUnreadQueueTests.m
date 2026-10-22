@@ -1,5 +1,5 @@
 #import "QuickReply/MFNotificationUnreadQueue.h"
-#import "SmallWindow/Interaction/MFNotificationGesturePolicy.h"
+#import "Notification/MFNotificationGesturePolicy.h"
 #import "SmallWindow/Geometry/MFSmallWindowPresentationMetrics.h"
 #import "SmallWindow/Geometry/MFSmallWindowPresentationGeometry.h"
 #import "SmallWindow/Geometry/MFSmallWindowTransitionGeometry.h"

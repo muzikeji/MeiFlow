@@ -9,7 +9,7 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
-MF_BANNER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationBannerDismissal.m"
+MF_BANNER="$MF_PROJECT_DIR/Notification/MFNotificationBannerDismissal.m"
 MF_SUPPORT="$MF_PROJECT_DIR/Runtime/MFRuntimeSupport.m"
 MF_CONTROL="$MF_PROJECT_DIR/control"
 fail() { echo "iOS 16 contract generations source test failed: $1" >&2; exit 1; }

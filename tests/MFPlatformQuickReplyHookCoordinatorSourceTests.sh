@@ -29,7 +29,7 @@ for required in \
 done
 
 for required in \
-    'MSHookMessageEx' \
+    'MFPrivateABIInstallHook(' \
     'MFObservedOriginalViewWillAppear' \
     'MFObservedOriginalViewDidAppear' \
     'MFObservedOriginalQQCollectionSelect' \

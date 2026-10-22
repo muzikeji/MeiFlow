@@ -1,5 +1,6 @@
 #import "MFNotificationUnreadQueue.h"
 #include "MFNotificationGesturePolicy.h"
+#import "MFNotificationWindowOpening.h"
 #import <Foundation/Foundation.h>
 #import "MFSmallWindowRequestOutcome.h"
 #import "MFPlatformQuickReplyTransport.h"
@@ -9,7 +10,7 @@
 static NSString *const MFNotificationQQBundleIdentifier=@"com.tencent.mqq",*const MFNotificationDouyinBundleIdentifier=@"com.ss.iphone.ugc.Aweme";
 typedef NSUInteger MFSystemLockStateResolution;
 static MFSystemLockStateResolution const MFSystemLockStateResolutionUnlocked=1,MFSystemLockStateResolutionUnresolved=2;
-static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;return fallback;}
+static BOOL MFPreferencesBool(NSString *key,BOOL fallback){(void)key;return fallback;}
 static MFSystemLockStateResolution MFResolveSystemLockState(void *out){(void)out;return MFSystemLockStateResolutionUnlocked;}
 static id MFNotificationObjectByCallingSelector(NSDictionary *presenter,NSString *selector){return [selector isEqual:@"notificationRequest"]?presenter[@"request"]:nil;}
 static void (^lastOutcome)(NSDictionary*);
@@ -41,15 +42,22 @@ void MFNotificationConversationReferenceDiscard(MFNotificationConversationRefere
   [MFPlatformQuickReplyTransport discardNotificationIdentityChallenge:reference.identifier bundleIdentifier:section];
 }
 NSString *MFNotificationThreadIdentifier(id object){(void)object;return nil;}
-@interface MFSmallWindowService:NSObject
+@interface MFSmallWindowService:NSObject <MFNotificationWindowOpening>
 @property(strong) NSMutableArray *received;
 @property BOOL reject;
 + (instancetype)sharedService;
-- (BOOL)openNotificationBundleIdentifierIfAdmissible:(NSString*)bundle conversationIdentifier:(NSString*)identifier goal:(MFSmallWindowRequestGoal)goal outcomeHandler:(void(^)(NSDictionary*))handler;
+- (BOOL)openNotificationBundleIdentifierIfAdmissible:(NSString*)bundle conversationIdentifier:(NSString*)identifier notificationGoal:(MFNotificationOpenGoal)goal outcomeHandler:(void (^ _Nullable)(NSDictionary<NSString *, id> *))handler;
 @end
 @implementation MFSmallWindowService
+- (BOOL)openBarrageBundleIdentifierIfAdmissible:(NSString*)bundle conversationIdentifier:(NSString*)identifier notificationGoal:(MFNotificationOpenGoal)goal outcomeHandler:(void (^ _Nullable)(NSDictionary<NSString *, id> *))handler{(void)bundle;(void)identifier;(void)goal;(void)handler;return NO;}
 + (instancetype)sharedService{static id s;if(!s){s=[self new];[s setReceived:[NSMutableArray new]];}return s;}
-- (BOOL)openNotificationBundleIdentifierIfAdmissible:(NSString*)bundle conversationIdentifier:(NSString*)identifier goal:(MFSmallWindowRequestGoal)goal outcomeHandler:(void(^)(NSDictionary*))handler{(void)bundle;(void)goal;lastOutcome=[handler copy];if(identifier)[self.received addObject:identifier];return !self.reject;}
+- (BOOL)openNotificationBundleIdentifierIfAdmissible:(NSString*)bundle conversationIdentifier:(NSString*)identifier notificationGoal:(MFNotificationOpenGoal)goal outcomeHandler:(void (^ _Nullable)(NSDictionary<NSString *, id> *))handler{(void)bundle;(void)goal;lastOutcome=[handler copy];if(identifier)[self.received addObject:identifier];return !self.reject;}
+@end
+@interface MFNotificationSmallWindowController:NSObject
++ (id<MFNotificationWindowOpening>)windowOpener;
+@end
+@implementation MFNotificationSmallWindowController
++ (id<MFNotificationWindowOpening>)windowOpener{return MFSmallWindowService.sharedService;}
 @end
 @interface Controller:NSObject
 @property MFNotificationUnreadQueue *unreadQueue;

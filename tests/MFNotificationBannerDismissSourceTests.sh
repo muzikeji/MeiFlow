@@ -4,7 +4,7 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
-MF_DISMISSAL="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationBannerDismissal.m"
+MF_DISMISSAL="$MF_PROJECT_DIR/Notification/MFNotificationBannerDismissal.m"
 
 fail() {
     echo "FAIL notification banner dismiss: $1" >&2
@@ -23,7 +23,7 @@ MF_HOOK=$(awk '/%hook SBNotificationBannerDestination/,/%end/' "$MF_TWEAK" | gre
     fail "both hook generations must forward to the system only when the pull-down was not consumed"
 [ "$(grep -c 'dismissConsumedBannerForRequestPresenter' "$MF_TWEAK")" = 1 ] ||
     fail "the banner is dismissed from exactly one place"
-grep -q 'SmallWindow/Interaction/MFNotificationBannerDismissal.m' "$MF_PROJECT_DIR/Makefile" ||
+grep -q 'Notification/MFNotificationBannerDismissal.m' "$MF_PROJECT_DIR/Makefile" ||
     fail "Makefile must build the banner dismissal"
 
 # SpringBoard's own dismissal of its presented banner, forced past sticky,

@@ -25,7 +25,7 @@ for required in \
     'v32@0:8@16@?24' \
     'MFABIContractMetadataSnapshot' \
     'QQNotificationService' \
-    'MSHookMessageEx' \
+    'MFPrivateABIInstallHook(' \
     'MFQQNotificationServiceOriginal(' \
     'MFQQNotificationServiceWrapContentHandler' \
     'rawValueLogged=0' \

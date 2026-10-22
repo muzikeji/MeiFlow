@@ -1,4 +1,4 @@
-#import "../SmallWindow/Interaction/MFNotificationBannerDismissal.h"
+#import "../Notification/MFNotificationBannerDismissal.h"
 
 #import <Foundation/Foundation.h>
 

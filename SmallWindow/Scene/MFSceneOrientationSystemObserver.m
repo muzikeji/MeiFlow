@@ -1,4 +1,5 @@
 #import "MFSceneOrientationSystemObserver.h"
+#import "../../Runtime/MFPrivateABI.h"
 #import "MFSmallWindowEnvironment.h"
 #import "../../Runtime/MFVerboseLogging.h"
 #import <objc/runtime.h>
@@ -245,7 +246,7 @@ void MFSceneOrientationSystemObserverStart(void) {
         BOOL safe = MFSystemOrientationHookABI(method, routes[i].arguments);
         if (safe) {
             *routes[i].original = method_getImplementation(method);
-            MSHookMessageEx(cls, selector, routes[i].replacement, routes[i].original);
+            MFPrivateABIInstallHook(@"scene-orientation-system-observer", cls, selector, routes[i].replacement, routes[i].original);
         }
         contract[@"installed"] = @(safe && *routes[i].original != NULL);
         contracts[NSStringFromSelector(selector)] = contract;

@@ -15,7 +15,7 @@ PIPELINE="$MF_ROOT/Barrage/MFBarrageSpringBoardPipeline.m"
 BRIDGE="$MF_ROOT/Runtime/MFInterprocessBridgeCore.m"
 CONTROLLER="$MF_ROOT/Barrage/MFBarrageController.m"
 CLIENT="$MF_ROOT/Barrage/MFForegroundBarrageClient.m"
-NOTIFICATION="$MF_ROOT/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+NOTIFICATION="$MF_ROOT/Notification/MFNotificationSmallWindowController.m"
 ROUTER="$MF_ROOT/SmallWindow/Service/MFSmallWindowService+Router.inc"
 # App side: hit only labels, report identifiers only.
 contains "$CONTROLLER" '- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {' 'the overlay decides hits itself'

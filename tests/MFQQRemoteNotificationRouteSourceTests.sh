@@ -54,7 +54,7 @@ for required in RemoteNotificationCommonUtil \
                 owner=RemoteNotificationCommonUtil object_getClass \
                 class_getInstanceMethod class_copyMethodList \
                 method_getTypeEncoding method_getNumberOfArguments \
-                method_getImplementation MSHookMessageEx dladdr \
+                method_getImplementation MFPrivateABIInstallHook dladdr \
                 imagePath.lastPathComponent \
                 observeViewControllerDidAppear \
                 targetClass originType bodyPresent bodyClass \

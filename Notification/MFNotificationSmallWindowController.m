@@ -1,6 +1,6 @@
 #import "MFNotificationGesturePolicy.h"
-#import "../../Runtime/MFPrivateABI.h"
-#import "../../Runtime/MFConstants.h"
+#import "../Runtime/MFPrivateABI.h"
+#import "../Runtime/MFConstants.h"
 #import "QuickReply/MFNotificationUnreadQueue.h"
 #import "QuickReply/MFNotificationObjectGraph.h"
 #import "MFNotificationSmallWindowController.h"
@@ -12,9 +12,9 @@
 #include <stdlib.h>
 
 #import "MFNotificationConversationLookup.h"
-#import "MFSmallWindowEnvironment.h"
-#import "MFSmallWindowService.h"
-#import "../../Runtime/MFSystemLockState.h"
+#import "MFNotificationWindowOpening.h"
+#import "../Runtime/MFPreferences.h"
+#import "../Runtime/MFSystemLockState.h"
 #import "QuickReply/MFPlatformQuickReplyTransport.h"
 #import "QuickReply/MFQuickReplyPlatform.h"
 
@@ -73,7 +73,17 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
 @end
 
 
+static id<MFNotificationWindowOpening> MFNotificationInstalledWindowOpener;
+
 @implementation MFNotificationSmallWindowController
+
++ (void)setWindowOpener:(id<MFNotificationWindowOpening>)opener {
+    MFNotificationInstalledWindowOpener = opener;
+}
+
++ (id<MFNotificationWindowOpening>)windowOpener {
+    return MFNotificationInstalledWindowOpener;
+}
 
 + (instancetype)sharedController {
     static MFNotificationSmallWindowController *controller;
@@ -93,13 +103,18 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
           sectionIdentifier:(NSString *)sectionIdentifier
            conversationGoal:(BOOL)conversationGoal {
     if (![NSThread isMainThread] || sectionIdentifier.length == 0 ||
-        !MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) {
+        !MFPreferencesBool(@"SmallWindowEnabled", YES)) {
         return NO;
     }
     MFSystemLockStateResolution lockState = MFResolveSystemLockState(NULL);
     if (lockState != MFSystemLockStateResolutionUnlocked) {
         NSLog(@"[MeiFlow] barrage-open stage=admission-rejected reason=%@ systemActionExecuted=0 failClosed=1",
               lockState == MFSystemLockStateResolutionUnresolved ? @"lock-state-unresolved" : @"locked");
+        return NO;
+    }
+    id<MFNotificationWindowOpening> opener = [MFNotificationSmallWindowController windowOpener];
+    if (opener == nil) {
+        NSLog(@"[MeiFlow] barrage-open stage=admission-rejected reason=window-opener-missing systemActionExecuted=0 failClosed=1");
         return NO;
     }
     // The same opaque material as the pull-down: a one-time challenge for
@@ -110,12 +125,12 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
     MFNotificationConversationReference *reference = conversationGoal && bulletin != nil ?
         MFNotificationConversationReferenceResolve(bulletin, sectionIdentifier) : nil;
     NSString *conversationIdentifier = reference.identifier;
-    MFSmallWindowRequestGoal goal = conversationGoal && conversationPlatform ?
-        MFSmallWindowRequestGoalConversationWindow : MFSmallWindowRequestGoalAppWindow;
-    BOOL admitted = [[MFSmallWindowService sharedService]
+    MFNotificationOpenGoal goal = conversationGoal && conversationPlatform ?
+        MFNotificationOpenGoalConversationWindow : MFNotificationOpenGoalAppWindow;
+    BOOL admitted = [opener
         openBarrageBundleIdentifierIfAdmissible:sectionIdentifier
                          conversationIdentifier:conversationIdentifier
-                                           goal:goal
+                               notificationGoal:goal
                                  outcomeHandler:^(NSDictionary<NSString *, id> *snapshot) {
         if ([snapshot[@"terminal"] boolValue]) {
             MFNotificationConversationReferenceDiscard(reference, sectionIdentifier);
@@ -131,7 +146,7 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
     }
     NSLog(@"[MeiFlow] barrage-open stage=%@ section=%@ goal=%@ challengeReady=%d presentation=lightweight systemActionExecuted=0 exactConversationRouted=0 identityLogged=0",
           admitted ? @"admitted" : @"admission-rejected", sectionIdentifier,
-          goal == MFSmallWindowRequestGoalConversationWindow ? @"conversation-window" : @"app-window",
+          goal == MFNotificationOpenGoalConversationWindow ? @"conversation-window" : @"app-window",
           conversationIdentifier.length > 0);
     return admitted;
 }
@@ -193,8 +208,8 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
                                           trigger:(NSInteger)trigger {
     if (!MFNotificationTriggerIsPullDown(trigger) ||
         ![NSThread isMainThread] || requestPresenter == nil ||
-        !MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES) ||
-        !MFSmallWindowPreferenceBool(@"NotificationDownSwipeEnabledV2", YES)) {
+        !MFPreferencesBool(@"SmallWindowEnabled", YES) ||
+        !MFPreferencesBool(@"NotificationDownSwipeEnabledV2", YES)) {
         return NO;
     }
     MFSystemLockStateResolution lockState = MFResolveSystemLockState(NULL);
@@ -205,6 +220,11 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
         return NO;
     }
 
+    id<MFNotificationWindowOpening> opener = [MFNotificationSmallWindowController windowOpener];
+    if (opener == nil) {
+        NSLog(@"[MeiFlow] notification-small-window stage=admission-rejected reason=window-opener-missing systemActionExecuted=0 failClosed=1");
+        return NO;
+    }
     NSString *sectionIdentifier =
         MFNotificationSectionIdentifierFromObject(requestPresenter);
     if (sectionIdentifier.length == 0) {
@@ -247,11 +267,11 @@ static NSString *MFNotificationSectionIdentifierFromObject(id rootObject) {
         reference.kind != MFNotificationConversationReferenceKindNone;
     __weak typeof(self) weakSelf = self;
     NSUInteger admissionGeneration = self.lastAdmissionGeneration + 1;
-    BOOL admitted = [[MFSmallWindowService sharedService]
+    BOOL admitted = [opener
         openNotificationBundleIdentifierIfAdmissible:sectionIdentifier
                               conversationIdentifier:conversationIdentifier
-                                                goal:conversationGoal ?
-            MFSmallWindowRequestGoalConversationWindow : MFSmallWindowRequestGoalAppWindow
+                                    notificationGoal:conversationGoal ?
+            MFNotificationOpenGoalConversationWindow : MFNotificationOpenGoalAppWindow
                                       outcomeHandler:^(NSDictionary<NSString *, id> *snapshot) {
         // Resource cleanup belongs to this result even if a newer UI admission
         // makes its presentation stale. Consumed lookup material is already gone.

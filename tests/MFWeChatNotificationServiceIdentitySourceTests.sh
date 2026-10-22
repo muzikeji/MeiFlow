@@ -28,7 +28,7 @@ for required in \
     'v40@0:8@16@24@?32' \
     'MFABIContractMetadataSnapshot' \
     'WeChatNotificationServiceExtension' \
-    'MSHookMessageEx' \
+    'MFPrivateABIInstallHook(' \
     'MFWeChatNotificationServiceObserveAndForwardInnerInvocation' \
     'originalForwarded=1' \
     'rawValueLogged=0' \

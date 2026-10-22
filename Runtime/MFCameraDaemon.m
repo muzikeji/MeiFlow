@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFPrivateABI.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import <substrate.h>
@@ -72,7 +73,7 @@ static void MFCameraInstall(void) {
         Class cls=NSClassFromString(names[i]);SEL sel=NSSelectorFromString(@"hasBackgroundCameraAccess");Method m=class_getInstanceMethod(cls,sel);
         NSMethodSignature *sig=m?[NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(m)]:nil;
         BOOL valid=sig&&sig.numberOfArguments==2&&(strcmp(sig.methodReturnType,"B")==0||strcmp(sig.methodReturnType,"c")==0);
-        if(valid)MSHookMessageEx(cls,sel,i?(IMP)MFApplicationAccess:(IMP)MFSessionAccess,i?(IMP*)&MFApplicationOriginal:(IMP*)&MFSessionOriginal);
+        if(valid)MFPrivateABIInstallHook(@"camera-daemon", cls,sel,i?(IMP)MFApplicationAccess:(IMP)MFSessionAccess,i?(IMP*)&MFApplicationOriginal:(IMP*)&MFSessionOriginal);
         NSLog(@"[MeiFlow] camera-access-hook class=%@ valid=%d types=%s",names[i],valid,m?method_getTypeEncoding(m):"");
     }
 }

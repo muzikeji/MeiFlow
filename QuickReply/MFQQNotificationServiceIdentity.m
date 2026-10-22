@@ -599,7 +599,7 @@ static void MFQQNotificationServiceHook(
     MFQQNotificationServiceOriginal =
         (MFQQNotificationServiceIMP)(void *)admittedImplementation;
     IMP capturedOriginal = NULL;
-    MSHookMessageEx(serviceClass, selector,
+    MFPrivateABIInstallHook(@"qq-notification-service-identity", serviceClass, selector,
                     (IMP)MFQQNotificationServiceHook,
                     &capturedOriginal);
     if (capturedOriginal != NULL) {

@@ -1,8 +1,13 @@
 #import <Foundation/Foundation.h>
+#import "MFNotificationWindowOpening.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
 @interface MFNotificationSmallWindowController : NSObject
+/// The window opener SmallWindow installs at start (audit D3); without one
+/// every admission fails closed.
++ (void)setWindowOpener:(nullable id<MFNotificationWindowOpening>)opener;
++ (nullable id<MFNotificationWindowOpening>)windowOpener;
 
 + (instancetype)sharedController;
 /// Barrage tap. Opens the Lightweight window of the notification's App and,

@@ -4,7 +4,7 @@ set -eu
 # barrage tap, background publication) share one lookup (0.8.8-424); before,
 # each kept its own platform branches and only some had the Douyin fallback.
 MF_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-NOTIFICATION="$MF_ROOT/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
+NOTIFICATION="$MF_ROOT/Notification/MFNotificationSmallWindowController.m"
 PRESENTER="$MF_ROOT/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
 python3 - "$NOTIFICATION" "$PRESENTER" "$MF_ROOT/Makefile" <<'PYCODE'
 import sys
@@ -30,7 +30,7 @@ for retired in ('opaqueHandleForNotificationThreadIdentifier','opaqueHandleForNo
 bg=entries['background']
 assert bg.index('hasLiveClientGenerationForBundleIdentifier:sectionIdentifier]') < bg.index('MFNotificationConversationReferenceResolve('), \
     'WeChat / QQ register nothing for an App that has not connected'
-assert 'SmallWindow/Interaction/MFNotificationConversationLookup.m' in make
+assert 'Notification/MFNotificationConversationLookup.m' in make
 notice=method(p,'- (void)presentNotificationConversationFailure {')
 assert 'UIView *card = self.contentCardView;' in notice
 assert 'CGRectGetWidth(card.bounds) - 32.0' in notice and '[card addSubview:label];' in notice, 'the notice is centered on the App card'

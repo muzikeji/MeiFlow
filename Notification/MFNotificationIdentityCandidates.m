@@ -1,6 +1,6 @@
 #import "MFNotificationIdentityCandidates.h"
-#import "../../Runtime/MFPrivateABI.h"
-#import "../../QuickReply/MFNotificationObjectGraph.h"
+#import "../Runtime/MFPrivateABI.h"
+#import "../QuickReply/MFNotificationObjectGraph.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>

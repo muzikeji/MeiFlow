@@ -314,7 +314,7 @@ MFWeChatProbeCandidateContracts(void) {
         didAppearTypes != NULL &&
         strcmp(didAppearTypes, "v20@0:8B16") == 0;
     if (observerHookReady && MFWeChatOriginalViewDidAppear == NULL) {
-        MSHookMessageEx(controllerClass, didAppear,
+        MFPrivateABIInstallHook(@"wechat-quick-reply-entry", controllerClass, didAppear,
             (IMP)MFWeChatViewDidAppearHook,
             (IMP *)&MFWeChatOriginalViewDidAppear);
     }

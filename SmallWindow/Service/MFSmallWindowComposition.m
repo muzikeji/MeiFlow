@@ -1,5 +1,7 @@
 #import "MFSmallWindowComposition.h"
 #import "MFSmallWindowService+Composition.h"
+#import "MFSmallWindowService+NotificationOpening.h"
+#import "Notification/MFNotificationSmallWindowController.h"
 #import "MFSmallWindowRouter.h"
 #import "MFSmallWindowLauncherController.h"
 #import "MFSmallWindowEnvironment.h"
@@ -69,6 +71,8 @@
     NSLog(@"[MeiFlow] small-window lock-state stage=registered registrationStatus=%u tokenAvailable=%d stateSemanticsApplied=0 behaviorMutated=0",
           lockRegistration, MFSystemLockStateTokenAvailable());
     [service clearLegacyReportKeys];
+    // The notification module opens windows through this service (audit D3).
+    [MFNotificationSmallWindowController setWindowOpener:service];
     __weak MFSmallWindowService *weakService = service;
     // Development evidence: started with verbose diagnostics, or at the first
     // front-display change after they are switched on (431).

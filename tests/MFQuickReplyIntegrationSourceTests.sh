@@ -23,8 +23,8 @@ trap 'rm -rf "$MF_INTEGRATION_TEMP_DIR"' EXIT HUP INT TERM
 MF_SERVICE="$MF_INTEGRATION_TEMP_DIR/materialized-small-window-service.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
-MF_NOTIFICATION_CONTROLLER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
-MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationConversationLookup.m"
+MF_NOTIFICATION_CONTROLLER="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
+MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyTransport.m"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"

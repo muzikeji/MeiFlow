@@ -880,14 +880,14 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
         @"installed": @(completionSafe)
     };
     if (prepareSafe) {
-        MSHookMessageEx(transactionClass,
+        MFPrivateABIInstallHook(@"scene-task-lifecycle-bridge", transactionClass,
                         NSSelectorFromString(@"_prepareScenesForTransition"),
                         (IMP)MFTaskPrepare,
                         (IMP *)&MFTaskOriginalPrepare);
         self.workspacePrepareHookInstalled = YES;
     }
     if (completionSafe) {
-        MSHookMessageEx(
+        MFPrivateABIInstallHook(@"scene-task-lifecycle-bridge",
             transactionClass,
             NSSelectorFromString(@"_updateScenesForTransitionCompletion"),
             (IMP)MFTaskCompletion,
@@ -908,7 +908,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
         @"installed": @(deactivationSafe)
     };
     if (deactivationSafe) {
-        MSHookMessageEx(
+        MFPrivateABIInstallHook(@"scene-task-lifecycle-bridge",
             deactivationClass,
             NSSelectorFromString(
                 @"_setDeactivationReasons:onScene:withSettings:reason:"
@@ -930,7 +930,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
         @"observerOnly": @YES
     };
     if (frontDisplaySafe) {
-        MSHookMessageEx(
+        MFPrivateABIInstallHook(@"scene-task-lifecycle-bridge",
             springBoardClass,
             NSSelectorFromString(@"frontDisplayDidChange:"),
             (IMP)MFTaskFrontDisplayDidChange,
@@ -950,7 +950,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
         @"observerOnly": @YES
     };
     if (didDestroySceneSafe) {
-        MSHookMessageEx(
+        MFPrivateABIInstallHook(@"scene-task-lifecycle-bridge",
             sceneHandleClass,
             NSSelectorFromString(@"_didDestroyScene:"),
             (IMP)MFTaskDidDestroyScene,
@@ -1314,7 +1314,7 @@ static NSDictionary<NSString *, id> *MFTaskCurrentSwitcherObservation(void) {
     );
     self.switcherHookMSHookCalled = YES;
     IMP returnedOriginal = NULL;
-    MSHookMessageEx(
+    MFPrivateABIInstallHook(@"scene-task-lifecycle-bridge",
         eventClass,
         @selector(description),
         wrapperIMP,

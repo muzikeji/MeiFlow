@@ -592,7 +592,7 @@ cc -fobjc-arc -Wall -Wextra -Werror \
 
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
-    "$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationIdentityCandidates.m" \
+    "$MF_PROJECT_DIR/Notification/MFNotificationIdentityCandidates.m" \
     "$MF_TEST_DIR/MFNotificationIdentityCandidatesTests.m" \
     -o "$MF_WECHAT_NOTIFICATION_IDENTITY_TEST_BINARY"
 "$MF_WECHAT_NOTIFICATION_IDENTITY_TEST_BINARY"

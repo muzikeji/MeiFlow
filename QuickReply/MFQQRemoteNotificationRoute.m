@@ -243,7 +243,7 @@ static void MFQQRemoteHookFull(Class receiver, SEL selector,
         admittedCount += 1;
         *descriptors[index].original = implementation;
         IMP returnedOriginal = NULL;
-        MSHookMessageEx(routeMetaClass, selector, descriptors[index].hook,
+        MFPrivateABIInstallHook(@"qq-remote-notification-route", routeMetaClass, selector, descriptors[index].hook,
                         &returnedOriginal);
         if (returnedOriginal != NULL) {
             *descriptors[index].original = returnedOriginal;

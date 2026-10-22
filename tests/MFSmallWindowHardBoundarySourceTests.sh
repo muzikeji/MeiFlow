@@ -604,12 +604,12 @@ assert_method_sequence "$MF_TASK_BRIDGE_SOURCE" \
     "attemptSwitcherDescriptionHookForTrigger:" \
     'MFTaskExactInstanceMethod(' \
     'atomic_store_explicit(' \
-    'MSHookMessageEx(' \
+    'MFPrivateABIInstallHook(@"scene-task-lifecycle-bridge",' \
     'BOOL postInstallVerified' \
     "TaskBridge must seed forwarding before its one replacement call and verify publication afterward"
 assert_method_sequence "$MF_TASK_BRIDGE_SOURCE" \
     "attemptSwitcherDescriptionHookForTrigger:" \
-    'MSHookMessageEx(' \
+    'MFPrivateABIInstallHook(@"scene-task-lifecycle-bridge",' \
     'BOOL postInstallVerified' \
     'if (postInstallVerified)' \
     'MFSystemAppSwitcherSetTransitionObserverContract(' \

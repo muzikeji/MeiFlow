@@ -17,7 +17,7 @@ cc -fobjc-arc -Wall -Wextra -Werror \
     -DMF_SCENE_OWNER_HANDOFF_CONTROLLER_ENABLE_TEST_API=1 \
     -DMF_SMALL_WINDOW_TASK_BRIDGE_POLICY_ONLY=1 \
     -framework Foundation -framework QuartzCore \
-    "$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffController.m" \
+    "$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffController.m" "$MF_PROJECT_DIR/Runtime/MFPrivateABI.m" \
  "$MF_PROJECT_DIR/SmallWindow/Core/MFOpenTimeline.m" \
     "$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffRuntimeProbe.m" \
     "$MF_TEST_DIR/MFSceneOwnerHandoffControllerTests.m" \

@@ -8,7 +8,7 @@ trap 'rm -f "$MF_TEST_BINARY"' EXIT HUP INT TERM
 
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -framework Foundation -framework QuartzCore \
-    "$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationBannerDismissal.m" \
+    "$MF_PROJECT_DIR/Notification/MFNotificationBannerDismissal.m" \
     "$MF_TEST_DIR/MFNotificationBannerDismissalTests.m" \
     -o "$MF_TEST_BINARY"
 

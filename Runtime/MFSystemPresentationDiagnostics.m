@@ -1,5 +1,6 @@
 #import "MFSystemPresentationDiagnostics.h"
 #import "MFCandidateIdentity.h"
+#import "MFPrivateABI.h"
 #import <objc/runtime.h>
 
 static NSArray *MFPresentationMethods(Class cls) {
@@ -32,7 +33,8 @@ static NSArray *MFPresentationMethods(Class cls) {
     }
     free(classes);
     return @{@"candidateIdentity":MFMeiFlowCandidateIdentity(),@"createdAt":NSDate.date,
-        @"classes":entries,@"classCount":@(entries.count),@"privateSelectorsInvoked":@NO,@"businessStateWritten":@NO};
+        @"classes":entries,@"classCount":@(entries.count),@"privateSelectorsInvoked":@NO,@"businessStateWritten":@NO,
+        @"installedHooks":MFPrivateABIInstalledHooks()};
 }
 static NSString *const MFPresentationSnapshotPath=@"/var/mobile/Library/Preferences/com.xcode.meiflow.presentation-abi.plist";
 + (void)writeSnapshot {

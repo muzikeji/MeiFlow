@@ -18,8 +18,8 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/QuickReply/MFPlatformQuickReplyRuntime.m" \
     >> "$MF_ADAPTER"
 cat "$MF_HOOK_COORDINATOR" >> "$MF_ADAPTER"
-MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
-MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationConversationLookup.m"
+MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
+MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_SESSION="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
@@ -365,7 +365,7 @@ require "$MF_ADAPTER" 'startPassiveForPlatform:self.platform' \
     'runtime does not start the passive ABI observer after platform selection'
 require "$MF_ADAPTER" 'observeViewControllerDidAppear:controller' \
     'unique lifecycle hook does not forward to the passive ABI observer'
-if [ "$(grep -Fc 'MSHookMessageEx(UIViewController.class, @selector(viewDidAppear:)' "$MF_HOOK_COORDINATOR")" -ne 1 ] ||
+if [ "$(grep -Fc 'MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", UIViewController.class, @selector(viewDidAppear:)' "$MF_HOOK_COORDINATOR")" -ne 1 ] ||
    [ "$(grep -Fc 'static void MFObservedViewDidAppearHook(' "$MF_HOOK_COORDINATOR")" -ne 1 ]; then
     echo 'MFPlatform QuickReply production source test failed: coordinator must retain exactly one production UIViewController viewDidAppear hook declaration and installation' >&2
     exit 1

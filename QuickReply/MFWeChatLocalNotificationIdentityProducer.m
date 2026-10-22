@@ -167,7 +167,7 @@ static void MFWeChatLocalNotificationAddRequest(id center, SEL selector,
             MFWeChatLocalNotificationAddOriginal =
                 (MFWeChatLocalNotificationAddIMP)(void *)method_getImplementation(method);
             IMP captured = NULL;
-            MSHookMessageEx(centerClass, selector,
+            MFPrivateABIInstallHook(@"wechat-local-notification-identity-producer", centerClass, selector,
                             (IMP)MFWeChatLocalNotificationAddRequest, &captured);
             if (captured != NULL) {
                 MFWeChatLocalNotificationAddOriginal =

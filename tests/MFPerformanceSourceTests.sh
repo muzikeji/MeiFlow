@@ -130,7 +130,7 @@ contains "$MF_SCENE_PUBLISHER" 'if (!changed && !forceRefresh && [MFSceneStateBr
     fail 'capability shadow must retain one diagnostic resolver call site'
 [ "$(grep -Fc 'abi-capability-190 event=shadow' "$MF_ABI_DIAGNOSTIC")" -eq 1 ] ||
     fail 'capability shadow must retain one diagnostic log call site'
-[ "$(grep -Fc 'MSHookMessageEx(UIViewController.class, @selector(viewDidAppear:)' "$MF_HOOK_COORDINATOR")" -eq 1 ] ||
+[ "$(grep -Fc 'MFPrivateABIInstallHook(@"platform-quick-reply-hook-coordinator", UIViewController.class, @selector(viewDidAppear:)' "$MF_HOOK_COORDINATOR")" -eq 1 ] ||
     fail 'capability shadow must not add a UIViewController hook install'
 
 echo "MFPerformanceSourceTests passed"

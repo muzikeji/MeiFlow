@@ -1960,7 +1960,7 @@ static void MFSceneOwnerHandoffInvokeHook(
                     target.hookImplementation = hookImplementation;
                     IMP returnedOriginal = NULL;
                     if (hookImplementation != NULL) {
-                        MSHookMessageEx(
+                        MFPrivateABIInstallHook(@"scene-owner-handoff-controller",
                             candidate,
                             setterSelector,
                             hookImplementation,

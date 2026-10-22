@@ -25,6 +25,7 @@ MF_RUNTIME_FILES = \
 	Runtime/MFRuntimeSupport.m \
 	Runtime/MFAppClientFlags.m \
 	Runtime/MFPreferences.m \
+	Runtime/MFPrivateABI.m \
 	Runtime/MFInterprocessBridgeCore.m \
 	Runtime/MFSceneStateBridge.m \
 	Runtime/MFKeyboardStateBridge.m \
@@ -199,11 +200,13 @@ MF_SMALL_WINDOW_INTERACTION_FILES = \
 	SmallWindow/Interaction/MFSystemMorePanelDismissGestureRecognizer.m \
 	SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m \
 	SmallWindow/Interaction/MFLauncherVisibilityLog.m \
-	SmallWindow/Interaction/MFSmallWindowLauncherController.m \
-	SmallWindow/Interaction/MFNotificationIdentityCandidates.m \
-	SmallWindow/Interaction/MFNotificationBannerDismissal.m \
-	SmallWindow/Interaction/MFNotificationConversationLookup.m \
-	SmallWindow/Interaction/MFNotificationSmallWindowController.m
+	SmallWindow/Interaction/MFSmallWindowLauncherController.m
+
+MF_NOTIFICATION_FILES = \
+	Notification/MFNotificationIdentityCandidates.m \
+	Notification/MFNotificationBannerDismissal.m \
+	Notification/MFNotificationConversationLookup.m \
+	Notification/MFNotificationSmallWindowController.m
 
 MF_SMALL_WINDOW_SERVICE_FILES = \
 	SmallWindow/System/MFSmallWindowSystemAdaptation.m \
@@ -216,6 +219,7 @@ MF_SMALL_WINDOW_SERVICE_FILES = \
 	SmallWindow/Service/MFSmallWindowWorkerExecution.m \
 	SmallWindow/Service/MFLandscapeHorizontalResetRequest.m \
 	SmallWindow/Service/MFSmallWindowComposition.m \
+	SmallWindow/Service/MFSmallWindowService+NotificationOpening.m \
 	SmallWindow/Service/MFSmallWindowService.m
 
 MeiFlow_FILES = \
@@ -228,11 +232,12 @@ MeiFlow_FILES = \
 	$(MF_SMALL_WINDOW_SCENE_FILES) \
 	$(MF_SMALL_WINDOW_PRESENTATION_FILES) \
 	$(MF_SMALL_WINDOW_INTERACTION_FILES) \
+	$(MF_NOTIFICATION_FILES) \
 	$(MF_SMALL_WINDOW_SERVICE_FILES)
 MeiFlow_CODESIGN_FLAGS = -S -Cadhoc
 MeiFlow_FRAMEWORKS = UIKit AVFoundation ImageIO
 
-MeiFlowCamera_FILES = Runtime/MFCameraDaemon.m Runtime/MFCameraAccessState.m Runtime/MFRuntimeSupport.m Runtime/MFInterprocessBridgeCore.m Runtime/Diagnostics/MFDiagnosticIdentityReporter.m
+MeiFlowCamera_FILES = Runtime/MFCameraDaemon.m Runtime/MFPrivateABI.m Runtime/MFCameraAccessState.m Runtime/MFRuntimeSupport.m Runtime/MFInterprocessBridgeCore.m Runtime/Diagnostics/MFDiagnosticIdentityReporter.m
 MeiFlowCamera_CFLAGS = -fobjc-arc -Wall -Wextra -I$(THEOS_PROJECT_DIR)
 MeiFlowCamera_CODESIGN_FLAGS = -S -Cadhoc
 MeiFlowCamera_FRAMEWORKS = Foundation

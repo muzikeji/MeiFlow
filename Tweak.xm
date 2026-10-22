@@ -32,8 +32,8 @@
 #import "Runtime/MFSystemPresentationDiagnostics.h"
 #import "Runtime/MFAppSceneStatePublisher.h"
 #import "Barrage/MFBarrageSpringBoardPipeline.h"
-#import "SmallWindow/Interaction/MFNotificationSmallWindowController.h"
-#import "SmallWindow/Interaction/MFNotificationBannerDismissal.h"
+#import "Notification/MFNotificationSmallWindowController.h"
+#import "Notification/MFNotificationBannerDismissal.h"
 
 static BOOL MFShouldStartForegroundClient(NSString *bundleIdentifier) {
     return MFShouldStartApplicationSceneClientForBundle(bundleIdentifier,

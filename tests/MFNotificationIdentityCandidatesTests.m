@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 
-#import "../SmallWindow/Interaction/MFNotificationIdentityCandidates.h"
+#import "../Notification/MFNotificationIdentityCandidates.h"
 
 static void MFAssert(BOOL condition, NSString *message) {
     if (!condition) {

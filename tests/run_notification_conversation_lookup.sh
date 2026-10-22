@@ -11,9 +11,9 @@ trap 'rm -f "$MF_TEST_BINARY"' EXIT HUP INT TERM
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
     -framework Foundation \
     -I "$MF_PROJECT_DIR" -I "$MF_PROJECT_DIR/SmallWindow/Interaction" -I "$MF_PROJECT_DIR/QuickReply" \
-    "$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationConversationLookup.m" \
+    "$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m" \
     "$MF_PROJECT_DIR/QuickReply/MFQuickReplyPlatform.m" \
-    "$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationIdentityCandidates.m" \
+    "$MF_PROJECT_DIR/Notification/MFNotificationIdentityCandidates.m" \
     "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityChallenge.m" \
     "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityMaterial.m" \
     "$MF_PROJECT_DIR/QuickReply/MFNotificationIdentityEnvelope.m" \

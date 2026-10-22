@@ -1,6 +1,6 @@
 #import "MFNotificationConversationLookup.h"
-#import "../../Runtime/MFPrivateABI.h"
-#import "../../Runtime/MFConstants.h"
+#import "../Runtime/MFPrivateABI.h"
+#import "../Runtime/MFConstants.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>

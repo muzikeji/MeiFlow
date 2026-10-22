@@ -1,4 +1,5 @@
 #import "MFExternalApplicationRouter.h"
+#import "MFPrivateABI.h"
 #import "MFContentLayout.h"
 #import "MFVerboseLogging.h"
 #import <objc/runtime.h>
@@ -147,7 +148,7 @@ static void MFExternalNativeResult(id self,SEL sel,id error) {
         if(installed[i])continue;
         SEL selector=NSSelectorFromString(names[i]);Method m=class_getInstanceMethod(cls,selector);
         BOOL valid=m&&strcmp(method_getTypeEncoding(m),"v56@0:8@16@24@32@40@?48")==0;
-        if(valid){MSHookMessageEx(cls,selector,replacements[i],originals[i]);installed[i]=YES;}
+        if(valid){MFPrivateABIInstallHook(@"external-application-router", cls,selector,replacements[i],originals[i]);installed[i]=YES;}
         NSLog(@"[MeiFlow] external-app-diagnostic hook=%@ valid=%d types=%s",names[i],valid,m?method_getTypeEncoding(m):"");
     }
     cls=NSClassFromString(@"SpringBoard");SEL selector=NSSelectorFromString(@"_openURLCore:display:animating:activationSettings:origin:withResult:");Method m=class_getInstanceMethod(cls,selector);
@@ -155,7 +156,7 @@ static void MFExternalNativeResult(id self,SEL sel,id error) {
     BOOL valid=sig&&sig.numberOfArguments==8&&strcmp(sig.methodReturnType,"v")==0;
     if(valid)for(NSUInteger i=2;i<8;i++){char type=[sig getArgumentTypeAtIndex:i][0];if(i==4)valid=type=='B'||type=='c';else valid=type=='@';if(!valid)break;}
     if(!installed[3]) {
-        if(valid){MSHookMessageEx(cls,selector,(IMP)MFExternalURLCore,(IMP*)&MFURLCoreOriginal);installed[3]=YES;}
+        if(valid){MFPrivateABIInstallHook(@"external-application-router", cls,selector,(IMP)MFExternalURLCore,(IMP*)&MFURLCoreOriginal);installed[3]=YES;}
         NSLog(@"[MeiFlow] external-app-diagnostic hook=url-core valid=%d types=%s",valid,m?method_getTypeEncoding(m):"");
     }
     cls=NSClassFromString(@"SBWorkspaceApplicationSceneTransitionContext");
@@ -164,28 +165,28 @@ static void MFExternalNativeResult(id self,SEL sel,id error) {
         selector=NSSelectorFromString(i?@"setAnimationDisabled:":@"setBackground:");m=class_getInstanceMethod(cls,selector);
         sig=m?[NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(m)]:nil;
         valid=sig&&sig.numberOfArguments==3&&strcmp(sig.methodReturnType,"v")==0&&strchr("Bc",[sig getArgumentTypeAtIndex:2][0])!=NULL;
-        if(valid){MSHookMessageEx(cls,selector,i?(IMP)MFExternalAnimation:(IMP)MFExternalBackground,i?(IMP*)&MFAnimationOriginal:(IMP*)&MFBackgroundOriginal);installed[4+i]=YES;}
+        if(valid){MFPrivateABIInstallHook(@"external-application-router", cls,selector,i?(IMP)MFExternalAnimation:(IMP)MFExternalBackground,i?(IMP*)&MFAnimationOriginal:(IMP*)&MFBackgroundOriginal);installed[4+i]=YES;}
         NSLog(@"[MeiFlow] external-app-diagnostic hook=%@ valid=%d",NSStringFromSelector(selector),valid);
     }
     if(!installed[6]) {
         cls=NSClassFromString(@"SBMainWorkspace");selector=NSSelectorFromString(@"_executeApplicationTransitionRequest:");
         m=class_getInstanceMethod(cls,selector);sig=m?[NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(m)]:nil;
         valid=sig&&sig.numberOfArguments==3&&(sig.methodReturnType[0]=='B'||sig.methodReturnType[0]=='c')&&[sig getArgumentTypeAtIndex:2][0]=='@';
-        if(valid){MSHookMessageEx(cls,selector,(IMP)MFExternalExecute,(IMP*)&MFExecutionOriginal);installed[6]=YES;}
+        if(valid){MFPrivateABIInstallHook(@"external-application-router", cls,selector,(IMP)MFExternalExecute,(IMP*)&MFExecutionOriginal);installed[6]=YES;}
         NSLog(@"[MeiFlow] external-app-diagnostic hook=native-execution valid=%d types=%s",valid,m?method_getTypeEncoding(m):"");
     }
     if(!installed[7]) {
         cls=NSClassFromString(@"SBWorkspaceApplicationSceneTransitionContext");selector=NSSelectorFromString(@"sendActivationResultError:");
         m=class_getInstanceMethod(cls,selector);sig=m?[NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(m)]:nil;
         valid=sig&&sig.numberOfArguments==3&&strcmp(sig.methodReturnType,"v")==0&&[sig getArgumentTypeAtIndex:2][0]=='@';
-        if(valid){MSHookMessageEx(cls,selector,(IMP)MFExternalNativeResult,(IMP*)&MFNativeResultOriginal);installed[7]=YES;}
+        if(valid){MFPrivateABIInstallHook(@"external-application-router", cls,selector,(IMP)MFExternalNativeResult,(IMP*)&MFNativeResultOriginal);installed[7]=YES;}
         NSLog(@"[MeiFlow] external-app-diagnostic hook=native-result valid=%d types=%s",valid,m?method_getTypeEncoding(m):"");
     }
     if(!installed[8]) {
         cls=NSClassFromString(@"SBMainWorkspace");selector=NSSelectorFromString(@"_handleUserActionRequest:options:activationSettings:origin:withResult:");
         m=class_getInstanceMethod(cls,selector);
         valid=m&&strcmp(method_getTypeEncoding(m),"v56@0:8@16@24@32@40@?48")==0;
-        if(valid){MSHookMessageEx(cls,selector,(IMP)MFExternalUserAction,(IMP*)&MFUserActionOriginal);installed[8]=YES;}
+        if(valid){MFPrivateABIInstallHook(@"external-application-router", cls,selector,(IMP)MFExternalUserAction,(IMP*)&MFUserActionOriginal);installed[8]=YES;}
         NSLog(@"[MeiFlow] external-app-diagnostic hook=user-action-source valid=%d types=%s",valid,m?method_getTypeEncoding(m):"");
     }
 }

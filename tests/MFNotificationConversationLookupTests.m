@@ -1,4 +1,4 @@
-#import "../SmallWindow/Interaction/MFNotificationConversationLookup.h"
+#import "../Notification/MFNotificationConversationLookup.h"
 #import "../QuickReply/MFDouyinSessionIdentity.h"
 #import "../QuickReply/MFNotificationIdentityChallenge.h"
 

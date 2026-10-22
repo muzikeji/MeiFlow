@@ -18,7 +18,7 @@ a=router.index('    if (bundleIdentifier.length == 0)',a);b=router.index('    NS
 role=(r/'SmallWindow/Service/MFSmallWindowService+RoleInteraction.inc').read_text()
 policies=method('- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:')+'\n'+method('- (NSString *)launcherIntentDeferralReason')+'\n'+role[:role.index('// Global intents.')]+'\n'+supersede+'\n'+method('- (BOOL)enqueueLatestPendingOpenRequest:')+'\n'+method('- (void)drainPendingRouterRequest')
 openpipe=(r/'SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc').read_text();ca=openpipe.index('    presenter.restoreRequestHandler =');cb=openpipe.index('    presenter.restoreMinimizedRequestHandler =',ca)
-controller=(r/'SmallWindow/Interaction/MFNotificationSmallWindowController.m').read_text();ba=controller.index('- (BOOL)handleBannerTransitionForRequestPresenter:');bb=controller.index('\n@end',ba)
+controller=(r/'Notification/MFNotificationSmallWindowController.m').read_text();ba=controller.index('- (BOOL)handleBannerTransitionForRequestPresenter:');bb=controller.index('\n@end',ba)
 replacements={'QUEUE_POLICIES':policies,'OPEN_ADMISSION':router[a:b],'SUPERSEDE':supersede+'\n'+method('- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:'),'PUBLIC_OPEN':method('- (void)openBundleIdentifier:'),'RESTORE_CALLBACK':openpipe[ca:cb],'OUTCOME_HELPERS':(r/'SmallWindow/Service/MFSmallWindowService+NotificationOutcome.inc').read_text(),'BANNER_ADMISSION':controller[ba:bb]}
 for name in ['MFSmallWindowPendingIntentTests','MFSmallWindowRestoreIntentTests','MFNotificationRequestDedupTests']:
     s=(r/f'tests/{name}.m.in').read_text()
@@ -27,7 +27,7 @@ for name in ['MFSmallWindowPendingIntentTests','MFSmallWindowRestoreIntentTests'
 PY
 for MF_NAME in MFSmallWindowPendingIntentTests MFSmallWindowRestoreIntentTests MFNotificationRequestDedupTests; do
     cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
-        -I "$MF_ROOT/SmallWindow/Interaction" -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/$MF_NAME.m" \
+        -I "$MF_ROOT/SmallWindow/Interaction" -I "$MF_ROOT/Notification" -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/$MF_NAME.m" \
         "$MF_ROOT/SmallWindow/Core/MFSmallWindowRequestOutcome.m" -o "$MF_TMP/$MF_NAME"
     "$MF_TMP/$MF_NAME"
 done

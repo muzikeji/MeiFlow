@@ -26,5 +26,5 @@ int main(void){@autoreleasepool{
  puts("PASS runtime presentation ABI snapshot discovers methods without invoking getters/setters");
 }}
 EOF
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" "$MF_TMP/test.m" "$MF_ROOT/Runtime/MFSystemPresentationDiagnostics.m" -o "$MF_TMP/test"
+cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" "$MF_TMP/test.m" "$MF_ROOT/Runtime/MFSystemPresentationDiagnostics.m" "$MF_ROOT/Runtime/MFPrivateABI.m" -o "$MF_TMP/test"
 "$MF_TMP/test"

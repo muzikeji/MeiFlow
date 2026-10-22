@@ -1,7 +1,7 @@
 #import "MFNotificationBannerDismissal.h"
-#import "../../Runtime/MFPrivateABI.h"
+#import "../Runtime/MFPrivateABI.h"
 
-#import "../../Runtime/MFVerboseLogging.h"
+#import "../Runtime/MFVerboseLogging.h"
 
 #import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>

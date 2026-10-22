@@ -136,16 +136,16 @@ static Method MFContinuationMethod(Class cls, NSString *selector, NSArray<NSStri
         return NO;
     }
     IMP original = NULL;
-    MSHookMessageEx(modifier, NSSelectorFromString(@"_updateForGestureDidEndWithEvent:"), (IMP)MFHookedGestureEnd, &original);
+    MFPrivateABIInstallHook(@"home-gesture-continuation", modifier, NSSelectorFromString(@"_updateForGestureDidEndWithEvent:"), (IMP)MFHookedGestureEnd, &original);
     MFOriginalGestureEnd = (MFHomeGestureEndImplementation)original;
     original = NULL;
-    MSHookMessageEx(destination, NSSelectorFromString(@"currentFinalDestination"), (IMP)MFHookedFinalDestination, &original);
+    MFPrivateABIInstallHook(@"home-gesture-continuation", destination, NSSelectorFromString(@"currentFinalDestination"), (IMP)MFHookedFinalDestination, &original);
     MFOriginalFinalDestination = (MFHomeGestureDestinationImplementation)original;
     original = NULL;
-    MSHookMessageEx(modifier, NSSelectorFromString(@"_hasPausedEnoughForFlyIn"), (IMP)MFHookedPausedForFlyIn, &original);
+    MFPrivateABIInstallHook(@"home-gesture-continuation", modifier, NSSelectorFromString(@"_hasPausedEnoughForFlyIn"), (IMP)MFHookedPausedForFlyIn, &original);
     MFOriginalPausedForFlyIn = (MFHomeGestureBoolImplementation)original;
     original = NULL;
-    MSHookMessageEx(modifier, NSSelectorFromString(@"_inMultitaskingForLocation:translation:"),
+    MFPrivateABIInstallHook(@"home-gesture-continuation", modifier, NSSelectorFromString(@"_inMultitaskingForLocation:translation:"),
                     (IMP)MFHookedInMultitasking, &original);
     MFOriginalInMultitasking = (MFHomeGestureMultitaskingImplementation)original;
     MFContinuationAvailable = MFOriginalGestureEnd != NULL && MFOriginalFinalDestination != NULL &&
