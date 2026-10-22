@@ -1,3 +1,10 @@
+// The dylib's one lock-state observer re-posts the change on the main thread
+// (audit R28); the launcher re-reads its own preferences on the same notice.
+- (void)handleSystemLockStateDidChangeNotification:(NSNotification *)notification {
+    (void)notification;
+    [self handleLockStateDiagnosticNotification];
+}
+
 - (void)handleLockStateDiagnosticNotification {
     NSAssert(NSThread.isMainThread,
              @"Lock-state diagnostics must run on the main thread.");
@@ -22,9 +29,7 @@
     NSAssert(NSThread.isMainThread,
              @"Lock-state diagnostic samples must run on the main thread.");
     uint64_t rawState = UINT64_MAX;
-    uint32_t stateStatus = MFSmallWindowLockStateNotifyToken < 0 ?
-        UINT32_MAX : notify_get_state(MFSmallWindowLockStateNotifyToken,
-                                      &rawState);
+    uint32_t stateStatus = MFSystemLockStateReadRawState(&rawState);
     if (stateStatus == NOTIFY_STATUS_OK && sampleIndex == 0) {
         MFSystemOverlayObserveLockState(rawState == 0);
     }
@@ -46,8 +51,8 @@
     NSLog(@"[MeiFlow] small-window lock-state stage=sample sequence=%lu sampleIndex=%lu registrationStatus=%u tokenAvailable=%d stateStatus=%u rawState=%llu stateSemanticsApplied=1 behaviorMutated=0 recordPresent=%d bundle=%@ presentation=%@ recordTransition=%d recordGeneration=%lu workerPresent=%d coordinatorPresent=%d coordinatorState=%@ requestBundle=%@ sessionPresent=%d sessionToken=%@ sceneIdentifier=%@ sceneToken=%@ handleToken=%@ sessionPhase=%@ presentationReadiness=%@ shell=%@ surfaceBinding=%@",
           (unsigned long)sequence,
           (unsigned long)sampleIndex,
-          MFSmallWindowLockStateRegistrationStatus,
-          MFSmallWindowLockStateNotifyToken >= 0,
+          MFSystemLockStateRegistrationStatus(),
+          MFSystemLockStateTokenAvailable(),
           stateStatus,
           (unsigned long long)rawState,
           record != nil,
@@ -409,9 +414,7 @@
     NSAssert(NSThread.isMainThread,
              @"Lock-state recovery must run on the main thread.");
     uint64_t rawState = UINT64_MAX;
-    uint32_t stateStatus = MFSmallWindowLockStateNotifyToken < 0 ?
-        UINT32_MAX : notify_get_state(MFSmallWindowLockStateNotifyToken,
-                                      &rawState);
+    uint32_t stateStatus = MFSystemLockStateReadRawState(&rawState);
     MFSmallWindowSessionRecord *record =
         self.routingComponent.lockStateRecoveryWitnessRecord ?:
             self.routingComponent.sessionRegistry.focusedRecord;

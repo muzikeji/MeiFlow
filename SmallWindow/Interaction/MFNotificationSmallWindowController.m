@@ -14,7 +14,7 @@
 #import "MFNotificationConversationLookup.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowService.h"
-#import "MFSystemLockState.h"
+#import "../../Runtime/MFSystemLockState.h"
 #import "QuickReply/MFPlatformQuickReplyTransport.h"
 #import "QuickReply/MFQuickReplyPlatform.h"
 

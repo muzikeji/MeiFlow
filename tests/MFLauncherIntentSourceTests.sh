@@ -10,7 +10,7 @@ MF_ROUTER="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowRouter.h"
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
-MF_LOCK="$MF_PROJECT_DIR/SmallWindow/Service/MFSystemLockState.m"
+MF_LOCK="$MF_PROJECT_DIR/Runtime/MFSystemLockState.m"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
 MF_CORNER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
@@ -113,10 +113,10 @@ for forbidden in 'openBundleIdentifier:' 'prepareSession' 'SurfaceLeaseBegin' \
     fi
 done
 
-contains "$MF_MAKEFILE" 'SmallWindow/Service/MFSystemLockState.m' \
+contains "$MF_MAKEFILE" 'Runtime/MFSystemLockState.m' \
     "build must link the shared lock-state boundary"
 for consumer in "$MF_NOTIFICATION" "$MF_LAUNCHER" "$MF_CORNER"; do
-    contains "$consumer" '#import "MFSystemLockState.h"' \
+    contains "$consumer" '#import "../../Runtime/MFSystemLockState.h"' \
         "lock-state consumer must use the shared tri-state boundary: $consumer"
 done
 for forbidden in 'selector-unavailable-allow' 'contract-unavailable-allow' \

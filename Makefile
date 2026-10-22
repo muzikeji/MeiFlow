@@ -205,7 +205,7 @@ MF_SMALL_WINDOW_INTERACTION_FILES = \
 
 MF_SMALL_WINDOW_SERVICE_FILES = \
 	SmallWindow/Service/MFSmallWindowEnvironment.m \
-	SmallWindow/Service/MFSystemLockState.m \
+	Runtime/MFSystemLockState.m \
 	SmallWindow/Service/MFSmallWindowReportStore.m \
 	SmallWindow/Service/MFSmallWindowRouter.m \
 	SmallWindow/Service/MFSmallWindowWorker.m \

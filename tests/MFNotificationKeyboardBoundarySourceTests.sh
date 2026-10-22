@@ -5,7 +5,7 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_NOTIFICATION="$MF_PROJECT_DIR/SmallWindow/Interaction/MFNotificationSmallWindowController.m"
-MF_LOCK_STATE="$MF_PROJECT_DIR/SmallWindow/Service/MFSystemLockState.m"
+MF_LOCK_STATE="$MF_PROJECT_DIR/Runtime/MFSystemLockState.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-notification-keyboard.XXXXXX)
 MF_REACQUIRE_REGION=$(mktemp /private/tmp/mf-keyboard-reacquire-region.XXXXXX)
 trap 'rm -f "$MF_SERVICE" "$MF_REACQUIRE_REGION"' EXIT HUP INT TERM
@@ -261,7 +261,7 @@ for required in \
     'applyPersistedCarrierGeometryToViewport:' \
     'persistCarrierGeometry' \
     'globalGeometryRestored=' \
-    'notify_register_dispatch' \
+    'MFSystemLockStateDidChangeNotification' \
     'appShellMoved=0' \
     'inlineLayoutMutation=0'; do
     if ! grep -Fq -- "$required" "$MF_CARRIER" &&

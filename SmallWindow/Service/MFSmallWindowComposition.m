@@ -11,6 +11,7 @@
 #import "MFSmallWindowServiceSupport.h"
 #import "../../Runtime/MFSceneStateBridge.h"
 #import "../../Runtime/MFVerboseLogging.h"
+#import "../../Runtime/MFSystemLockState.h"
 
 @implementation MFSmallWindowComposition
 
@@ -53,6 +54,14 @@
     [notificationCenter addObserver:service selector:@selector(handleAppDiagnosticPulse:) name:MFAppDiagnosticPulseDidReceiveNotification object:nil];
     [notificationCenter addObserver:service selector:@selector(handleForegroundDisplayStateDidChangeNotification:)
         name:MFContentLayoutDidChangeNotification object:nil];
+    // One lock-state observation for the dylib (audit R28): the shared
+    // observer re-posts com.apple.springboard.lockstate on the main thread;
+    // the launcher and the keyboard carrier observe the same notification.
+    uint32_t lockRegistration = MFSystemLockStateStartObserving();
+    [notificationCenter addObserver:service selector:@selector(handleSystemLockStateDidChangeNotification:)
+        name:MFSystemLockStateDidChangeNotification object:nil];
+    NSLog(@"[MeiFlow] small-window lock-state stage=registered registrationStatus=%u tokenAvailable=%d stateSemanticsApplied=0 behaviorMutated=0",
+          lockRegistration, MFSystemLockStateTokenAvailable());
     [service clearLegacyReportKeys];
     __weak MFSmallWindowService *weakService = service;
     // Development evidence: started with verbose diagnostics, or at the first

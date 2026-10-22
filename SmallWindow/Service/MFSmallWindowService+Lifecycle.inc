@@ -383,27 +383,10 @@ static void MFFullscreenShrinkFixedFingerSample(
     [MFSmallWindowComposition installForService:self];
 
     CFNotificationCenterRef center = CFNotificationCenterGetDarwinNotifyCenter();
-    if (MFSmallWindowLockStateNotifyToken < 0) {
-        int token = -1;
-        MFSmallWindowLockStateRegistrationStatus = notify_register_check(
-            MF_NOTIFY_SPRINGBOARD_LOCKSTATE, &token);
-        if (MFSmallWindowLockStateRegistrationStatus == NOTIFY_STATUS_OK) {
-            MFSmallWindowLockStateNotifyToken = token;
-        }
-        NSLog(@"[MeiFlow] small-window lock-state stage=registered registrationStatus=%u tokenAvailable=%d stateSemanticsApplied=0 behaviorMutated=0",
-              MFSmallWindowLockStateRegistrationStatus,
-              MFSmallWindowLockStateNotifyToken >= 0);
-    }
     CFNotificationCenterAddObserver(center,
                                     NULL,
                                     MFSmallWindowServicePreferencesCallback,
                                     MFSmallWindowPreferencesChangedNotification,
-                                    NULL,
-                                    CFNotificationSuspensionBehaviorDeliverImmediately);
-    CFNotificationCenterAddObserver(center,
-                                    NULL,
-                                    MFSmallWindowServiceLockStateCallback,
-                                    MFSmallWindowLockStateNotification,
                                     NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);
     NSLog(@"[MeiFlow] small-window service stage=started fullscreenContract=%@",

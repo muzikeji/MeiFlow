@@ -13,6 +13,7 @@
 
 - (void)clearLegacyReportKeys;
 - (void)handleSwitcherWindowVisibilityNotification:(NSNotification *)notification;
+- (void)handleSystemLockStateDidChangeNotification:(NSNotification *)notification;
 - (void)handleSystemAppSwitcherStateDidChangeNotification:(NSNotification *)notification;
 - (void)handleForegroundDisplayStateDidChangeNotification:(NSNotification *)notification;
 - (void)handleAppDiagnosticPulse:(NSNotification *)notification;

@@ -4,12 +4,12 @@
 
 #include <math.h>
 #include <stdint.h>
-#import <notify.h>
 #import <objc/runtime.h>
 
 #import "Runtime/MFKeyboardStateBridge.h"
 #import "Runtime/MFVerboseLogging.h"
 #import "MFSmallWindowEnvironment.h"
+#import "../../Runtime/MFSystemLockState.h"
 #import "MFSmallWindowInteractionGeometry.h"
 #import "MFSmallWindowDisplayCoordinateMapper.h"
 
@@ -31,8 +31,6 @@ static NSString * const MFKeyboardCarrierScalePreference =
     @"KeyboardCarrierGeometry.Global.Scale";
 static NSString * const MFKeyboardCarrierWindowAccessibilityIdentifier =
     @"com.xcode.meiflow.keyboard-carrier";
-static NSString * const MFKeyboardCarrierLockStateNotification =
-    MF_NS(MF_NOTIFY_SPRINGBOARD_LOCKSTATE);
 
 static NSString *MFKeyboardCarrierObjectToken(id object) {
     return object == nil ? @"" :
@@ -425,7 +423,6 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
 @property (nonatomic, assign) BOOL hierarchyMutationInProgress;
 @property (nonatomic, assign) BOOL switcherVisuallyOccluded;
 @property (nonatomic, assign) BOOL systemLocked;
-@property (nonatomic, assign) int lockStateNotifyToken;
 @property (nonatomic, assign) NSUInteger reconcileSequence;
 @property (nonatomic, assign) NSUInteger diagnosticLogCount;
 // bundle|generation of the keyboard state whose stale window was already collapsed.
@@ -509,7 +506,6 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         controller = [MFKeyboardCarrierController new];
-        controller.lockStateNotifyToken = -1;
         controller.pendingReason = @"";
         controller.externalizationState = @{};
         controller.keyboardFrameState = @{};
@@ -546,28 +542,22 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
                    name:MFKeyboardFrameDidChangeNotification
                  object:nil];
 
-    __weak typeof(self) weakSelf = self;
-    int token = -1;
-    uint32_t lockStatus = notify_register_dispatch(
-        MFKeyboardCarrierLockStateNotification.UTF8String,
-        &token,
-        dispatch_get_main_queue(),
-        ^(int deliveredToken) {
-            [weakSelf refreshLockStateForToken:deliveredToken
-                                        reason:@"lock-state-notification"];
-        }
-    );
-    self.lockStateNotifyToken = lockStatus == NOTIFY_STATUS_OK ? token : -1;
-    if (self.lockStateNotifyToken >= 0) {
-        [self refreshLockStateForToken:self.lockStateNotifyToken
-                                reason:@"lock-state-initial"];
+    // The dylib's one lock-state observer (audit R28); the carrier reads the
+    // raw state through its token and fails closed without one.
+    uint32_t lockStatus = MFSystemLockStateStartObserving();
+    [center addObserver:self
+               selector:@selector(handleSystemLockStateNotification:)
+                   name:MFSystemLockStateDidChangeNotification
+                 object:nil];
+    if (MFSystemLockStateTokenAvailable()) {
+        [self refreshLockStateForReason:@"lock-state-initial"];
     } else {
         self.systemLocked = YES;
     }
     NSLog(@"[MeiFlow] keyboard-carrier stage=started windowLevel=%.2f lockRegistrationStatus=%u lockTokenAvailable=%d systemTopDragRegistered=%d systemTopDragDetails=%@",
           MFKeyboardCarrierWindowLevel,
           lockStatus,
-          self.lockStateNotifyToken >= 0,
+          MFSystemLockStateTokenAvailable(),
           self.systemTopDragRegistered,
           self.systemTopDragRegistrationDetails);
 }
@@ -828,10 +818,14 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         ? @"keyboard-frame-visible" : @"keyboard-frame-hidden"];
 }
 
-- (void)refreshLockStateForToken:(int)token reason:(NSString *)reason {
+- (void)handleSystemLockStateNotification:(NSNotification *)notification {
+    (void)notification;
+    [self refreshLockStateForReason:@"lock-state-notification"];
+}
+
+- (void)refreshLockStateForReason:(NSString *)reason {
     uint64_t rawState = UINT64_MAX;
-    uint32_t status = token < 0 ? UINT32_MAX :
-        notify_get_state(token, &rawState);
+    uint32_t status = MFSystemLockStateReadRawState(&rawState);
     BOOL locked = status != NOTIFY_STATUS_OK || rawState != 0;
     if (self.systemLocked == locked) {
         return;

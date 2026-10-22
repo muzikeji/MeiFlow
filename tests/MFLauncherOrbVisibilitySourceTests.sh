@@ -11,8 +11,8 @@ MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherContro
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 fail() { echo "launcher orb visibility source test failed: $1" >&2; exit 1; }
 require() { grep -Fq -- "$2" "$1" || fail "$3"; }
-require "$MF_LAUNCHER" 'notify_register_dispatch(MF_NOTIFY_SPRINGBOARD_LOCKSTATE' 'the launcher does not observe lock-state changes'
-require "$MF_LAUNCHER" '[weakLockSelf reloadPreferencesForReason:@"lock-state-changed"];' 'a lock-state change does not re-evaluate the orb'
+require "$MF_LAUNCHER" 'name:MFSystemLockStateDidChangeNotification' 'the launcher does not observe lock-state changes (through the shared observer, audit R28)'
+require "$MF_LAUNCHER" '[self reloadPreferencesForReason:@"lock-state-changed"];' 'a lock-state change does not re-evaluate the orb'
 require "$MF_LAUNCHER" 'refreshOrientationForReason:@"unresolved-resample"' 'an unresolved orientation verdict is never re-sampled'
 require "$MF_LAUNCHER" 'if (attempt >= 4) {' 'the re-sample series is not bounded'
 require "$MF_LAUNCHER" 'self.orientationRefreshGeneration != generation' 'a re-sample is not cancelled by a newer refresh'

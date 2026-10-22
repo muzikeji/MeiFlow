@@ -26,7 +26,7 @@
 #import "MFSmallWindowQuickItem.h"
 #import "MFSmallWindowQuickItemProvider.h"
 #import "MFSystemCornerPanGestureRecognizer.h"
-#import "MFSystemLockState.h"
+#import "../../Runtime/MFSystemLockState.h"
 #import "MFLauncherVisibilityLog.h"
 #include <notify.h>
 #import "MFSystemMorePanelDismissGestureRecognizer.h"
@@ -509,7 +509,6 @@ static BOOL MFLauncherPandaDisplayGeometry(
 @property (nonatomic, assign) BOOL lastShowPandaDecisionValid;
 @property (nonatomic, assign) BOOL lastShowPandaDecision;
 @property (nonatomic, copy) NSString *lastPreferencesReloadReason;
-@property (nonatomic, assign) int lockStateNotifyToken;
 @property (nonatomic, assign) NSUInteger orientationResampleAttempt;
 @property (nonatomic, assign) NSUInteger rotationTransitionGeneration;
 @property (nonatomic, assign) CGFloat launcherWindowAlphaBeforeSwitcher;
@@ -1430,16 +1429,14 @@ static BOOL const MFLauncherHidesWindowDuringRotation = YES;
     // change at runtime, and nothing re-read it after an unlock unless a
     // front-display or App-bridge event happened to follow. Re-evaluate on
     // every lock-state change.
-    if (self.lockStateNotifyToken <= 0) {
-        __weak typeof(self) weakLockSelf = self;
-        int token = 0;
-        uint32_t status = notify_register_dispatch(MF_NOTIFY_SPRINGBOARD_LOCKSTATE, &token,
-            dispatch_get_main_queue(), ^(__unused int t) {
-                [weakLockSelf reloadPreferencesForReason:@"lock-state-changed"];
-            });
-        self.lockStateNotifyToken = status == NOTIFY_STATUS_OK ? token : 0;
-        NSLog(@"[MeiFlow] launcher lock-state-observer-v454 status=%u", status);
-    }
+    // every lock-state change, through the dylib's one observer (audit R28).
+    uint32_t lockStatus = MFSystemLockStateStartObserving();
+    [NSNotificationCenter.defaultCenter
+        addObserver:self
+           selector:@selector(systemLockStateDidChange:)
+               name:MFSystemLockStateDidChangeNotification
+             object:nil];
+    NSLog(@"[MeiFlow] launcher lock-state-observer-v454 status=%u", lockStatus);
     NSLog(@"[MeiFlow] launcher stage=started passthrough=yes route=%@",
           !self.orientationRouteResolved ? @"unresolved-disabled" :
             (self.landscapeMode ? @"landscape-panda" : @"portrait-corners"));
@@ -1749,6 +1746,11 @@ static BOOL const MFLauncherHidesWindowDuringRotation = YES;
     self.lastPreferencesReloadReason = reason ?: @"";
     [self reloadPreferences];
     self.lastPreferencesReloadReason = nil;
+}
+
+- (void)systemLockStateDidChange:(NSNotification *)notification {
+    (void)notification;
+    [self reloadPreferencesForReason:@"lock-state-changed"];
 }
 
 - (void)reloadPreferences {

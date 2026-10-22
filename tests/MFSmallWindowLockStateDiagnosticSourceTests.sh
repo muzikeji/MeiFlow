@@ -15,12 +15,11 @@ fail() {
     exit 1
 }
 
-grep -Fq '#include <notify.h>' "$MF_SOURCE" ||
-    fail 'notify state API is not imported'
-grep -Fq 'notify_register_check(' "$MF_SOURCE" ||
-    fail 'lockstate token is not registered for state reads'
-grep -Fq 'notify_get_state(MFSmallWindowLockStateNotifyToken' "$MF_SOURCE" ||
-    fail 'lockstate raw state is not sampled'
+# Audit R28: the raw state comes through the dylib's one lock-state observer.
+grep -Fq 'MFSystemLockStateReadRawState(&rawState)' "$MF_SOURCE" ||
+    fail 'lockstate raw state is not sampled through the shared observer'
+grep -Fq 'handleSystemLockStateDidChangeNotification:' "$MF_SOURCE" ||
+    fail 'the service does not observe the shared lock-state notification'
 grep -Fq 'sampleIndex <= 2' "$MF_SOURCE" ||
     fail 'bounded 0/250/750ms sampling contract is missing'
 grep -Fq 'stateSemanticsApplied=1 behaviorMutated=0' "$MF_SOURCE" ||

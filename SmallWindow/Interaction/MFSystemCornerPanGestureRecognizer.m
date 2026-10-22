@@ -7,7 +7,7 @@
 
 #import "MFSmallWindowEnvironment.h"
 #import "MFSmallWindowInteractionGeometry.h"
-#import "MFSystemLockState.h"
+#import "../../Runtime/MFSystemLockState.h"
 
 CGFloat const MFSystemCornerPanReferenceRadius = 68.0;
 static NSTimeInterval const MFSystemCornerPanAssertionSoftWatchdogSeconds = 2.5;

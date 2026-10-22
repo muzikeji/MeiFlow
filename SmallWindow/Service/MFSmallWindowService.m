@@ -23,7 +23,6 @@
 #import <objc/runtime.h>
 #include <float.h>
 #include <math.h>
-#include <notify.h>
 
 #import "MFSmallWindowShellPresenter.h"
 #import "MFKeyboardCarrierController.h"
@@ -64,7 +63,7 @@
 #import "MFSmallWindowWorkspaceIssuanceGate.h"
 #import "MFSceneTaskLifecycleBridge.h"
 #import "Runtime/MFAsyncOperationPolicy.h"
-#import "MFSystemLockState.h"
+#import "../../Runtime/MFSystemLockState.h"
 #import "MFWorkspaceHandoffTransaction.h"
 #import "MFWorkspaceVisualHandoff.h"
 #import "MFWorkspaceRouteObserver.h"
@@ -76,8 +75,6 @@
 
 static CFStringRef const MFSmallWindowPreferencesChangedNotification =
     CFSTR(MF_PREFERENCES_CHANGED_NOTIFICATION);
-static CFStringRef const MFSmallWindowLockStateNotification =
-    CFSTR(MF_NOTIFY_SPRINGBOARD_LOCKSTATE);
 static CFStringRef const MFSmallWindowPreferencesDomain =
     CFSTR(MF_PREFERENCES_DOMAIN);
 static CFStringRef const MFSmallWindowProductionReportKey =
@@ -110,8 +107,6 @@ static NSTimeInterval const MFBootstrapHandoffPollInterval = 0.05;
 static NSTimeInterval const MFBootstrapHandoffReservationDuration = 10.0;
 static NSTimeInterval const
     MFRootActiveSessionIndexPersistCoalescingInterval = 0.05;
-static int MFSmallWindowLockStateNotifyToken = -1;
-static uint32_t MFSmallWindowLockStateRegistrationStatus = UINT32_MAX;
 
 static BOOL MFSmallWindowBundleSupportsConversation(
     NSString *bundleIdentifier
@@ -408,6 +403,7 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
     (NSNotification *)notification;
 - (void)handleSystemAppSwitcherStateDidChangeNotification:
     (NSNotification *)notification;
+- (void)handleSystemLockStateDidChangeNotification:(NSNotification *)notification;
 - (void)handleLockStateDiagnosticNotification;
 - (void)captureLockStateDiagnosticSequence:(NSUInteger)sequence
                                 sampleIndex:(NSUInteger)sampleIndex;
@@ -706,20 +702,6 @@ static void MFSmallWindowServicePreferencesCallback(
         if (!MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) {
             [service closeActiveWindowWithReason:@"preference-disabled"];
         }
-    });
-}
-
-static void MFSmallWindowServiceLockStateCallback(
-    __unused CFNotificationCenterRef center,
-    __unused void *observer,
-    __unused CFStringRef name,
-    __unused const void *object,
-    __unused CFDictionaryRef userInfo
-) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        MFSmallWindowService *service = [MFSmallWindowService sharedService];
-        [service.routingComponent.launcherController reloadPreferences];
-        [service handleLockStateDiagnosticNotification];
     });
 }
 
