@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:])
 s=(r/'SmallWindow/Scene/MFWorkspaceHandoffTransaction.m').read_text()
-helpers=s[s.index('static NSString *MFHandoffObjectToken'):s.index('static BOOL MFHandoffIntegerGetter')]
+helpers=s[s.index('static NSString *MFHandoffObjectToken'):s.index('static NSDictionary<NSString *, id> *MFHandoffOwnershipSnapshot(')]  # audit R15: the integer reader is gone
 a=s.index('- (NSDictionary<NSString *, id> *)prepareNativeFullscreenRequest:')
 b=s.index('\n- (BOOL)observeWorkspaceRoute:',a)
 t=(r/'SmallWindow/Service/MFSmallWindowService+NativeApplication.inc').read_text()

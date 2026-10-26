@@ -71,11 +71,6 @@ static BOOL MFHandoffBoolGetter(id object,
     return MFPrivateABIBoolGetter(object, selectorName, "BcC", valueOut);
 }
 
-static BOOL MFHandoffIntegerGetter(id object,
-                                   NSString *selectorName,
-                                   NSInteger *valueOut) {
-    return MFPrivateABIIntegerGetter(object, selectorName, valueOut);
-}
 
 static NSDictionary<NSString *, id> *MFHandoffOwnershipSnapshot(
     NSString *bundleIdentifier,
@@ -124,25 +119,22 @@ static NSDictionary<NSString *, id> *MFHandoffOwnershipSnapshot(
     }
     id observedClientProcess = MFHandoffObjectGetter(observedScene,
                                                      @"clientProcess");
-    id settings = MFHandoffObjectGetter(observedScene, @"settings");
-    BOOL foreground = NO;
-    BOOL backgrounded = YES;
-    BOOL processRunning = NO;
-    BOOL processForeground = NO;
-    NSInteger contentState = -1;
-    NSInteger processVisibility = -1;
-    BOOL foregroundReadable = MFHandoffBoolGetter(
-        settings, @"isForeground", &foreground);
-    BOOL backgroundedReadable = MFHandoffBoolGetter(
-        settings, @"isBackgrounded", &backgrounded);
-    BOOL contentStateReadable = MFHandoffIntegerGetter(
-        observedScene, @"contentState", &contentState);
-    BOOL processRunningReadable = MFHandoffBoolGetter(
-        observedClientProcess, @"isRunning", &processRunning);
-    BOOL processForegroundReadable = MFHandoffBoolGetter(
-        observedClientProcess, @"isForeground", &processForeground);
-    BOOL processVisibilityReadable = MFHandoffIntegerGetter(
-        observedClientProcess, @"visibility", &processVisibility);
+    // The six lifecycle facts come from the one scene-lifecycle reader
+    // (audit R15); the owner identity around them is this transaction's own.
+    NSDictionary<NSString *, id> *lifecycle =
+        MFApplicationSceneLifecycleSnapshot(observedScene) ?: @{};
+    BOOL foregroundReadable = [lifecycle[@"foregroundReadable"] boolValue];
+    BOOL foreground = [lifecycle[@"foreground"] boolValue];
+    BOOL backgroundedReadable = [lifecycle[@"backgroundedReadable"] boolValue];
+    BOOL backgrounded = [lifecycle[@"backgrounded"] boolValue];
+    BOOL contentStateReadable = [lifecycle[@"contentStateReadable"] boolValue];
+    NSInteger contentState = [lifecycle[@"contentState"] integerValue];
+    BOOL processRunningReadable = [lifecycle[@"processRunningReadable"] boolValue];
+    BOOL processRunning = [lifecycle[@"processRunning"] boolValue];
+    BOOL processForegroundReadable = [lifecycle[@"processForegroundReadable"] boolValue];
+    BOOL processForeground = [lifecycle[@"processForeground"] boolValue];
+    BOOL processVisibilityReadable = [lifecycle[@"processVisibilityReadable"] boolValue];
+    NSInteger processVisibility = [lifecycle[@"processVisibility"] integerValue];
 
     NSString *frontmost = MFFrontmostApplicationBundleIdentifier();
     BOOL sameScene = expectedScene != nil && observedScene == expectedScene;
@@ -153,7 +145,7 @@ static NSDictionary<NSString *, id> *MFHandoffOwnershipSnapshot(
         sameHandle && sameProcess;
     BOOL frontmostMatches = bundleIdentifier.length > 0 &&
         [frontmost isEqualToString:bundleIdentifier];
-    return @{
+    NSMutableDictionary<NSString *, id> *observation = [@{
         @"capturedAt": [NSDate date],
         @"bundleIdentifier": bundleIdentifier ?: @"",
         @"expectedSceneIdentifier": sceneIdentifier ?: @"",
@@ -181,18 +173,6 @@ static NSDictionary<NSString *, id> *MFHandoffOwnershipSnapshot(
         @"uniqueExpectedOwner": @(uniqueExpectedOwner),
         @"frontmostBundleIdentifier": frontmost ?: @"",
         @"frontmostMatchesTarget": @(frontmostMatches),
-        @"foregroundReadable": @(foregroundReadable),
-        @"foreground": @(foreground),
-        @"backgroundedReadable": @(backgroundedReadable),
-        @"backgrounded": @(backgrounded),
-        @"contentStateReadable": @(contentStateReadable),
-        @"contentState": @(contentState),
-        @"processRunningReadable": @(processRunningReadable),
-        @"processRunning": @(processRunning),
-        @"processForegroundReadable": @(processForegroundReadable),
-        @"processForeground": @(processForeground),
-        @"processVisibilityReadable": @(processVisibilityReadable),
-        @"processVisibility": @(processVisibility),
         @"evidenceComplete": @(foregroundReadable &&
             backgroundedReadable && contentStateReadable &&
             processRunningReadable && processForegroundReadable &&
@@ -205,7 +185,15 @@ static NSDictionary<NSString *, id> *MFHandoffOwnershipSnapshot(
             processForegroundReadable && processForeground &&
             processVisibilityReadable && processVisibility == 2),
         @"readOnlyObservation": @YES
-    };
+    } mutableCopy];
+    for (NSString *key in @[@"foregroundReadable", @"foreground", @"backgroundedReadable",
+                            @"backgrounded", @"contentStateReadable", @"contentState",
+                            @"processRunningReadable", @"processRunning",
+                            @"processForegroundReadable", @"processForeground",
+                            @"processVisibilityReadable", @"processVisibility"]) {
+        observation[key] = lifecycle[key] ?: @NO;
+    }
+    return [observation copy];
 }
 
 static NSString *MFHandoffDirectionName(MFWorkspaceHandoffDirection direction) {
