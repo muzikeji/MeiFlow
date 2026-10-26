@@ -1,38 +1,13 @@
-#import <Foundation/Foundation.h>
-#import <dispatch/dispatch.h>
-#include <assert.h>
-static NSString *const MFPlatformCommandKindNotificationLookup=@"notification-lookup",*const MFPlatformCommandKindActivation=@"activation";
-static int const MFPlatformQuickReplyFetchMessageID=1,MFPlatformQuickReplyNotificationLookupAckMessageID=2,MFPlatformQuickReplyAckMessageID=3;
-static CFIndex const MFPlatformQuickReplyMaximumControlBytes=4096;
-typedef void (^MFPlatformQuickReplyClientCommandHandler)(NSString *,void(^)(BOOL,NSString*));
-typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(NSData*,NSArray*,void(^)(NSString*,NSString*));
-static dispatch_queue_t MFPlatformClientQueue;
-static NSString *MFPlatformClientServerNonce=@"server";
-static NSString *MFPlatformClientActiveRequestIdentifier,*MFPlatformClientIdentifier=@"test";
-static MFPlatformQuickReplyClientCommandHandler MFPlatformClientCommandHandlerBlock;
-static MFPlatformQuickReplyClientNotificationIdentityHandler MFPlatformClientNotificationIdentityHandlerBlock;
+#import "MFPlatformTransportHarness.h"
+// Acknowledgement recovery on the real client: the native handler runs once;
+// only its sealed result is retried, within the server-issued lifetime.
+// These scenarios keep a valid session: a second hello fails the test.
 static NSDictionary *serverCommand,*firstCommand,*activationPayload,*lookupPayload;
 static NSString *mode,*requestID,*handle,*recordID;
-static NSUInteger nativeCalls,lookupCalls,activationAttempts,lookupAttempts;
+static NSUInteger hellos,nativeCalls,lookupCalls,activationAttempts,lookupAttempts;
 static BOOL completed,remoteSuccess;
-// These scenarios keep a valid session. Reconnection has its own real-method suite.
-@interface MFPlatformQuickReplyTransport:NSObject
-+ (void)revalidateClientConnection:(NSNotification*)notification;
-@end
-@implementation MFPlatformQuickReplyTransport
-+ (void)revalidateClientConnection:(NSNotification*)notification {(void)notification;abort();}
-@end
-static BOOL MFPlatformClientHandshake(void){return YES;}
-static NSDictionary *MFPlatformClientAuthenticatedRequest(NSString *op,NSDictionary *extra){
- NSMutableDictionary *r=[extra mutableCopy];r[@"op"]=op;r[@"processGeneration"]=@"generation";r[@"serverNonce"]=@"server";return r;
-}
-static BOOL MFPlatformIsUUID(id x){return [x isKindOfClass:NSString.class] && [[NSUUID alloc]initWithUUIDString:x]!=nil;}
-static BOOL MFPlatformNotificationChallengeValuesValid(NSData *key,NSArray *tokens){return key.length==32 && tokens.count==1;}
-static BOOL MFPlatformNotificationLookupReasonValid(id x){return [x isEqual:@"not-found"];}
-static BOOL MFPlatformIsBoolean(id x){return x && CFGetTypeID((__bridge CFTypeRef)x)==CFBooleanGetTypeID();}
-static BOOL MFPlatformBoundedString(id x,BOOL e,NSUInteger a,NSUInteger b){(void)e;(void)a;(void)b;return [x isKindOfClass:NSString.class];}
-static NSDictionary *MFPlatformClientSend(int message,NSDictionary *request,CFIndex a,CFIndex b){
- (void)a;(void)b;
+static NSDictionary *serve(SInt32 message,NSDictionary *request){
+ if(message==MFPlatformQuickReplyHelloMessageID){hellos++;assert(hellos==1 && "these scenarios keep a valid session");return MFTransportHelloReply(request,NSUUID.UUID.UUIDString);}
  if(message==MFPlatformQuickReplyFetchMessageID)return serverCommand ?: @{@"status":@"ok",@"hasCommand":@NO};
  assert([request[@"requestID"] isEqual:requestID]);
  if(message==MFPlatformQuickReplyNotificationLookupAckMessageID){
@@ -47,6 +22,7 @@ static NSDictionary *MFPlatformClientSend(int message,NSDictionary *request,CFIn
   NSMutableDictionary *next=[firstCommand mutableCopy];next[@"commandKind"]=@"activation";serverCommand=next;
   return @{@"status":@"ok",@"nextCommand":@"activation"};
  }
+ assert(message==MFPlatformQuickReplyAckMessageID);
  activationAttempts++;
  if(!activationPayload)activationPayload=[request copy];else assert([activationPayload isEqual:request] && "activation retries must preserve the exact native result");
  if([mode isEqual:@"explicit-rejection"])return @{@"status":@"rejected"};
@@ -55,24 +31,22 @@ static NSDictionary *MFPlatformClientSend(int message,NSDictionary *request,CFIn
  if([mode isEqual:@"activation-replay"] && activationAttempts<=3)return nil;
  completed=YES;remoteSuccess=[request[@"success"] boolValue];serverCommand=nil;return @{@"status":@"ok"};
 }
-/* PRODUCTION_COMMANDS */
 int main(int argc,const char **argv){@autoreleasepool{
  assert(argc==2);mode=@(argv[1]);
  assert(([@[@"activation-loss",@"lookup-loss",@"lookup-reply-loss",@"lookup-permanent-failure",@"negative-loss",@"activation-replay",@"permanent-failure",@"explicit-rejection",@"expired"] containsObject:mode]));
- MFPlatformClientQueue=dispatch_queue_create("test.ack-recovery",DISPATCH_QUEUE_SERIAL);
  requestID=NSUUID.UUID.UUIDString;handle=NSUUID.UUID.UUIDString;recordID=NSUUID.UUID.UUIDString;
  serverCommand=@{@"status":@"ok",@"hasCommand":@YES,@"requestID":requestID,@"opaqueHandle":handle,
   @"commandKind":[mode hasPrefix:@"lookup-"]?@"notification-lookup":@"activation",
   @"challengeKey":[NSMutableData dataWithLength:32],@"candidateTokens":@[[NSMutableData dataWithLength:32]],
   @"expiresAt":[NSDate dateWithTimeIntervalSinceNow:[mode isEqual:@"expired"]?0.15:4]};
  firstCommand=serverCommand;
- MFPlatformClientCommandHandlerBlock=^(NSString *h,void(^ack)(BOOL,NSString*)){
+ MFTransportServer=^NSDictionary *(SInt32 message,NSDictionary *request){return serve(message,request);};
+ MFTransportStartClient(^(NSString *h,void(^ack)(BOOL,NSString*)){
   assert([h isEqual:handle]);nativeCalls++;assert(nativeCalls==1 && "native activation must never be repeated to recover an ACK");
   ack(![mode isEqual:@"negative-loss"],@"native-failed");ack(YES,@"duplicate");
- };
- MFPlatformClientNotificationIdentityHandlerBlock=^(NSData *key,NSArray *tokens,void(^ack)(NSString*,NSString*)){
+ },^(NSData *key,NSArray *tokens,void(^ack)(NSString*,NSString*)){
   (void)key;(void)tokens;lookupCalls++;ack(recordID,@"matched");
- };
+ });
  dispatch_async(MFPlatformClientQueue,^{MFPlatformClientFetchCommand();});
  if([mode isEqual:@"activation-replay"]){
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.4*NSEC_PER_SEC)),MFPlatformClientQueue,^{
