@@ -15,7 +15,7 @@ int main(void){@autoreleasepool{
  __block NSUInteger count=0;id token=[NSNotificationCenter.defaultCenter addObserverForName:@"com.xcode.meiflow.app-diagnostic-pulse" object:nil queue:nil usingBlock:^(NSNotification *note){count++;assert([note.userInfo isEqual:accepted]);}];
  NSData *payload=[NSPropertyListSerialization dataWithPropertyList:d format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
  assert(MFBridgeServerCallback(NULL,6,(__bridge CFDataRef)payload,NULL)==NULL);assert(count==1);
- assert(!MFBridgeLatestForegroundState&&!MFBridgeLatestKeyboardState&&!MFBridgeContentLayouts);
+ assert(!MFBridgeForeground().latestForegroundState&&!MFBridgeKeyboard().latestKeyboardState&&!MFBridgeForeground().contentLayouts);
  [NSNotificationCenter.defaultCenter removeObserver:token];
  puts("PASS diagnostic pulse: exact whitelist/freshness/PID, dedicated read-only delivery without changing Scene/keyboard/layout state");
 }}

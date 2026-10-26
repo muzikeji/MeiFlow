@@ -105,7 +105,7 @@ contains "$MF_SERVICE" '(int64_t)(0.25 * NSEC_PER_SEC)' \
 for required in \
     'MFInterprocessForegroundStateSemanticallyEqual(' \
     'semanticStateChanged =' \
-    'MFBridgeLatestForegroundState = publishedState;' \
+    'MFBridgeForeground().latestForegroundState = publishedState;' \
     'publishedState != nil && semanticStateChanged'; do
     contains "$MF_BRIDGE" "$required" \
         "semantic foreground updates must avoid redundant Launcher work: $required"

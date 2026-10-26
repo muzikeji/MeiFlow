@@ -73,37 +73,37 @@ static NSDictionary *state(NSString *sceneID,NSUInteger generation,NSString *ser
 }
 static void pump(BOOL beforeMain,NSDictionary *newState){
  MFInterprocessKeyboardDismissDarwinNotificationCallback(NULL,NULL,NULL,NULL,NULL);
- dispatch_sync(MFInterprocessKeyboardClientFetchQueue,^{});
- if(beforeMain)MFBridgeClientLatestKeyboardState=newState;
+ dispatch_sync(MFBridgeKeyboard().clientFetchQueue,^{});
+ if(beforeMain)MFBridgeKeyboard().clientLatestKeyboardState=newState;
  [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
 }
 int main(int argc,const char**argv){@autoreleasepool{
  assert(argc==2);NSString *mode=@(argv[1]);
  assert(([@[@"current",@"retarget",@"new-generation",@"late-main",@"duplicate",@"fetch-failure",@"expired",@"server-replaced",@"mid-dismiss-retarget",@"fullscreen-shrink",@"fullscreen-shrink-other-bundle"] containsObject:mode]));
  BOOL shrink=[mode hasPrefix:@"fullscreen-shrink"];
- MFBridgeClientProfileApplied=YES;MFInterprocessKeyboardClientBundleIdentifier=@"com.example.keyboard";
- MFInterprocessKeyboardClientFetchQueue=dispatch_queue_create("test.keyboard-dismiss",DISPATCH_QUEUE_SERIAL);
+ MFBridgePort().clientProfileApplied=YES;MFBridgeKeyboard().clientBundleIdentifier=@"com.example.keyboard";
+ MFBridgeKeyboard().clientFetchQueue=dispatch_queue_create("test.keyboard-dismiss",DISPATCH_QUEUE_SERIAL);
  UIWindow *a,*b;UIWindowScene *sa=scene(@"scene-A",&a),*sb=scene(@"scene-B",&b);
  UIApplication.sharedApplication.connectedScenes=[NSSet setWithObjects:sa,sb,nil];
  NSString *server=NSUUID.UUID.UUIDString;
  NSDictionary *first=state(@"scene-A",1,server),*next=state([mode isEqual:@"new-generation"]?@"scene-A":@"scene-B",2,server);
- MFBridgeLatestKeyboardState=first;MFBridgeClientLatestKeyboardState=first;
+ MFBridgeKeyboard().latestKeyboardState=first;MFBridgeKeyboard().clientLatestKeyboardState=first;
  UIWindow *extra=nil;
  if([mode isEqual:@"mid-dismiss-retarget"]){
   extra=[UIWindow new];extra.windowScene=sa;sa.windows=@[a,extra];
-  onEndEditing=^(UIWindow *window){if(window==a)MFBridgeClientLatestKeyboardState=state(@"scene-A",2,server);};
+  onEndEditing=^(UIWindow *window){if(window==a)MFBridgeKeyboard().clientLatestKeyboardState=state(@"scene-A",2,server);};
  }
  id token=[NSNotificationCenter.defaultCenter addObserverForName:MFKeyboardDismissalRequestedNotification object:nil queue:NSOperationQueue.mainQueue
   usingBlock:^(NSNotification *note){/* DISMISS_CALL */}];(void)token;
  if(shrink){
   // No externalization session: the fullscreen App has not been a small window yet.
-  MFBridgeLatestKeyboardState=nil;MFBridgeClientLatestKeyboardState=nil;
+  MFBridgeKeyboard().latestKeyboardState=nil;MFBridgeKeyboard().clientLatestKeyboardState=nil;
   [MFKeyboardStateBridge requestDismissalForBundleIdentifier:[mode isEqual:@"fullscreen-shrink"]?@"com.example.keyboard":@"com.example.other"
    sceneIdentifier:nil reason:@"test"];
  } else [MFKeyboardStateBridge requestDismissalForActiveTarget];
- if([mode isEqual:@"retarget"] || [mode isEqual:@"new-generation"])MFBridgeLatestKeyboardState=next;
- if([mode isEqual:@"server-replaced"])MFBridgeLatestKeyboardState=state(@"scene-A",1,NSUUID.UUID.UUIDString);
- if([mode isEqual:@"fetch-failure"]){portFailed=YES;MFBridgeClientLatestKeyboardState=next;}
+ if([mode isEqual:@"retarget"] || [mode isEqual:@"new-generation"])MFBridgeKeyboard().latestKeyboardState=next;
+ if([mode isEqual:@"server-replaced"])MFBridgeKeyboard().latestKeyboardState=state(@"scene-A",1,NSUUID.UUID.UUIDString);
+ if([mode isEqual:@"fetch-failure"]){portFailed=YES;MFBridgeKeyboard().clientLatestKeyboardState=next;}
  if([mode isEqual:@"expired"])[NSThread sleepForTimeInterval:2.15];
  pump([mode isEqual:@"late-main"],next);
  if([mode isEqual:@"duplicate"])pump(NO,nil);

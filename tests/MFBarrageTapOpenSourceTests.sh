@@ -31,7 +31,7 @@ contains "$BRIDGE" 'MFBridgeBarrageOpenMessageID = 8,' 'dedicated message id'
 contains "$BRIDGE" 'CFDataGetLength(data) > MFBridgeMaximumBarrageOpenPayloadBytes) return NULL;' 'payload is bounded'
 contains "$BRIDGE" 'BOOL eligible = request != nil && MFBridgeBarrageAllowed(request[@"bundleIdentifier"]);' 'the sender must be the eligible fullscreen App'
 contains "$BRIDGE" 'if (age > MFBridgeBarrageOpenMaximumAgeSeconds || age < -MFBridgeBarrageOpenMaximumAgeSeconds) return nil;' 'stale requests are dropped'
-contains "$BRIDGE" 'dispatch_async(MFBridgeBarrageOpenQueue, ^{' 'the App sends off the main thread'
+contains "$BRIDGE" 'dispatch_async(MFBridgeBarrage().openQueue, ^{' 'the App sends off the main thread'
 # SpringBoard: recall the bulletin, never run the notification action.
 contains "$PIPELINE" 'MFBarrageRememberBulletin(eventIdentifier, bulletin, sectionID, YES);' 'a published barrage keeps its bulletin'
 contains "$PIPELINE" 'MFBarrageRememberBulletin(eventIdentifier, latestPayload, sectionID, sender.length > 0);' 'a summary keeps its latest bulletin; an App-level one opens the App only'

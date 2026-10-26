@@ -26,8 +26,8 @@ static void testPost(CFNotificationCenterRef center,CFStringRef name,const void 
 static void resetServer(void){
  // Process-restart boundary: the actual Core's server fields get a new identity
  // and process-local sequence, while client fields deliberately survive.
- MFBridgeServerIdentifier=NSUUID.UUID.UUIDString;
- MFBridgeNextSequence=0;MFBridgeBufferedEvents=[NSMutableArray new];
+ MFBridgePort().serverIdentifier=NSUUID.UUID.UUIDString;
+ MFBridgeBarrage().nextSequence=0;MFBridgeBarrage().bufferedEvents=[NSMutableArray new];
 }
 static void publish(NSString *identifier){
  [MFInterprocessBridgeCore publishEventDictionary:@{@"eventIdentifier":identifier,@"sectionIdentifier":@"com.tencent.mqq",@"date":NSDate.date,@"title":@"test",@"message":@"test"}];
@@ -36,17 +36,17 @@ static void mainAt(NSUInteger index){dispatch_block_t b;@synchronized(mainJobs){
 static void drainMain(void){while(mainJobs.count)mainAt(0);}
 static void fetch(void){
  MFBridgeDarwinNotificationCallback(NULL,NULL,NULL,NULL,NULL);mainAt(mainJobs.count-1);
- dispatch_sync(MFBridgeClientFetchQueue,^{});
+ dispatch_sync(MFBridgePort().clientFetchQueue,^{});
 }
 int main(int argc,const char **argv){@autoreleasepool{
  assert(argc==2);NSString *mode=@(argv[1]);mainJobs=[NSMutableArray new];delivered=[NSMutableArray new];
- MFBridgeClientFetchQueue=dispatch_queue_create("test.barrage-delivery",DISPATCH_QUEUE_SERIAL);MFBridgeClientProfileApplied=YES;
- MFInterprocessClientEligibilityHandlerBlock=^BOOL{return YES;};
- MFBridgeClientBarrageBundleIdentifier=@"app";
+ MFBridgePort().clientFetchQueue=dispatch_queue_create("test.barrage-delivery",DISPATCH_QUEUE_SERIAL);MFBridgePort().clientProfileApplied=YES;
+ MFBridgePort().clientEligibilityHandlerBlock=^BOOL{return YES;};
+ MFBridgeBarrage().clientBarrageBundleIdentifier=@"app";
  __block BOOL fullscreen=YES;
  [MFInterprocessBridgeCore setBarrageEligibilityProvider:^BOOL(NSString *bundle){return fullscreen && [bundle isEqual:@"app"];}];
- MFBridgeClientEventHandler=^(NSDictionary *event){[delivered addObject:event[@"eventIdentifier"]];};
- resetServer();MFBridgeNextSequence=100;publish(@"old");
+ MFBridgeBarrage().clientEventHandler=^(NSDictionary *event){[delivered addObject:event[@"eventIdentifier"]];};
+ resetServer();MFBridgeBarrage().nextSequence=100;publish(@"old");
  if([mode isEqual:@"bare-request"]){
   // A request without a server identity or bundle still gets the envelope, and nothing to render.
   NSData *request=[NSPropertyListSerialization dataWithPropertyList:@{@"lastSequence":@0} format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
@@ -64,16 +64,16 @@ int main(int argc,const char **argv){@autoreleasepool{
  }else if([mode isEqual:@"revoke-active"]){
   fetch();drainMain();assert([MFInterprocessBridgeCore clientMayRenderBarrage]);
   fullscreen=NO;[MFInterprocessBridgeCore refreshBarrageEligibility];drainMain();
-  assert(![MFBridgeBarrageEligibility[@"app"] boolValue]);
+  assert(![MFBridgeBarrage().eligibility[@"app"] boolValue]);
   MFBridgeBarrageRevokeCallback(NULL,NULL,NULL,NULL,NULL);
   assert(![MFInterprocessBridgeCore clientMayRenderBarrage]);
  }else if([mode isEqual:@"expires-during-batch"]){
-  publish(@"second");NSMutableDictionary *nearExpiry=[MFBridgeBufferedEvents[1] mutableCopy];
-  nearExpiry[@"bridgeExpiration"]=[NSDate dateWithTimeIntervalSinceNow:.10];MFBridgeBufferedEvents[1]=nearExpiry;
-  MFBridgeClientEventHandler=^(NSDictionary *event){[delivered addObject:event[@"eventIdentifier"]];[NSThread sleepForTimeInterval:.15];};
+  publish(@"second");NSMutableDictionary *nearExpiry=[MFBridgeBarrage().bufferedEvents[1] mutableCopy];
+  nearExpiry[@"bridgeExpiration"]=[NSDate dateWithTimeIntervalSinceNow:.10];MFBridgeBarrage().bufferedEvents[1]=nearExpiry;
+  MFBridgeBarrage().clientEventHandler=^(NSDictionary *event){[delivered addObject:event[@"eventIdentifier"]];[NSThread sleepForTimeInterval:.15];};
   fetch();drainMain();assert(delivered.count==1 && "each event must retain its deadline even if an earlier handler stalls");
  }else if([mode isEqual:@"late-main"]){
-  NSMutableDictionary *nearExpiry=[MFBridgeBufferedEvents[0] mutableCopy];nearExpiry[@"bridgeExpiration"]=[NSDate dateWithTimeIntervalSinceNow:.10];MFBridgeBufferedEvents[0]=nearExpiry;
+  NSMutableDictionary *nearExpiry=[MFBridgeBarrage().bufferedEvents[0] mutableCopy];nearExpiry[@"bridgeExpiration"]=[NSDate dateWithTimeIntervalSinceNow:.10];MFBridgeBarrage().bufferedEvents[0]=nearExpiry;
   fetch();[NSThread sleepForTimeInterval:.15];drainMain();
   assert(delivered.count==0 && "a fetched event must not outlive its original bridge deadline while waiting for App main");
  }else if([mode isEqual:@"queued-old-server"]){

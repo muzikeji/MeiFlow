@@ -6,7 +6,7 @@ trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
 python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PY'
 from pathlib import Path
 import sys
-r=Path(sys.argv[1]);s=(r/'Runtime/MFInterprocessBridgeCore.m').read_text();a=s.index('+ (void)publishKeyboardFrameDictionary:');a=s.index('    NSMutableDictionary<NSString *, id> *filtered',a);b=s.index('    dispatch_async(MFBridgeClientStateQueue',a)
+r=Path(sys.argv[1]);s=(r/'Runtime/MFInterprocessBridgeCore.m').read_text();a=s.index('+ (void)publishKeyboardFrameDictionary:');a=s.index('    NSMutableDictionary<NSString *, id> *filtered',a);b=s.index('    dispatch_async(MFBridgePort().clientStateQueue',a)
 head='''#import <Foundation/Foundation.h>
 #import "MFInterprocessBridgeCore.h"
 #include <assert.h>

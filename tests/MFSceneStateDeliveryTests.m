@@ -177,15 +177,15 @@ static void *MFTestDlsym(void *handle, const char *symbol) {
 
 static void MFTestDrain(void) {
     // A producer block may enqueue its drain behind the first barrier.
-    dispatch_sync(MFBridgeClientStateQueue, ^{});
-    dispatch_sync(MFBridgeClientStateQueue, ^{});
+    dispatch_sync(MFBridgePort().clientStateQueue, ^{});
+    dispatch_sync(MFBridgePort().clientStateQueue, ^{});
 }
 
 static BOOL MFTestAwait(NSTimeInterval seconds, BOOL (^predicate)(void)) {
     NSTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + seconds;
     do {
         __block BOOL passed;
-        dispatch_sync(MFBridgeClientStateQueue, ^{ passed = predicate(); });
+        dispatch_sync(MFBridgePort().clientStateQueue, ^{ passed = predicate(); });
         if (passed) return YES;
         [NSThread sleepForTimeInterval:0.01];
     } while (NSProcessInfo.processInfo.systemUptime < deadline);
@@ -230,7 +230,7 @@ int main(int argc, const char **argv) {
         assert(argc == 2);
         NSString *scenario = [NSString stringWithUTF8String:argv[1]];
         MFTestDelivered = [NSMutableArray array];
-        MFBridgeClientProfileApplied = YES;
+        MFBridgePort().clientProfileApplied = YES;
         MFTestPortAvailable = YES;
         MFTestSendStatus = kCFMessagePortSuccess;
         UIWindow *window = MFTestMakeWindow();
@@ -241,8 +241,8 @@ int main(int argc, const char **argv) {
             // Keep App main occupied, as a cold App can do after makeKeyWindow.
             // The production background transport must already have its sample.
             MFTestDrain();
-            assert([MFBridgeLatestForegroundState[@"active"]boolValue] && "ready key-window state must publish before the next App main-queue turn");
-            assert([MFBridgeLatestForegroundState[@"width"]doubleValue]==844);
+            assert([MFBridgeForeground().latestForegroundState[@"active"]boolValue] && "ready key-window state must publish before the next App main-queue turn");
+            assert([MFBridgeForeground().latestForegroundState[@"width"]doubleValue]==844);
             printf("MFSceneStateDeliveryTests passed: %s\n",argv[1]);return 0;
         }
         if ([scenario isEqualToString:@"window-geometry"]) {
@@ -290,8 +290,8 @@ int main(int argc, const char **argv) {
             assert([[MFSceneStateBridge contentLayoutStateForBundle:@"com.example.delivery" scene:@"sceneID:com.example.delivery-default" pid:42][@"geometryGeneration"]intValue]==2);
         } else if ([scenario isEqualToString:@"server-restart"] || [scenario isEqualToString:@"foreground-refresh"] || [scenario isEqualToString:@"server-refresh-latest"]) {
             [MFAppSceneStatePublisher start];MFTestDrain();
-            assert(MFTestDelivered.count==1 && MFBridgeLatestForegroundState!=nil);
-            MFBridgeLatestForegroundState=nil;
+            assert(MFTestDelivered.count==1 && MFBridgeForeground().latestForegroundState!=nil);
+            MFBridgeForeground().latestForegroundState=nil;
             if(![scenario isEqualToString:@"foreground-refresh"]) {
                 assert([MFInterprocessBridgeCore startServer]);
                 if([scenario isEqualToString:@"server-refresh-latest"]){
@@ -302,12 +302,12 @@ int main(int argc, const char **argv) {
                 [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];
             }
             [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.05]];MFTestDrain();
-            assert(MFTestDelivered.count==2 && MFBridgeLatestForegroundState!=nil &&
+            assert(MFTestDelivered.count==2 && MFBridgeForeground().latestForegroundState!=nil &&
                 "a restarted receiver must recover unchanged Scene geometry from a real refresh event");
             assert([MFTestDelivered.lastObject[@"geometryGeneration"] intValue]==2);
             if([scenario isEqualToString:@"server-refresh-latest"])assert([MFTestDelivered.lastObject[@"width"] intValue]==850);
         } else if ([scenario isEqualToString:@"profile"]) {
-            MFBridgeClientProfileApplied = NO;
+            MFBridgePort().clientProfileApplied = NO;
             MFTestProfileEntered = dispatch_semaphore_create(0);
             MFTestProfileRelease = dispatch_semaphore_create(0);
             MFTestProfileFinished = dispatch_semaphore_create(0);
@@ -327,10 +327,10 @@ int main(int argc, const char **argv) {
             assert(MFAppSceneStateGeometryGeneration == 1);
             assert(MFTestAwait(0.8, ^BOOL{ return MFTestDelivered.count == 1; }) &&
                 "profile readiness must retry the original undelivered Scene sample");
-            assert([MFBridgeLatestForegroundState[@"geometryGeneration"] intValue] == 1);
+            assert([MFBridgeForeground().latestForegroundState[@"geometryGeneration"] intValue] == 1);
         } else if ([scenario isEqualToString:@"loader-latest"] ||
                    [scenario isEqualToString:@"loader-expired"]) {
-            MFBridgeClientProfileApplied = NO;
+            MFBridgePort().clientProfileApplied = NO;
             MFTestProfileEntered = dispatch_semaphore_create(0);
             MFTestProfileRelease = dispatch_semaphore_create(0);
             MFAppSceneStatePublish(NO);
@@ -372,7 +372,7 @@ int main(int argc, const char **argv) {
                 "old send completion must retain a newer sample published during send");
             assert([MFTestDelivered[0][@"geometryGeneration"] intValue] == 1);
             assert([MFTestDelivered[1][@"geometryGeneration"] intValue] == 2);
-            assert([MFBridgeLatestForegroundState[@"geometryGeneration"] intValue] == 2);
+            assert([MFBridgeForeground().latestForegroundState[@"geometryGeneration"] intValue] == 2);
         } else if ([scenario isEqualToString:@"no-port"] ||
                    [scenario isEqualToString:@"timeout"]) {
             BOOL timeout = [scenario isEqualToString:@"timeout"];
@@ -381,7 +381,7 @@ int main(int argc, const char **argv) {
             MFAppSceneStatePublish(NO);
             MFTestDrain();
             assert(MFTestPortAttempts == 1 && MFTestDelivered.count == 0);
-            dispatch_sync(MFBridgeClientStateQueue, ^{
+            dispatch_sync(MFBridgePort().clientStateQueue, ^{
                 MFTestPortAvailable = YES;
                 MFTestSendStatus = kCFMessagePortSuccess;
             });
@@ -389,7 +389,7 @@ int main(int argc, const char **argv) {
             assert(MFTestAwait(0.8, ^BOOL{ return MFTestDelivered.count == 1; }) &&
                 "transient port/send failure must retry without another geometry change");
             assert(MFAppSceneStateGeometryGeneration == 1);
-            assert([MFBridgeLatestForegroundState[@"width"] intValue] == 844);
+            assert([MFBridgeForeground().latestForegroundState[@"width"] intValue] == 844);
             NSDate *capturedAt = MFTestDelivered[0][@"capturedAt"];
             assert([capturedAt timeIntervalSinceNow] < -0.05 &&
                 "retry must preserve capture time, never refresh stale geometry");
@@ -402,19 +402,19 @@ int main(int argc, const char **argv) {
                 MFAppSceneStatePublish(NO);
             }
             MFTestDrain();
-            dispatch_sync(MFBridgeClientStateQueue, ^{ MFTestPortAvailable = YES; });
+            dispatch_sync(MFBridgePort().clientStateQueue, ^{ MFTestPortAvailable = YES; });
             assert(MFTestAwait(0.8, ^BOOL{ return MFTestDelivered.count == 1; }) &&
                 "a newer pending sample must replace undelivered geometry");
             assert([MFTestDelivered[0][@"geometryGeneration"] intValue] == 4);
             assert([MFTestDelivered[0][@"width"] intValue] == 852);
         } else if ([scenario isEqualToString:@"burst"]) {
-            MFBridgeClientStateQueue = dispatch_queue_create("test.scene-state", DISPATCH_QUEUE_SERIAL);
-            dispatch_suspend(MFBridgeClientStateQueue);
+            MFBridgePort().clientStateQueue = dispatch_queue_create("test.scene-state", DISPATCH_QUEUE_SERIAL);
+            dispatch_suspend(MFBridgePort().clientStateQueue);
             for (int index = 0; index < 400; index++) {
                 window.bounds = CGRectMake(0, 0, 850 + index, 390);
                 MFAppSceneStatePublish(NO);
             }
-            dispatch_resume(MFBridgeClientStateQueue);
+            dispatch_resume(MFBridgePort().clientStateQueue);
             MFTestDrain();
             assert(MFTestDelivered.count == 1 &&
                 "queued scene bursts must retain one latest pending sample");
@@ -425,7 +425,7 @@ int main(int argc, const char **argv) {
             MFTestQuiet(2.2);
             NSUInteger expiredAttempts = MFTestPortAttempts;
             assert(expiredAttempts > 1 && MFTestDelivered.count == 0);
-            dispatch_sync(MFBridgeClientStateQueue, ^{ MFTestPortAvailable = YES; });
+            dispatch_sync(MFBridgePort().clientStateQueue, ^{ MFTestPortAvailable = YES; });
             MFTestQuiet(0.25);
             assert(MFTestPortAttempts == expiredAttempts && "recovery must not add an idle heartbeat");
             NSDate *eventTime = [NSDate date];
@@ -446,7 +446,7 @@ int main(int argc, const char **argv) {
             assert(MFTestPortAttempts > 1 && MFTestPortAttempts <= 25 &&
                 "unavailable transport must have a bounded retry window");
             NSUInteger stoppedAttempts = MFTestPortAttempts;
-            dispatch_sync(MFBridgeClientStateQueue, ^{ MFTestPortAvailable = YES; });
+            dispatch_sync(MFBridgePort().clientStateQueue, ^{ MFTestPortAvailable = YES; });
             MFTestQuiet(0.35);
             assert(MFTestPortAttempts == stoppedAttempts && MFTestDelivered.count == 0 &&
                 "expired pending state must not become an idle heartbeat");
@@ -468,13 +468,13 @@ int main(int argc, const char **argv) {
             @catch (__unused NSException *exception) { threw=YES; }
             assert(!threw && "receipt bookkeeping must not send an unchecked numeric selector to an invalid generation");
             MFTestDrain();
-            assert(MFBridgeLatestForegroundState==nil && ![MFSceneStateBridge hasForegroundStateDeliveryForGeneration:1]);
+            assert(MFBridgeForeground().latestForegroundState==nil && ![MFSceneStateBridge hasForegroundStateDeliveryForGeneration:1]);
         } else if ([scenario isEqualToString:@"rejected"]) {
             NSMutableDictionary *state = [MFTestState([NSDate date]) mutableCopy];
             state[@"sceneIdentifier"] = @"";
             [MFSceneStateBridge publishForegroundState:state];
             MFTestDrain();
-            assert(MFTestDelivered.count == 1 && MFBridgeLatestForegroundState == nil &&
+            assert(MFTestDelivered.count == 1 && MFBridgeForeground().latestForegroundState == nil &&
                 "transport success is not business Scene readiness");
         } else {
             assert(NO && "unknown scenario");

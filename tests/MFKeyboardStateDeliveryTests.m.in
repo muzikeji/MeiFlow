@@ -45,13 +45,13 @@ static SInt32 TestSend(CFMessagePortRef port,SInt32 message,CFDataRef data,CFTim
 static id MFKeyboardClientForegroundObserver;
 static NSDictionary *state(BOOL active,NSUInteger generation){
  return @{@"bundleIdentifier":active?@"com.example.keyboard":@"",@"sceneIdentifier":active?@"scene-A":@"",
-  @"serverIdentifier":MFBridgeServerIdentifier,@"generation":@(generation),@"active":@(active),@"publishedAt":NSDate.date};
+  @"serverIdentifier":MFBridgePort().serverIdentifier,@"generation":@(generation),@"active":@(active),@"publishedAt":NSDate.date};
 }
 static void signalState(void){TestPost(CFNotificationCenterGetDarwinNotifyCenter(),stateName,NULL,NULL,true);}
-static void pump(double duration){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:duration]];dispatch_sync(MFInterprocessKeyboardClientFetchQueue,^{});}
+static void pump(double duration){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:duration]];dispatch_sync(MFBridgeKeyboard().clientFetchQueue,^{});}
 int main(int argc,const char**argv){@autoreleasepool{
- assert(argc==2);NSString *mode=@(argv[1]);MFBridgeClientProfileApplied=YES;
- MFBridgeServerIdentifier=NSUUID.UUID.UUIDString;MFBridgeLatestKeyboardState=state(YES,1);
+ assert(argc==2);NSString *mode=@(argv[1]);MFBridgePort().clientProfileApplied=YES;
+ MFBridgePort().serverIdentifier=NSUUID.UUID.UUIDString;MFBridgeKeyboard().latestKeyboardState=state(YES,1);
  [MFKeyboardStateBridge startClientForBundleIdentifier:@"com.example.keyboard"];pump(.02);
  assert(MFKeyboardClientExternalizationActive());
  NSNotificationCenter *center=NSNotificationCenter.defaultCenter;(void)center;
@@ -59,10 +59,10 @@ int main(int argc,const char**argv){@autoreleasepool{
  NSUInteger initial=attempts;
  if([mode isEqual:@"restart"]){assert([MFInterprocessBridgeCore startServer]);pump(.05);}
  else {
-  if(![mode isEqual:@"same-state"])MFBridgeLatestKeyboardState=state(NO,2);
+  if(![mode isEqual:@"same-state"])MFBridgeKeyboard().latestKeyboardState=state(NO,2);
   if([mode isEqual:@"profile-busy"]){
-   MFBridgeClientProfileApplied=NO;MFBridgeClientProfileApplying=YES;
-   signalState();pump(.02);MFBridgeClientProfileApplied=YES;MFBridgeClientProfileApplying=NO;pump(.30);
+   MFBridgePort().clientProfileApplied=NO;MFBridgePort().clientProfileApplying=YES;
+   signalState();pump(.02);MFBridgePort().clientProfileApplied=YES;MFBridgePort().clientProfileApplying=NO;pump(.30);
   }else if([mode isEqual:@"foreground"]){
    failures=100;signalState();pump(.50);assert(MFKeyboardClientExternalizationActive());
    failures=0;[center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];pump(.05);

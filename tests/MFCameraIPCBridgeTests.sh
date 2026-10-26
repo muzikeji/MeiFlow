@@ -18,7 +18,7 @@ static SInt32 TestSend(CFMessagePortRef p,SInt32 m,CFDataRef d,CFTimeInterval s,
 static CFMessagePortRef TestPort(CFAllocatorRef a,CFStringRef n){(void)a;(void)n;return unavailable?NULL:(CFMessagePortRef)CFBridgingRetain([NSObject new]);}
 static SInt32 TestSend(CFMessagePortRef p,SInt32 m,CFDataRef d,CFTimeInterval s,CFTimeInterval t,CFStringRef mode,CFDataRef *reply){(void)p;(void)s;(void)t;(void)mode;assert(m==7);*reply=MFBridgeServerCallback(NULL,m,d,NULL);return kCFMessagePortSuccess;}
 int main(void){@autoreleasepool{
- MFBridgeClientProfileApplied=YES;
+ MFBridgePort().clientProfileApplied=YES;
  __block NSDictionary *state=@{@"version":@1,@"ownerPID":@42,@"enabled":@YES,@"entries":@[@{@"bundle":@"camera",@"role":@"lightweight"}]};
  [MFInterprocessBridgeCore setCameraAccessStateProvider:^NSDictionary*{return state;}];
  NSDictionary *received=[MFCameraAccessState readState];assert(received&&[MFCameraAccessState ownerIsAlive:received]);
@@ -26,7 +26,7 @@ int main(void){@autoreleasepool{
  state=@{@"version":@1,@"ownerPID":@42,@"enabled":@NO,@"entries":@[]};received=[MFCameraAccessState readState];assert(!MFCameraAccessStateAllows(received,@[@"camera"],NSDate.date,[MFCameraAccessState ownerIsAlive:received]));
  unavailable=YES;assert([MFCameraAccessState readState]==nil&&"no stale cached/file grant after server disappears");
  assert(![MFCameraAccessState ownerIsAlive:state]&&"file state alone cannot prove a live publisher");
- assert(!MFBridgeLatestForegroundState&&!MFBridgeLatestKeyboardState&&!MFBridgeContentLayouts);
+ assert(!MFBridgeForeground().latestForegroundState&&!MFBridgeKeyboard().latestKeyboardState&&!MFBridgeForeground().contentLayouts);
  [MFCameraAccessState publishEntries:@[@{@"bundle":@"camera",@"role":@"lightweight"}] enabled:YES];
  assert([MFCameraAccessState scopeMayGrant]&&"a scope that grants sets a nonzero hint");
  [MFCameraAccessState publishEntries:@[] enabled:YES];
