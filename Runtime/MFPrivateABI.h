@@ -416,5 +416,30 @@ static inline void MFPrivateABIInstallHook(NSString *owner, Class cls, SEL selec
     MSHookMessageEx(cls, selector, replacement, original);
     MFPrivateABIRecordHookInstallation(owner, cls, selector, original != NULL && *original != NULL);
 }
-// The table, oldest first: owner, class, selector, types, originalCaptured, at.
+// The table, oldest first: owner, class, selector, types, shape, contract
+// (matched / mismatch / unlisted / unchecked), expectedShapes, purpose,
+// originalCaptured, at.
 extern NSArray<NSDictionary<NSString *, id> *> *MFPrivateABIInstalledHooks(void);
+
+// The static hook contract table (audit D17 / R2, 2026-10-26): every owner's
+// hooks — the class (empty when the owner resolves it at runtime), the
+// selector, the signature shapes the owner's own validation accepts (type
+// codes without offsets, '|'-separated alternatives, '*' for any return type;
+// empty when the owner validates by other means), the image the
+// implementation is expected to live in, and what the hook is for.
+// MFPrivateABIRecordHookInstallation looks the installed method up here by
+// owner + selector (+ class when the entry names one) and records whether the
+// method's shape matches; the validation at the call site is unchanged, so an
+// entry can only report, never refuse.
+typedef struct {
+    const char *owner;
+    const char *className;
+    const char *selector;
+    const char *shapes;
+    const char *image;
+    const char *purpose;
+} MFPrivateABIHookContract;
+// A type encoding without its offsets: "v56@0:8@16@24@32@40@?48" -> "v@:@@@@@?".
+extern NSString *MFPrivateABITypeShape(const char *types);
+// The contract table as dictionaries (owner, class, selector, shapes, image, purpose).
+extern NSArray<NSDictionary<NSString *, id> *> *MFPrivateABIHookContracts(void);

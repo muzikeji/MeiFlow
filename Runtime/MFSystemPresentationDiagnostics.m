@@ -16,8 +16,13 @@ static NSArray *MFPresentationMethods(Class cls) {
 @implementation MFSystemPresentationDiagnostics
 + (NSDictionary *)snapshot {
     unsigned count=0;Class *classes=objc_copyClassList(&count);NSMutableArray *entries=[NSMutableArray new];
-    NSSet *exact=[NSSet setWithArray:@[@"SpringBoard",@"SBWorkspaceApplicationSceneTransitionContext",@"SBSceneManagerCoordinator",@"SBMainWorkspace",@"SBApplicationController",@"LSApplicationWorkspace",@"FBSystemService",
+    // The inventory's class list: the legacy display-layout / launch set plus
+    // every class the hook contract table names (audit D17: generated from the
+    // table, not maintained by hand).
+    NSMutableSet *exact=[NSMutableSet setWithArray:@[@"SpringBoard",@"SBWorkspaceApplicationSceneTransitionContext",@"SBSceneManagerCoordinator",@"SBMainWorkspace",@"SBApplicationController",@"LSApplicationWorkspace",@"FBSystemService",
         @"FBSOpenApplicationService",@"FBSOpenApplicationOptions",@"SBSOpenApplicationService",@"SBApplicationSceneHandle",@"SBDeviceApplicationSceneEntity",@"SBApplicationSceneEntity",@"SBWorkspaceTransitionRequest"]];
+    NSArray *contracts=MFPrivateABIHookContracts();
+    for(NSDictionary *row in contracts){NSString *cls=row[@"class"];if([cls length])[exact addObject:cls];}
     for(unsigned i=0;i<count&&entries.count<100;i++) {
         Class cls=classes[i];NSString *name=NSStringFromClass(cls),*lower=name.lowercaseString;
         if(![lower containsString:@"displaylayout"]&&![lower containsString:@"launchinterface"]&&![exact containsObject:name])continue;
@@ -34,7 +39,7 @@ static NSArray *MFPresentationMethods(Class cls) {
     free(classes);
     return @{@"candidateIdentity":MFMeiFlowCandidateIdentity(),@"createdAt":NSDate.date,
         @"classes":entries,@"classCount":@(entries.count),@"privateSelectorsInvoked":@NO,@"businessStateWritten":@NO,
-        @"installedHooks":MFPrivateABIInstalledHooks()};
+        @"installedHooks":MFPrivateABIInstalledHooks(),@"hookContracts":contracts};
 }
 static NSString *const MFPresentationSnapshotPath=@"/var/mobile/Library/Preferences/com.xcode.meiflow.presentation-abi.plist";
 + (void)writeSnapshot {
