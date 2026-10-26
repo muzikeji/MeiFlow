@@ -462,29 +462,11 @@
         self.context.coldBootstrapReservationIdentifier.length > 0;
     NSString *reservation =
         self.context.coldBootstrapReservationIdentifier ?: @"";
-    MFSmallWindowWorkspaceIssuanceGate *issuanceGate =
-        self.context.bootstrapWorkspaceIssuanceGate;
-    BOOL issuanceCancelled = [issuanceGate cancelBeforeIssuance];
-    BOOL issuanceBegan = issuanceGate.issuanceBegan;
-    self.context.bootstrapWorkspaceIssuanceGate = nil;
-    if (reservation.length > 0) {
-        [[MFSceneSurfaceHandoffRegistry sharedRegistry]
-            cancelReservationIdentifier:reservation
-                                  reason:reason ?: @""];
-    }
-    self.context.bootstrapHandoffGeneration += 1;
-    self.context.bootstrapHandoffScheduleGeneration += 1;
-    self.context.bootstrapHandoffPollIndex = 0;
-    self.context.bootstrapHandoffStartedAt = nil;
-    self.context.bootstrapHandoffReservationIdentifier = @"";
-    self.context.bootstrapHandoffAssignmentSourceOffered = NO;
-    self.context.bootstrapHandoffRestoreUnderlayAfterTargetAcquired = NO;
-    self.context.bootstrapHandoffClientLayerHeldHidden = NO;
-    self.context.bootstrapHandoffFinalGeometryPrepared = NO;
-    self.context.bootstrapHandoffExpectedDisplayLandscape = NO;
-    self.context.bootstrapHandoffExpectedDisplayBasisValid = NO;
-    self.context.bootstrapHandoffAtomicRevealReadySampleCount = 0;
-    self.context.activeOpenUsesBootstrapHandoff = NO;
+    BOOL issuanceCancelled = NO, issuanceBegan = NO;
+    [self resetBootstrapHandoffStateCancellingReservation:reservation
+                                                   reason:reason
+                                        issuanceCancelled:&issuanceCancelled
+                                            issuanceBegan:&issuanceBegan];
     self.context.activeOpenUsesColdBootstrapHandoff = NO;
     self.context.coldBootstrapReservationIdentifier = @"";
     self.context.coldBootstrapStartedAt = nil;
@@ -524,36 +506,11 @@
                                                   reason:(NSString *)reason
                                                  details:
         (NSDictionary<NSString *, id> *)details {
-    BOOL wasActive = [self cancelAnyBootstrapHandoffWithReason:reason];
-
-    if (self.context.surfaceLease.transferPhase !=
-            MFSmallWindowSurfaceTransferPhaseIdle) {
-        MFSmallWindowSurfaceLeaseCancelTransfer(
-            [self.context surfaceLeasePointer],
-            self.context.surfaceLease.generation);
-    }
-    [self finishOpenTransactionWithFailureReason:reason];
-    [self restoreExpectedUnderlayAfterBootstrapFailureForBundleIdentifier:
-            bundleIdentifier
-                                                   completion:
-        ^(BOOL issued, NSDictionary<NSString *, id> *underlay) {
-        NSMutableDictionary<NSString *, id> *terminal =
-            [details mutableCopy] ?: [NSMutableDictionary dictionary];
-        terminal[@"reason"] = reason ?: @"unknown";
-        terminal[@"wasActive"] = @(wasActive);
-        terminal[@"underlayRestoreIssued"] = @(issued);
-        terminal[@"underlayRestore"] = underlay ?: @{};
-        terminal[@"fullScreenCoverUsed"] = @NO;
-        terminal[@"genericDirectPresenterUsed"] = @NO;
-        [self clearBootstrapUnderlayWithReason:
-            @"cold-bootstrap-failed"];
-        [self recordReportEvent:@"cold-bootstrap-failed-v185"
-                        details:[terminal copy]
-                       terminal:YES];
-        NSLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-failed-v185 bundle=%@ reason=%@ wasActive=%d underlayRestoreIssued=%d fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 genericDirectPresenterUsed=0 businessMutation=bounded-cold-bootstrap-rollback",
-              bundleIdentifier ?: @"",
-              reason ?: @"unknown",
-              wasActive,
-              issued);
-    }];
+    [self finishFailedBootstrapHandoffForBundleIdentifier:bundleIdentifier
+                                                   reason:reason
+                                                  details:details
+                                      underlayClearReason:@"cold-bootstrap-failed"
+                                              reportEvent:@"cold-bootstrap-failed-v185"
+                                                 logStage:@"cold-bootstrap-failed-v185"
+                                              logMutation:@"bounded-cold-bootstrap-rollback"];
 }

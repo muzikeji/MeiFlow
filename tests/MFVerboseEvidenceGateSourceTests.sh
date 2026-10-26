@@ -87,6 +87,10 @@ gated = [
     r'external-app-diagnostic event=%@ data=',
 ]
 outcome = re.compile(r'small-window evidence stage=[a-z0-9-]*(failed|cancelled|abort|rejected|exception|committed|route-decision)')
+# Audit R11: the bootstrap failure path both hand-offs share logs under its
+# callers' stages (bootstrap-handoff-failed-v182 / cold-bootstrap-failed-v185),
+# both outcomes; this is the one parameterized stage the gate accepts.
+outcome_shared = re.compile(r'small-window evidence stage=%@ bundle=%@ reason=%@ wasActive=%d underlayRestoreIssued=%d')
 offenders, kept = [], 0
 for name in sorted(sources):
     if name.startswith(('tests/', 'prefs/', '.theos/')) or not (r / name).exists():
@@ -94,7 +98,7 @@ for name in sorted(sources):
     text = (r / name).read_text()
     for m in re.finditer(r'(?<![A-Za-z])NSLog\(\s*@"\[MeiFlow\] ((?:[^"\\]|\\.)*)"(?:\s*@?"((?:[^"\\]|\\.)*)")?', text):
         body = m.group(1) + (m.group(2) or '')
-        if outcome.match(body):
+        if outcome.match(body) or outcome_shared.match(body):
             kept += 1
         elif any(re.match(g, body) for g in gated):
             offenders.append(name + ': ' + body[:70])

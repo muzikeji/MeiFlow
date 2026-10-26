@@ -1,13 +1,17 @@
-- (BOOL)cancelBootstrapHandoffWithReason:(NSString *)reason {
-    BOOL wasActive = self.context.activeOpenUsesBootstrapHandoff ||
-        self.context.bootstrapHandoffReservationIdentifier.length > 0;
+// The reset both cancels share (audit R11): the issuance gate and the
+// registry reservation are cancelled, every warm hand-off field goes back
+// to idle. The cold cancel adds its own fields after this.
+- (void)resetBootstrapHandoffStateCancellingReservation:(NSString *)reservation
+                                                  reason:(NSString *)reason
+                                       issuanceCancelled:(BOOL *)issuanceCancelledOut
+                                           issuanceBegan:(BOOL *)issuanceBeganOut {
     MFSmallWindowWorkspaceIssuanceGate *issuanceGate =
         self.context.bootstrapWorkspaceIssuanceGate;
     BOOL issuanceCancelled = [issuanceGate cancelBeforeIssuance];
     BOOL issuanceBegan = issuanceGate.issuanceBegan;
     self.context.bootstrapWorkspaceIssuanceGate = nil;
-    NSString *reservation =
-        self.context.bootstrapHandoffReservationIdentifier ?: @"";
+    if (issuanceCancelledOut != NULL) *issuanceCancelledOut = issuanceCancelled;
+    if (issuanceBeganOut != NULL) *issuanceBeganOut = issuanceBegan;
     if (reservation.length > 0) {
         [[MFSceneSurfaceHandoffRegistry sharedRegistry]
             cancelReservationIdentifier:reservation
@@ -26,6 +30,18 @@
     self.context.bootstrapHandoffExpectedDisplayBasisValid = NO;
     self.context.bootstrapHandoffAtomicRevealReadySampleCount = 0;
     self.context.activeOpenUsesBootstrapHandoff = NO;
+}
+
+- (BOOL)cancelBootstrapHandoffWithReason:(NSString *)reason {
+    BOOL wasActive = self.context.activeOpenUsesBootstrapHandoff ||
+        self.context.bootstrapHandoffReservationIdentifier.length > 0;
+    NSString *reservation =
+        self.context.bootstrapHandoffReservationIdentifier ?: @"";
+    BOOL issuanceCancelled = NO, issuanceBegan = NO;
+    [self resetBootstrapHandoffStateCancellingReservation:reservation
+                                                   reason:reason
+                                        issuanceCancelled:&issuanceCancelled
+                                            issuanceBegan:&issuanceBegan];
     if (wasActive) {
         NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-cancelled-v182 bundle=%@ reason=%@ reservation=%@ workspaceIssuanceCancelled=%d workspaceIssuanceBegan=%d businessMutation=bounded-bootstrap-cleanup",
               self.context.bundleIdentifier ?: @"",
@@ -586,6 +602,26 @@
                                               reason:(NSString *)reason
                                              details:
         (NSDictionary<NSString *, id> *)details {
+    [self finishFailedBootstrapHandoffForBundleIdentifier:bundleIdentifier
+                                                   reason:reason
+                                                  details:details
+                                      underlayClearReason:@"bootstrap-handoff-failed"
+                                              reportEvent:@"bootstrap-handoff-failed-v182"
+                                                 logStage:@"bootstrap-handoff-failed-v182"
+                                              logMutation:@"bounded-bootstrap-rollback"];
+}
+
+// The failure path both bootstrap hand-offs share (audit R11): cancel
+// whichever reservation owns the open, cancel a surface transfer in
+// flight, finish the open transaction, restore the expected underlay, then
+// record the terminal report and log under the caller's names.
+- (void)finishFailedBootstrapHandoffForBundleIdentifier:(NSString *)bundleIdentifier
+                                                  reason:(NSString *)reason
+                                                 details:(NSDictionary<NSString *, id> *)details
+                                     underlayClearReason:(NSString *)underlayClearReason
+                                             reportEvent:(NSString *)reportEvent
+                                                logStage:(NSString *)logStage
+                                             logMutation:(NSString *)logMutation {
     BOOL wasActive = [self cancelAnyBootstrapHandoffWithReason:reason];
 
     if (self.context.surfaceLease.transferPhase !=
@@ -608,14 +644,16 @@
         terminal[@"fullScreenCoverUsed"] = @NO;
         terminal[@"genericDirectPresenterUsed"] = @NO;
         [self clearBootstrapUnderlayWithReason:
-            @"bootstrap-handoff-failed"];
-        [self recordReportEvent:@"bootstrap-handoff-failed-v182"
+            underlayClearReason];
+        [self recordReportEvent:reportEvent
                         details:[terminal copy]
                        terminal:YES];
-        NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-failed-v182 bundle=%@ reason=%@ wasActive=%d underlayRestoreIssued=%d fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 genericDirectPresenterUsed=0 businessMutation=bounded-bootstrap-rollback",
+        NSLog(@"[MeiFlow] small-window evidence stage=%@ bundle=%@ reason=%@ wasActive=%d underlayRestoreIssued=%d fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 genericDirectPresenterUsed=0 businessMutation=%@",
+              logStage,
               bundleIdentifier ?: @"",
               reason ?: @"unknown",
               wasActive,
-              issued);
+              issued,
+              logMutation);
     }];
 }

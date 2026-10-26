@@ -84,7 +84,9 @@ require "$MF_COLD" 'cancelColdBootstrapHandoffWithReason:' "pre-bind cleanup mus
 require "$MF_COLD" 'cancelAnyBootstrapHandoffWithReason:' "all callers need one aggregate cleanup boundary"
 require "$MF_COLD" 'coldBootstrapWorkspaceLaunchIssued = attempted && issued' "launch-issued state must not treat a rejected BOOL as accepted"
 require "$MF_COLD" 'attempted && (!issued || exception != nil)' "Workspace BOOL rejection or exception must fail immediately after issuance"
-require "$MF_COLD" 'cancelBeforeIssuance' "cold cancellation must invalidate a queued launch before its side effect"
+# Audit R11: both cancels run the shared reset in the warm slice, which cancels
+# the issuance gate before the registry reservation.
+require "$MF_COLD" 'resetBootstrapHandoffStateCancellingReservation:' "cold cancellation must run the shared reset, which invalidates a queued launch before its side effect"
 require "$MF_BOOTSTRAP" 'cancelBeforeIssuance' "warm cancellation must invalidate a queued launch before its side effect"
 require "$MF_WORKSPACE_LAUNCH" 'beginIssuance' "queue block must atomically win issuance before calling Workspace"
 require "$MF_WORKSPACE_LAUNCH" 'MFOpenApplicationWithSystemWorkspace(' "only the shared issuance slice may invoke Workspace for Bootstrap"
