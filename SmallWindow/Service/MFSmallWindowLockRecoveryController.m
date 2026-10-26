@@ -1,12 +1,5 @@
 #import "MFSmallWindowLockRecoveryController.h"
 #import "MFSmallWindowInterfaceOrientation.h"
-#import "MFOpenTimeline.h"
-#import "../../Runtime/MFConstants.h"
-#import "Runtime/MFCandidateIdentity.h"
-#import "Runtime/MFVerboseLogging.h"
-#import "Runtime/MFLiveObjects.h"
-#import "Runtime/MFContentLayout.h"
-#import "MFVersion.h"
 #import "Runtime/MFSceneStateBridge.h"
 #import "Runtime/MFCameraAccessState.h"
 #import "Barrage/MFBarrageEventBridge.h"
@@ -18,6 +11,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#include <notify.h>
 #include <float.h>
 #include <math.h>
 #import "MFSmallWindowShellPresenter.h"
@@ -38,9 +32,7 @@
 #import "MFSmallWindowCoordinator.h"
 #import "MFSmallWindowLauncherController.h"
 #import "MFSmallWindowOpenTransaction.h"
-#import "MFSmallWindowOpenRoutePolicy.h"
 #import "MFSmallWindowInstalledOrientationPolicy.h"
-#import "MFSmallWindowNativeLandscapeGeometry.h"
 #import "MFSmallWindowNativeSurfaceReadiness.h"
 #import "MFSmallWindowOrientationGeometry.h"
 #import "MFSmallWindowReportStore.h"
@@ -48,11 +40,9 @@
 #import "MFSmallWindowSessionRegistry.h"
 #import "MFSmallWindowServiceSupport.h"
 #import "MFSmallWindowSurfaceLease.h"
-#import "MFSmallWindowIdentityValidator.h"
 #import "MFSmallWindowWorkspaceIssuanceGate.h"
 #import "MFSceneTaskLifecycleBridge.h"
 #import "../../Runtime/MFSystemLockState.h"
-#import "../../Runtime/MFPreferences.h"
 #import "MFWorkspaceHandoffTransaction.h"
 #import "MFWorkspaceRouteObserver.h"
 #import "MFSmallWindowRouter.h"
