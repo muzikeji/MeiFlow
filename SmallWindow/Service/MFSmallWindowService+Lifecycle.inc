@@ -20,6 +20,8 @@
         service.routerComponent =
             [[MFSmallWindowRouter alloc] initWithMaximumFloatingSessionCount:3];
         service.routerComponent.delegate = service;
+        service.routerComponent.admissionController =
+            [[MFSmallWindowAdmissionController alloc] initWithService:service router:service.routerComponent];
         service.routingComponent.launcherController = [MFSmallWindowLauncherController new];
         service.routingComponent.reportStore = [[MFSmallWindowReportStore alloc]
             initWithCurrentReportPath:MFSmallWindowProductionReportPath

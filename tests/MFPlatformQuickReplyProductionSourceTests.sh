@@ -20,8 +20,9 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
 cat "$MF_HOOK_COORDINATOR" >> "$MF_ADAPTER"
 MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
 MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
-sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+# Audit D14: the service text the pins read is the admission controller (the
+# Router slice), the service, and the internal header both share.
+sh "$MF_TEST_DIR/materialize_service_text.sh" > "$MF_SERVICE"
 MF_SESSION="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
 MF_RETIRED_DATA="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickReplyRetiredData.m"
 MF_PLATFORM="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPlatform.m"

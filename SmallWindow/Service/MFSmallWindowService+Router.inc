@@ -66,7 +66,7 @@
         goal > MFSmallWindowRequestGoalConversationWindow) {
         return NO;
     }
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
     NSString *normalized = [bundleIdentifier
         stringByTrimmingCharactersInSet:
             NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -139,7 +139,7 @@
 - (NSString *)launcherIntentDeferralReason {
     NSAssert(NSThread.isMainThread,
              @"Launcher intent state must be read on the main thread.");
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
     if (root == nil) {
         return @"router-unavailable";
     }
@@ -168,7 +168,7 @@
             (NSString *)reason {
     NSAssert(NSThread.isMainThread,
              @"Launcher intent capture must run on the main thread.");
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
     if (root == nil || bundleIdentifier.length == 0) {
         return;
     }
@@ -201,7 +201,7 @@
 - (void)drainPendingLauncherIntentForReason:(NSString *)reason {
     NSAssert(NSThread.isMainThread,
              @"Launcher intent drain must run on the main thread.");
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
     if (root == nil) {
         return;
     }
@@ -325,7 +325,7 @@
 - (void)schedulePendingLauncherIntentDrainForReason:(NSString *)reason {
     NSAssert(NSThread.isMainThread,
              @"Launcher intent drain scheduling must run on the main thread.");
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
     if (root == nil || root.routingComponent.pendingLauncherIntent == nil ||
         root.routingComponent.pendingLauncherIntentDrainScheduled) {
         return;
@@ -364,7 +364,7 @@
         });
         return;
     }
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
     if (root == nil || bundleIdentifier.length == 0) {
         return;
     }
@@ -451,7 +451,7 @@
         });
         return;
     }
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
     if (bundleIdentifier.length == 0) return;
     root.routingComponent.pendingRoleRequest = nil;
     [root supersedePendingOpenContinuationsWithReason:@"newer-fullscreen-shrink"];
@@ -1607,7 +1607,7 @@
         return;
     }
     MFSmallWindowService *worker = [[MFSmallWindowService alloc]
-        initWorkerWithBundleIdentifier:bundleIdentifier router:self];
+        initWorkerWithBundleIdentifier:bundleIdentifier router:self.rootService];
     record.sessionContext = worker.context;
     record.openTransaction = worker.context.openTransaction;
     record.transitionInFlight = YES;

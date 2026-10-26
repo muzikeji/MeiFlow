@@ -5,6 +5,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 @class MFSmallWindowRouter;
+@class MFSmallWindowAdmissionController;
 @class MFSmallWindowWorker;
 @class MFSmallWindowLauncherController;
 @class MFSmallWindowReportStore;
@@ -37,6 +38,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// registry.  Router transaction queues are introduced here so subsequent
 /// slices can move the existing Service queues without copying their state.
 @interface MFSmallWindowRouter : NSObject
+/// The root admission controller (audit D14): the Router slice as an object.
+@property (nonatomic, strong, nullable) MFSmallWindowAdmissionController *admissionController;
 
 @property (nonatomic, weak, nullable) id<MFSmallWindowRouterWorkerDelegate> delegate;
 @property (nonatomic, assign) BOOL started;

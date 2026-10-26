@@ -8,8 +8,9 @@ MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherContro
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-launcher-intent.XXXXXX)
 MF_ROUTER="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowRouter.h"
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
-sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+# Audit D14: the service text the pins read is the admission controller (the
+# Router slice), the service, and the internal header both share.
+sh "$MF_TEST_DIR/materialize_service_text.sh" > "$MF_SERVICE"
 MF_LOCK="$MF_PROJECT_DIR/Runtime/MFSystemLockState.m"
 MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
 MF_CORNER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m"
@@ -104,8 +105,10 @@ contains "$MF_SERVICE" 'MFSmallWindowResolveOpenRoute(' \
 contains "$MF_SERVICE" 'reason=external-workspace-route' \
     "an external Workspace launch must invalidate retained provenance"
 
+# Audit D14: the admission controller's text comes first, so the slice's
+# definition is the first occurrence (the service's forwarder follows later).
 capture_region=$(method_occurrence_region "$MF_SERVICE" \
-    'capturePendingLauncherIntentForBundleIdentifier:' 2)
+    'capturePendingLauncherIntentForBundleIdentifier:' 1)
 for forbidden in 'openBundleIdentifier:' 'prepareSession' 'SurfaceLeaseBegin' \
     'routeFullscreenShrinkBundleIdentifier:'; do
     if printf '%s\n' "$capture_region" | grep -Fq "$forbidden"; then

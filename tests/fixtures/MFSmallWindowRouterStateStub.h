@@ -35,6 +35,7 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
 
 #define MF_ROUTER_STATE_STUB(ClassName) \
 @interface ClassName (MFRouterStateStub) \
+- (ClassName *)rootService; \
 @property (nonatomic, assign) BOOL transitionInFlight; \
 @property (nonatomic, assign) NSUInteger transitionGeneration; \
 @property (nonatomic, copy) NSString *transitionBundleIdentifier; \
@@ -48,6 +49,7 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
 - (id)workerForBundleIdentifier:(NSString *)bundleIdentifier; \
 @end \
 @implementation ClassName (MFRouterStateStub) \
+- (ClassName *)rootService { return [self routingComponent]; } \
 - (ClassName *)routingComponent { \
     if (!MFRouterStubResponds(self, @"routerMode")) return self; \
     if ([MFRouterStubValue(self, @"routerMode") boolValue]) return self; \

@@ -15,9 +15,9 @@ MF_SERVICE_SOURCE=$(mktemp /private/tmp/mf-small-window-hard-boundary.XXXXXX)
 # D20: the observers and handlers are installed by the composition root.
 MF_COMPOSITION_SOURCE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowComposition.m"
 trap 'rm -f "$MF_SERVICE_SOURCE" "$MF_ENVIRONMENT_HEADER" "$MF_ENVIRONMENT_SOURCE"' EXIT HUP INT TERM
-sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" \
-    > "$MF_SERVICE_SOURCE"
+# Audit D14: the service text the pins read is the admission controller (the
+# Router slice), the service, and the internal header both share.
+sh "$MF_TEST_DIR/materialize_service_text.sh" > "$MF_SERVICE_SOURCE"
 MF_SERVICE_SUPPORT_SOURCE="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowServiceSupport.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_COORDINATOR_SOURCE="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowCoordinator.m"

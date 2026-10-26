@@ -14,8 +14,9 @@ MF_WECHAT="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatLiveDisplayProducer.m"
 MF_DOUYIN="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter.inc"
 MF_SERVICE=$(mktemp /private/tmp/mf-notification-live-v2-service.XXXXXX)
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
-sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+# Audit D14: the service text the pins read is the admission controller (the
+# Router slice), the service, and the internal header both share.
+sh "$MF_TEST_DIR/materialize_service_text.sh" > "$MF_SERVICE"
 
 fail() {
     echo "MFNotificationLiveV2SourceTests failed: $1" >&2

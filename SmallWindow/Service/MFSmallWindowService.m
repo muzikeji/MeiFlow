@@ -88,84 +88,11 @@ static NSString * const MFSmallWindowWeChatBundleIdentifier = MF_NS(MF_BUNDLE_ID
 static NSString * const MFSmallWindowQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);
 static NSString * const MFSmallWindowDouyinBundleIdentifier =
     MF_NS(MF_BUNDLE_ID_DOUYIN);
-static NSTimeInterval const
-    MFSmallWindowNotificationConversationActivationRetryInterval = 0.25;
-static NSUInteger const
-    MFSmallWindowNotificationConversationActivationMaximumAttempts = 48;
-// Covers the App's ready wait (<= 1.5 s) plus its settle deadline (3 s);
-// the contract is spelled out in QuickReply/MFQuickReplyLimits.h (B36).
-static NSTimeInterval const
-    MFSmallWindowNotificationConversationActivationTimeToLive =
-        MFQuickReplyNotificationActivationTimeToLive;
-static NSTimeInterval const MFLauncherIntentMaximumAgeSeconds = 10.0;
-static NSTimeInterval const MFLauncherIntentRecheckInterval = 0.10;
 static NSTimeInterval const MFBootstrapHandoffMaximumDuration = 8.0;
 static NSTimeInterval const MFBootstrapHandoffPollInterval = 0.05;
 static NSTimeInterval const MFBootstrapHandoffReservationDuration = 10.0;
 static NSTimeInterval const
     MFRootActiveSessionIndexPersistCoalescingInterval = 0.05;
-
-static BOOL MFSmallWindowBundleSupportsConversation(
-    NSString *bundleIdentifier
-) {
-    return MFQuickReplyPlatformFromBundleIdentifier(bundleIdentifier) !=
-        MFQuickReplyPlatformUnknown;
-}
-
-static BOOL MFSmallWindowConversationHandleExists(
-    NSString *bundleIdentifier,
-    NSString *opaqueHandle
-) {
-    // Every conversation platform names a notification's conversation by a
-    // one-time challenge (Douyin too since 425).
-    return opaqueHandle.length > 0 &&
-        MFSmallWindowBundleSupportsConversation(bundleIdentifier) &&
-        [MFPlatformQuickReplyTransport
-            notificationIdentityChallengeExists:opaqueHandle
-            bundleIdentifier:bundleIdentifier];
-}
-
-static NSDictionary<NSString *, id> *MFSmallWindowConversationSnapshot(
-    NSString *bundleIdentifier
-) {
-    return [MFPlatformQuickReplyTransport
-        latestSpringBoardSnapshotForBundleIdentifier:bundleIdentifier];
-}
-
-static id MFSmallWindowInstalledApplicationForBundleIdentifier(
-    NSString *bundleIdentifier
-) {
-    Class controllerClass = NSClassFromString(@"SBApplicationController");
-    Method sharedMethod = class_getClassMethod(
-        controllerClass, NSSelectorFromString(@"sharedInstance"));
-    Method lookupMethod = class_getInstanceMethod(
-        controllerClass,
-        NSSelectorFromString(@"applicationWithBundleIdentifier:"));
-    const char *sharedTypes = sharedMethod == NULL ? NULL :
-        method_getTypeEncoding(sharedMethod);
-    const char *lookupTypes = lookupMethod == NULL ? NULL :
-        method_getTypeEncoding(lookupMethod);
-    if (sharedTypes == NULL || lookupTypes == NULL ||
-        sharedTypes[0] != '@' || lookupTypes[0] != '@' ||
-        method_getNumberOfArguments(sharedMethod) != 2 ||
-        method_getNumberOfArguments(lookupMethod) != 3) {
-        return nil;
-    }
-    @try {
-        id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-        id controller = sendObject(
-            controllerClass, NSSelectorFromString(@"sharedInstance"));
-        id (*sendObjectArgument)(id, SEL, id) = (void *)objc_msgSend;
-        return sendObjectArgument(
-            controller,
-            NSSelectorFromString(@"applicationWithBundleIdentifier:"),
-            bundleIdentifier
-        );
-    } @catch (__unused NSException *exception) {
-        return nil;
-    }
-}
-
 
 static NSString *MFSmallWindowNativeLayerSignature(
     NSDictionary<NSString *, id> *sessionSnapshot
@@ -264,425 +191,12 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
     };
 }
 
-@interface MFSmallWindowLockRecoveryWitness : NSObject
-
-@property (nonatomic, weak) MFSmallWindowSessionRecord *record;
-@property (nonatomic, weak) MFSmallWindowService *worker;
-@property (nonatomic, weak) MFSmallWindowSessionContext *context;
-@property (nonatomic, weak) MFSmallWindowCoordinator *coordinator;
-@property (nonatomic, strong) id<MFHostedSceneSession> session;
-@property (nonatomic, assign) MFSmallWindowSessionPresentation presentation;
-@property (nonatomic, copy) NSString *role;
-@property (nonatomic, assign) NSUInteger sequence;
-@property (nonatomic, assign) NSUInteger recordGeneration;
-@property (nonatomic, assign) NSUInteger callbackGeneration;
-@property (nonatomic, copy) NSString *recordIdentifier;
-@property (nonatomic, copy) NSString *sessionIdentifier;
-@property (nonatomic, copy) NSString *sceneToken;
-@property (nonatomic, copy) NSString *handleToken;
-@property (nonatomic, copy) NSString *processToken;
-@property (nonatomic, assign) BOOL visualFrozen;
-
-@end
+#import "MFSmallWindowService+Private.h"
+#import "MFSmallWindowServiceInternal.h"
 
 @implementation MFSmallWindowLockRecoveryWitness
 @end
 
-@interface MFSmallWindowService () <MFSmallWindowRouterWorkerDelegate>
-- (void)reconcileContentLayoutForWorker:(MFSmallWindowService *)worker state:(nullable NSDictionary *)state;
-- (BOOL)isRouterFacade;
-- (BOOL)routerMode;
-- (MFSmallWindowRouter *)routingComponent;
-
-@property (nonatomic, strong, readonly) MFIOS17SceneSessionProvider *sessionProvider;
-@property (nonatomic, strong, nullable, readonly) MFSmallWindowSessionContext *context;
-// Composition objects are the first physical ownership boundary. The
-// Service façade keeps the legacy method surface while these objects own the
-// bundle-local Context/Provider and root typed registry respectively.
-@property (nonatomic, strong, nullable) MFSmallWindowRouter *routerComponent;
-// Worker and its Service façade intentionally retain each other while the
-// typed registry owns the active entry. Router detaches the pair at the end
-// of the current main-loop turn so cleanup code that removes the registry
-// entry can still finish through the façade synchronously.
-@property (nonatomic, strong, nullable) MFSmallWindowWorker *workerComponent;
-
-// The shared instance is only a global router. Every admitted bundle gets an
-// immutable worker whose mutable owner/presentation state lives in `context`.
-// A worker is never rebound to another bundle identifier.
-@property (nonatomic, weak, nullable) MFSmallWindowService *router;
-// Latest user-owned Launcher selection only. Backend owner transactions remain
-// serialized; a newer gesture intentionally replaces an older pending intent.
-- (void)closeActiveWindowWithReason:(NSString *)reason;
-// After a fullscreen hand-over lands: swap the single-layer presenter for the
-// standard whole-Scene presenter (keyboard hosting). One attempt per open.
-- (void)normalizeHandoffPresenterAfterLandingWithReason:(NSString *)reason;
-- (void)performOpenBundleIdentifier:(NSString *)bundleIdentifier
-                         fromSource:(MFSmallWindowRequestSource)source;
-- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
-                        fromSource:(MFSmallWindowRequestSource)source;
-- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
-                        fromSource:(MFSmallWindowRequestSource)source
-            conversationIdentifier:(nullable NSString *)conversationIdentifier;
-- (void)stageNotificationConversationIdentifier:
-    (nullable NSString *)conversationIdentifier
-                                         forWorker:(MFSmallWindowService *)worker;
-- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
-                        fromSource:(MFSmallWindowRequestSource)source
-            conversationIdentifier:(nullable NSString *)conversationIdentifier
-     notificationRequestIdentifier:(nullable NSString *)requestIdentifier;
-- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
-                        fromSource:(MFSmallWindowRequestSource)source
-            conversationIdentifier:(nullable NSString *)conversationIdentifier
-     notificationRequestIdentifier:(nullable NSString *)requestIdentifier
-        operationRequestIdentifier:(nullable NSString *)operationIdentifier;
-- (void)publishNotificationRequestOutcome:(MFSmallWindowRequestOutcome *)outcome;
-- (void)prepareForUserDockSelectionFromWorker:(MFSmallWindowService *)worker;
-- (void)finishNotificationRequestWithIdentifier:(nullable NSString *)identifier
-                                        reason:(NSString *)reason
-                                    superseded:(BOOL)superseded;
-- (void)commitNotificationRequestForWorker:(MFSmallWindowService *)worker;
-- (void)finishNotificationConversationForWorker:(MFSmallWindowService *)worker
-                              requestIdentifier:(NSString *)identifier
-                                        success:(BOOL)success
-                                         reason:(NSString *)reason;
-- (void)attemptNotificationConversationActivationForWorker:
-    (MFSmallWindowService *)worker
-                                           opaqueHandle:(NSString *)opaqueHandle
-                                              generation:(NSUInteger)generation
-                                                 attempt:(NSUInteger)attempt;
-- (void)routeLauncherSelectionBundleIdentifier:(NSString *)bundleIdentifier
-                                      fromSource:(MFSmallWindowRequestSource)source
-                                  miniAnchorSide:(MFSmallWindowMiniAnchorSide)side
-                                 anchorSideValid:(BOOL)anchorSideValid
-                                         attempt:(NSUInteger)attempt;
-- (NSString *)launcherIntentDeferralReason;
-- (void)capturePendingLauncherIntentForBundleIdentifier:
-            (NSString *)bundleIdentifier
-                                              fromSource:
-            (MFSmallWindowRequestSource)source
-                                          miniAnchorSide:
-            (MFSmallWindowMiniAnchorSide)side
-                                         anchorSideValid:
-            (BOOL)anchorSideValid
-                                                  reason:
-            (NSString *)reason;
-- (void)drainPendingLauncherIntentForReason:(NSString *)reason;
-- (void)schedulePendingLauncherIntentDrainForReason:(NSString *)reason;
-- (void)routeFullscreenShrinkBundleIdentifier:(NSString *)bundleIdentifier
-                                   anchorSide:(MFSmallWindowMiniAnchorSide)side;
-- (void)rollbackPendingOpeningDemotionWithReason:(NSString *)reason;
-- (NSArray<NSValue *> *)globalInputExclusionRectsForPresenter:(MFSmallWindowShellPresenter *)presenter;
-- (void)requestRoleChangeForWorker:(MFSmallWindowService *)worker action:(MFSmallWindowRoleAction)action;
-- (BOOL)drainPendingRoleRequest;
-- (NSString *)floatingIntentDeferralReason;
-- (void)supersedePendingOpenContinuationsWithReason:(NSString *)reason;
-- (void)schedulePendingFloatingIntentDrain;
-- (void)executeRoleChangeForWorker:(MFSmallWindowService *)worker action:(MFSmallWindowRoleAction)action replay:(BOOL)replay;
-- (void)performMinimizeActiveWindow;
-- (void)performRestoreMinimizedActiveWindow;
-- (void)performHideActiveWindowAtEdge;
-
-- (void)requestCloseWorker:(MFSmallWindowService *)worker
-                     reason:(NSString *)reason;
-- (void)invalidateWorkerForDestroyedScene:(MFSmallWindowService *)worker
-                               sceneHandle:(id)sceneHandle
-                                     scene:(id)scene;
-- (BOOL)yieldFullscreenCanvasWithEvidence:(NSDictionary *)visual
-                              transaction:(MFWorkspaceHandoffTransaction *)transaction
-                                   reason:(NSString *)reason;
-- (void)handleScenePresenterOwnerObservation:
-    (NSDictionary<NSString *, id> *)observation;
-- (void)beginExternalPresenterTakeoverForWorker:
-        (MFSmallWindowService *)worker
-                                     observation:
-        (NSDictionary<NSString *, id> *)observation;
-- (void)handleSwitcherWindowVisibilityNotification:
-    (NSNotification *)notification;
-- (void)handleSystemAppSwitcherStateDidChangeNotification:
-    (NSNotification *)notification;
-- (void)handleSystemLockStateDidChangeNotification:(NSNotification *)notification;
-- (void)handlePreferencesDidChangeNotification:(NSNotification *)notification;
-- (void)handleLockStateDiagnosticNotification;
-- (void)captureLockStateDiagnosticSequence:(NSUInteger)sequence
-                                sampleIndex:(NSUInteger)sampleIndex;
-- (void)armLockStateRecoveryWitnessForSequence:(NSUInteger)sequence
-                                         record:(MFSmallWindowSessionRecord *)record
-                                         worker:(MFSmallWindowService *)worker
-                                        context:(MFSmallWindowSessionContext *)context
-                                    coordinator:(MFSmallWindowCoordinator *)coordinator
-                                        session:(id<MFHostedSceneSession>)session
-                                sessionSnapshot:(NSDictionary<NSString *, id> *)sessionSnapshot;
-- (void)capturePendingLockStateRecoveryWitnessForSequence:
-            (NSUInteger)sequence
-                                                     record:
-            (MFSmallWindowSessionRecord *)record
-                                                       role:(NSString *)role;
-- (BOOL)advanceToNextLockStateRecoveryWitnessForSequence:
-            (NSUInteger)sequence;
-- (BOOL)promoteNextLockStateRecoveryWitnessForSequence:
-            (NSUInteger)sequence;
-- (void)attemptLockStateRecoveryForSequence:(NSUInteger)sequence
-                         debounceGeneration:(NSUInteger)debounceGeneration
-                               finalAttempt:(BOOL)finalAttempt;
-- (void)finishLockStateRecoveryForSequence:(NSUInteger)sequence
-                                rebindError:(nullable NSError *)rebindError
-                                    attempt:(NSUInteger)attempt;
-- (BOOL)thawLockStateRecoveryVisualForWorker:
-            (nullable MFSmallWindowService *)worker
-                                         reason:(NSString *)reason;
-- (void)clearLockStateRecoveryWitness;
-- (void)reconcileSwitcherVisualOcclusionForReason:(NSString *)reason
-                                          occluded:(BOOL)occluded
-                                             level:(CGFloat)level;
-- (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
-                                           reason:(NSString *)reason;
-- (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
-                                expectedGeneration:(NSUInteger)expectedGeneration
-                                            reason:(NSString *)reason;
-- (BOOL)workerDidCommitFloatingPresentation:(MFSmallWindowService *)worker;
-- (void)worker:(MFSmallWindowService *)worker
-    didReachTerminalEvent:(NSString *)event;
-- (BOOL)demoteRecordToMini:(MFSmallWindowSessionRecord *)record
-                      error:(NSError **)error;
-- (BOOL)exchangeInteractiveRecord:(MFSmallWindowSessionRecord *)interactiveRecord
-                withMountedRecord:(MFSmallWindowSessionRecord *)mountedRecord
- preserveInteractivePendingAnchor:(BOOL)preserveInteractivePendingAnchor
-                         error:(NSError **)error;
-- (void)drainPendingRouterRequest;
-- (BOOL)enqueueLatestPendingOpenRequest:
-    (NSDictionary<NSString *, id> *)request;
-- (void)enqueueCloseForRecord:(MFSmallWindowSessionRecord *)record reason:(NSString *)reason;
-- (BOOL)beginNextPendingRouterClose;
-- (BOOL)synchronizeRecordForWorker:(MFSmallWindowService *)worker
-                        presentation:(MFSmallWindowSessionPresentation)presentation;
-- (BOOL)validateFloatingContractForWorker:(MFSmallWindowService *)worker
-                      expectedPresentation:
-                          (MFSmallWindowSessionPresentation)presentation
-                           requireSettled:(BOOL)requireSettled
-                               diagnostics:
-                          (NSDictionary<NSString *, id> * _Nullable * _Nullable)
-                              diagnostics
-                                      error:(NSError **)error;
-- (BOOL)validateFloatingContractForWorker:(MFSmallWindowService *)worker
-                      expectedPresentation:
-                          (MFSmallWindowSessionPresentation)presentation
-                           requireSettled:(BOOL)requireSettled
-            allowAuthoritativeSurfaceLoss:
-                          (BOOL)allowAuthoritativeSurfaceLoss
-                               diagnostics:
-                          (NSDictionary<NSString *, id> * _Nullable * _Nullable)
-                              diagnostics
-                                      error:(NSError **)error;
-- (BOOL)validateWorkspaceFullContractForWorker:
-            (MFSmallWindowService *)worker
-                                     diagnostics:
-            (NSDictionary<NSString *, id> * _Nullable * _Nullable)diagnostics
-                                           error:(NSError **)error;
-- (void)retireWorkspaceFullRecordToBackgroundTask:
-            (MFSmallWindowSessionRecord *)record
-                                             reason:(NSString *)reason;
-- (void)reconcileWorkspaceFullRecordsForFrontmostBundleIdentifier:
-            (nullable NSString *)frontmostBundleIdentifier
-                                                   resolutionState:
-            (MFFrontmostApplicationResolutionState)resolutionState
-                                                            reason:
-            (NSString *)reason;
-- (void)retireWorkspaceFullRecordsExceptBundleIdentifier:
-            (NSString *)bundleIdentifier
-                                                     reason:
-            (NSString *)reason;
-- (BOOL)prepareTargetForFullscreenWorker:(MFSmallWindowService *)worker
-                                      error:(NSError **)error;
-- (void)cancelPreparedFullscreenForWorker:(MFSmallWindowService *)worker
-                                    reason:(NSString *)reason;
-- (BOOL)validateCallbackContext:(MFSmallWindowSessionContext *)context
-                     generation:(NSUInteger)generation
-                    coordinator:(MFSmallWindowCoordinator *)coordinator;
-- (void)minimizeActiveWindow;
-- (BOOL)restoreLightweightBeforeFloatingCommitForCoordinator:(MFSmallWindowCoordinator *)coordinator;
-- (void)restoreMinimizedActiveWindow;
-- (void)hideActiveWindowAtEdge;
-- (void)enterFullscreen;
-- (void)waitForSurfaceForCoordinator:(MFSmallWindowCoordinator *)coordinator
-                    bundleIdentifier:(NSString *)bundleIdentifier
-                          generation:(NSUInteger)generation
-                           pollIndex:(NSUInteger)pollIndex;
-- (void)scheduleSurfaceReadinessForCoordinator:
-        (MFSmallWindowCoordinator *)coordinator
-                               bundleIdentifier:(NSString *)bundleIdentifier
-                                     generation:(NSUInteger)generation
-                                          delay:(NSTimeInterval)delay;
-- (void)sampleSurfaceTimelineForCoordinator:
-        (MFSmallWindowCoordinator *)coordinator
-                           presenter:(MFSmallWindowShellPresenter *)presenter
-                    bundleIdentifier:(NSString *)bundleIdentifier
-                          generation:(NSUInteger)generation
-                         sampleIndex:(NSUInteger)sampleIndex;
-- (void)beginReportForBundleIdentifier:(NSString *)bundleIdentifier
-                                source:(MFSmallWindowRequestSource)source;
-- (void)persistActiveReportTerminal:(BOOL)terminal;
-- (void)requestRootActiveSessionIndexPersist;
-- (void)persistRootActiveSessionIndex;
-- (void)reconcileKeyboardExternalizationStateForReason:(NSString *)reason;
-- (NSDictionary<NSString *, id> *)rootActiveSessionIndexSnapshot;
-- (NSDictionary<NSString *, id> *)compactActiveSessionEntryForRecord:
-    (MFSmallWindowSessionRecord *)record;
-- (void)recordReportEvent:(NSString *)event
-                  details:(nullable NSDictionary<NSString *, id> *)details
-                 terminal:(BOOL)terminal;
-- (void)recordReportEventDirect:(NSString *)event
-                        details:(nullable NSDictionary<NSString *, id> *)details
-                       terminal:(BOOL)terminal;
-- (void)replacePresenterDirect:(nullable MFSmallWindowShellPresenter *)presenter
-                    inContext:(nullable MFSmallWindowSessionContext *)context;
-- (void)resolveOpenOwnerForBundleIdentifier:(NSString *)bundleIdentifier
-                                  fromSource:(MFSmallWindowRequestSource)source
-                                  generation:(NSUInteger)generation
-                                     attempt:(NSUInteger)attempt;
-- (void)continueOpeningBundleIdentifier:(NSString *)bundleIdentifier
-                              fromSource:(MFSmallWindowRequestSource)source
-                         exactSceneOnly:(BOOL)exactSceneOnly;
-- (void)beginBootstrapHandoffForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                          fromSource:
-        (MFSmallWindowRequestSource)source;
-- (void)scheduleBootstrapHandoffForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                           generation:(NSUInteger)generation
-                                                delay:(NSTimeInterval)delay;
-- (void)pollBootstrapHandoffForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                          generation:(NSUInteger)generation
-                                           pollIndex:(NSUInteger)pollIndex;
-- (void)handleBootstrapHandoffAssignmentSourceOfferForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                                     generation:
-        (NSUInteger)generation
-                                          reservationIdentifier:
-        (NSString *)reservationIdentifier;
-- (void)failBootstrapHandoffForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                              reason:(NSString *)reason
-                                             details:
-        (nullable NSDictionary<NSString *, id> *)details;
-- (BOOL)cancelBootstrapHandoffWithReason:(NSString *)reason;
-- (void)beginColdBootstrapHandoffForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                              fromSource:
-        (MFSmallWindowRequestSource)source;
-- (void)handleColdBootstrapCandidate:
-        (MFSceneSurfaceColdCandidate *)candidate
-                            bundleIdentifier:(NSString *)bundleIdentifier
-                                  generation:(NSUInteger)generation
-                                     attempt:(NSUInteger)attempt;
-- (BOOL)prepareExactBootstrapClaimForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                                scene:(id)scene
-                                               handle:(id)handle
-                                        clientProcess:(id)clientProcess
-                                reservationIdentifier:
-        (NSString *)reservationIdentifier
-                                           fromSource:
-        (MFSmallWindowRequestSource)source
-                                           generation:(NSUInteger)generation;
-- (void)failColdBootstrapHandoffForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                                  reason:(NSString *)reason
-                                                 details:
-        (nullable NSDictionary<NSString *, id> *)details;
-- (BOOL)cancelColdBootstrapHandoffWithReason:(NSString *)reason;
-- (BOOL)cancelAnyBootstrapHandoffWithReason:(NSString *)reason;
-- (void)issueBootstrapWorkspaceOpenForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                                generation:
-        (NSUInteger)generation
-                                     reservationIdentifier:
-        (NSString *)reservationIdentifier
-                                                completion:
-        (void (^)(BOOL attempted,
-                  BOOL issued,
-                  NSTimeInterval duration,
-                  NSException * _Nullable exception))completion;
-- (NSDictionary<NSString *, id> *)bootstrapUnderlaySnapshot;
-- (BOOL)captureBootstrapUnderlayForTargetBundleIdentifier:
-        (NSString *)targetBundleIdentifier
-                                           frontmostState:
-        (MFFrontmostApplicationResolutionState)frontmostState
-                                frontmostBundleIdentifier:
-        (NSString *)frontmostBundleIdentifier
-                                                   details:
-        (NSDictionary<NSString *, id> * _Nullable * _Nullable)details;
-- (void)clearBootstrapUnderlayWithReason:(NSString *)reason;
-- (BOOL)isExpectedBootstrapUnderlayAuthoritativeForFrontmostState:
-        (MFFrontmostApplicationResolutionState)frontmostState
-                                                  bundleIdentifier:
-        (NSString *)frontmostBundleIdentifier
-                                                             details:
-        (NSDictionary<NSString *, id> * _Nullable * _Nullable)details;
-- (BOOL)abortBootstrapUnderlayForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                               reason:(NSString *)reason
-                                              details:
-        (nullable NSDictionary<NSString *, id> *)details;
-- (void)requestExpectedBootstrapUnderlayForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                               completion:
-        (void (^)(BOOL issued,
-                  NSDictionary<NSString *, id> *details))completion;
-- (void)beginBootstrapUnderlayRestorationForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                                   fromSource:
-        (MFSmallWindowRequestSource)source;
-- (void)pollBootstrapUnderlayRestorationForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                              fromSource:
-        (MFSmallWindowRequestSource)source
-                                              generation:(NSUInteger)generation
-                                               pollIndex:(NSUInteger)pollIndex
-                                      consecutiveSamples:
-        (NSUInteger)consecutiveSamples;
-- (void)restoreExpectedUnderlayAfterBootstrapFailureForBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                                        completion:
-        (void (^)(BOOL issued,
-                  NSDictionary<NSString *, id> *details))completion;
-- (void)pollFullscreenOwnerAdoptionForCoordinator:
-        (MFSmallWindowCoordinator *)coordinator
-                                      transaction:
-        (MFWorkspaceHandoffTransaction *)transaction
-                                         pollIndex:(NSUInteger)pollIndex;
-- (void)handleFrontDisplayDidChange:(nullable id)frontDisplay;
-- (void)handleLandscapeWorkspaceExitForReason:(NSString *)reason;
-- (void)handleForegroundDisplayStateDidChangeNotification:
-    (NSNotification *)notification;
-- (void)handleSceneHandle:(id)sceneHandle
-          didDestroyScene:(nullable id)scene;
-- (void)handleWorkspaceRouteObservation:
-    (NSDictionary<NSString *, id> *)observation;
-- (void)finishOpenTransactionWithFailureReason:(NSString *)reason;
-- (void)restoreFullscreenAfterFloatingOpenFailureForBundleIdentifier:
-    (NSString *)bundleIdentifier
-                                                        reason:
-    (NSString *)reason
-                                                    completion:
-    (void (^ _Nullable)(NSDictionary<NSString *, id> *result))completion;
-- (void)abortFloatingOpenForCoordinator:
-        (nullable MFSmallWindowCoordinator *)coordinator
-                         bundleIdentifier:(NSString *)bundleIdentifier
-                                    reason:(NSString *)reason
-                                   details:
-        (nullable NSDictionary<NSString *, id> *)details
-                         restoreFullscreen:(BOOL)restoreFullscreen;
-- (void)beginKeepAliveCloseForCoordinator:
-        (MFSmallWindowCoordinator *)coordinator
-                                  session:
-        (id<MFHostedSceneSession>)session
-                                   reason:(NSString *)reason;
-- (void)preserveCurrentWorkspaceForKeepAliveCloseBundleIdentifier:
-        (NSString *)bundleIdentifier
-                                                            record:
-        (nullable MFSmallWindowSessionRecord *)record;
-@end
 
 @implementation MFSmallWindowService
 
@@ -783,7 +297,224 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 #include "MFSmallWindowService+Lifecycle.inc"
 #include "MFSmallWindowService+OpenFailure.inc"
 #include "MFSmallWindowService+NotificationOutcome.inc"
-#include "MFSmallWindowService+Router.inc"
+// Audit D14: the Router slice lives in MFSmallWindowAdmissionController. The
+// public entry points and the slice selectors other slices call stay here as
+// one-line forwarders, guarded exactly as the slice guarded them.
+- (MFSmallWindowAdmissionController *)admissionController {
+    return self.routingComponent.admissionController;
+}
+
+- (MFSmallWindowService *)rootService {
+    return self.routerMode ? self : self.router;
+}
+
+- (void)openBundleIdentifier:(NSString *)bundleIdentifier
+                  fromSource:(MFSmallWindowRequestSource)source {
+    if (!self.routerMode) {
+        [self performOpenBundleIdentifier:bundleIdentifier fromSource:source];
+        return;
+    }
+    [self.admissionController openBundleIdentifier:bundleIdentifier fromSource:source];
+}
+
+- (BOOL)openNotificationBundleIdentifierIfAdmissible:
+        (NSString *)bundleIdentifier {
+    return [self.admissionController openNotificationBundleIdentifierIfAdmissible:bundleIdentifier];
+}
+
+- (BOOL)openNotificationBundleIdentifierIfAdmissible:
+        (NSString *)bundleIdentifier
+                             conversationIdentifier:
+        (NSString *)conversationIdentifier {
+    return [self.admissionController openNotificationBundleIdentifierIfAdmissible:bundleIdentifier conversationIdentifier:conversationIdentifier];
+}
+
+- (BOOL)openNotificationBundleIdentifierIfAdmissible:
+        (NSString *)bundleIdentifier
+                             conversationIdentifier:
+        (NSString *)conversationIdentifier
+                                               goal:(MFSmallWindowRequestGoal)goal
+                                     outcomeHandler:
+        (void (^)(NSDictionary<NSString *, id> *snapshot))outcomeHandler {
+    return [self.admissionController openNotificationBundleIdentifierIfAdmissible:bundleIdentifier conversationIdentifier:conversationIdentifier goal:goal outcomeHandler:outcomeHandler];
+}
+
+- (BOOL)openBarrageBundleIdentifierIfAdmissible:
+        (NSString *)bundleIdentifier
+                    conversationIdentifier:
+        (NSString *)conversationIdentifier
+                                      goal:(MFSmallWindowRequestGoal)goal
+                            outcomeHandler:
+        (void (^)(NSDictionary<NSString *, id> *snapshot))outcomeHandler {
+    return [self.admissionController openBarrageBundleIdentifierIfAdmissible:bundleIdentifier conversationIdentifier:conversationIdentifier goal:goal outcomeHandler:outcomeHandler];
+}
+
+- (BOOL)admitApplicationBundleIdentifier:(NSString *)bundleIdentifier
+                  conversationIdentifier:(NSString *)conversationIdentifier
+                                    goal:(MFSmallWindowRequestGoal)goal
+                                  source:(MFSmallWindowRequestSource)source
+                          outcomeHandler:(void (^)(NSDictionary *snapshot))outcomeHandler {
+    return [self.admissionController admitApplicationBundleIdentifier:bundleIdentifier conversationIdentifier:conversationIdentifier goal:goal source:source outcomeHandler:outcomeHandler];
+}
+
+- (void)supersedePendingOpenContinuationsWithReason:(NSString *)reason {
+    [self.admissionController supersedePendingOpenContinuationsWithReason:reason];
+}
+
+- (NSString *)launcherIntentDeferralReason {
+    return [self.admissionController launcherIntentDeferralReason];
+}
+
+- (void)capturePendingLauncherIntentForBundleIdentifier:
+            (NSString *)bundleIdentifier
+                                              fromSource:
+            (MFSmallWindowRequestSource)source
+                                          miniAnchorSide:
+            (MFSmallWindowMiniAnchorSide)side
+                                         anchorSideValid:
+            (BOOL)anchorSideValid
+                                                  reason:
+            (NSString *)reason {
+    [self.admissionController capturePendingLauncherIntentForBundleIdentifier:bundleIdentifier fromSource:source miniAnchorSide:side anchorSideValid:anchorSideValid reason:reason];
+}
+
+- (void)drainPendingLauncherIntentForReason:(NSString *)reason {
+    [self.admissionController drainPendingLauncherIntentForReason:reason];
+}
+
+- (void)schedulePendingLauncherIntentDrainForReason:(NSString *)reason {
+    [self.admissionController schedulePendingLauncherIntentDrainForReason:reason];
+}
+
+- (void)routeLauncherSelectionBundleIdentifier:(NSString *)bundleIdentifier
+                                      fromSource:(MFSmallWindowRequestSource)source
+                                  miniAnchorSide:(MFSmallWindowMiniAnchorSide)side
+                                 anchorSideValid:(BOOL)anchorSideValid
+                                         attempt:(NSUInteger)attempt {
+    [self.admissionController routeLauncherSelectionBundleIdentifier:bundleIdentifier fromSource:source miniAnchorSide:side anchorSideValid:anchorSideValid attempt:attempt];
+}
+
+- (void)shrinkFullscreenBundleIdentifier:(NSString *)bundleIdentifier
+                         toMiniAnchorSide:(MFSmallWindowMiniAnchorSide)side {
+    [self.admissionController shrinkFullscreenBundleIdentifier:bundleIdentifier toMiniAnchorSide:side];
+}
+
+- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:
+        (NSString *)bundleIdentifier anchorSide:(MFSmallWindowMiniAnchorSide)side {
+    return [self.admissionController fullscreenShrinkPendingRequestForBundleIdentifier:bundleIdentifier anchorSide:side];
+}
+
+- (void)routeFullscreenShrinkBundleIdentifier:(NSString *)bundleIdentifier
+                                   anchorSide:(MFSmallWindowMiniAnchorSide)side {
+    if (!self.routerMode) return;
+    [self.admissionController routeFullscreenShrinkBundleIdentifier:bundleIdentifier anchorSide:side];
+}
+
+- (BOOL)demoteRecordToMini:(MFSmallWindowSessionRecord *)record
+                      error:(NSError **)error {
+    return [self.admissionController demoteRecordToMini:record error:error];
+}
+
+- (BOOL)exchangeInteractiveRecord:(MFSmallWindowSessionRecord *)interactiveRecord
+                withMountedRecord:(MFSmallWindowSessionRecord *)mountedRecord
+ preserveInteractivePendingAnchor:(BOOL)preserveInteractivePendingAnchor
+                         error:(NSError **)error {
+    return [self.admissionController exchangeInteractiveRecord:interactiveRecord withMountedRecord:mountedRecord preserveInteractivePendingAnchor:preserveInteractivePendingAnchor error:error];
+}
+
+- (void)stageNotificationConversationIdentifier:
+        (NSString *)conversationIdentifier
+                                         forWorker:
+        (MFSmallWindowService *)worker {
+    if (!self.routerMode) return;
+    [self.admissionController stageNotificationConversationIdentifier:conversationIdentifier forWorker:worker];
+}
+
+- (void)attemptNotificationConversationActivationForWorker:
+        (MFSmallWindowService *)worker
+                                               opaqueHandle:
+        (NSString *)opaqueHandle
+                                                  generation:
+        (NSUInteger)generation
+                                                     attempt:
+        (NSUInteger)attempt {
+    [self.admissionController attemptNotificationConversationActivationForWorker:worker opaqueHandle:opaqueHandle generation:generation attempt:attempt];
+}
+
+- (void)scheduleNotificationConversationRetryForWorker:(MFSmallWindowService *)worker
+                                           opaqueHandle:(NSString *)opaqueHandle
+                                             generation:(NSUInteger)generation
+                                                attempt:(NSUInteger)attempt {
+    [self.admissionController scheduleNotificationConversationRetryForWorker:worker opaqueHandle:opaqueHandle generation:generation attempt:attempt];
+}
+
+- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
+                        fromSource:(MFSmallWindowRequestSource)source {
+    [self.admissionController routeOpenBundleIdentifier:bundleIdentifier fromSource:source];
+}
+
+- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
+                        fromSource:(MFSmallWindowRequestSource)source
+            conversationIdentifier:(NSString *)conversationIdentifier {
+    [self.admissionController routeOpenBundleIdentifier:bundleIdentifier fromSource:source conversationIdentifier:conversationIdentifier];
+}
+
+- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
+                        fromSource:(MFSmallWindowRequestSource)source
+            conversationIdentifier:(NSString *)conversationIdentifier
+     notificationRequestIdentifier:(NSString *)requestIdentifier {
+    [self.admissionController routeOpenBundleIdentifier:bundleIdentifier fromSource:source conversationIdentifier:conversationIdentifier notificationRequestIdentifier:requestIdentifier];
+}
+
+- (void)routeOpenBundleIdentifier:(NSString *)bundleIdentifier
+                        fromSource:(MFSmallWindowRequestSource)source
+            conversationIdentifier:(NSString *)conversationIdentifier
+     notificationRequestIdentifier:(NSString *)requestIdentifier
+        operationRequestIdentifier:(NSString *)operationIdentifier {
+    [self.admissionController routeOpenBundleIdentifier:bundleIdentifier fromSource:source conversationIdentifier:conversationIdentifier notificationRequestIdentifier:requestIdentifier operationRequestIdentifier:operationIdentifier];
+}
+
+- (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
+                                           reason:(NSString *)reason {
+    [self.admissionController finishRouterTransitionForBundleIdentifier:bundleIdentifier reason:reason];
+}
+
+- (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
+                                expectedGeneration:(NSUInteger)expectedGeneration
+                                            reason:(NSString *)reason {
+    if (!self.routerMode) return;
+    [self.admissionController finishRouterTransitionForBundleIdentifier:bundleIdentifier expectedGeneration:expectedGeneration reason:reason];
+}
+
+- (void)rollbackPendingOpeningDemotionWithReason:(NSString *)reason {
+    [self.admissionController rollbackPendingOpeningDemotionWithReason:reason];
+}
+
+- (void)drainPendingRouterRequest {
+    [self.admissionController drainPendingRouterRequest];
+}
+
+- (BOOL)enqueueLatestPendingOpenRequest:
+        (NSDictionary<NSString *, id> *)request {
+    if (!self.routerMode) return NO;
+    return [self.admissionController enqueueLatestPendingOpenRequest:request];
+}
+
+- (void)enqueueCloseForRecord:(MFSmallWindowSessionRecord *)record reason:(NSString *)reason {
+    if (!self.routerMode) return;
+    [self.admissionController enqueueCloseForRecord:record reason:reason];
+}
+
+- (BOOL)beginNextPendingRouterClose {
+    return [self.admissionController beginNextPendingRouterClose];
+}
+
+- (void)requestCloseWorker:(MFSmallWindowService *)worker
+                     reason:(NSString *)reason {
+    if (!self.routerMode) return;
+    [self.admissionController requestCloseWorker:worker reason:reason];
+}
+
 #include "MFSmallWindowService+NativeApplication.inc"
 #include "MFSmallWindowService+ExternalHandoff.inc"
 #include "MFSmallWindowService+RoleContracts.inc"

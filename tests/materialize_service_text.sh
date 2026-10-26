@@ -1,0 +1,17 @@
+#!/bin/sh
+# The small-window service as one text for the source guards (audit D14,
+# 2026-10-26). The admission controller comes first: it compiles the Router
+# slice, and a guard that slices the first method of a selector must see the
+# slice body, not the service's one-line forwarder. Then the service with its
+# slices, then the internal header both units share (the constants and
+# helpers the Router slice used from the service file).
+set -eu
+
+MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+MF_SERVICE_DIR=$(dirname "$MF_TEST_DIR")/SmallWindow/Service
+
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_SERVICE_DIR/MFSmallWindowAdmissionController.m"
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_SERVICE_DIR/MFSmallWindowService.m"
+cat "$MF_SERVICE_DIR/MFSmallWindowServiceInternal.h"

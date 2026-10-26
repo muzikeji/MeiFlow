@@ -37,7 +37,6 @@ for include_name in \
     MFSmallWindowService+Reporting.inc \
     MFSmallWindowService+Lifecycle.inc \
     MFSmallWindowService+OpenFailure.inc \
-    MFSmallWindowService+Router.inc \
     MFSmallWindowService+ExternalHandoff.inc \
     MFSmallWindowService+RoleContracts.inc \
     MFSmallWindowService+OpenPipeline.inc \
@@ -46,6 +45,10 @@ for include_name in \
     MFSmallWindowService+Close.inc; do
     require_include "$MF_SERVICE_ROOT" "$include_name"
 done
+# Audit D14: the Router slice is compiled into the admission controller, which
+# the Router owns; the service keeps one-line forwarders to it.
+require_include "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowAdmissionController.m" \
+    "MFSmallWindowService+Router.inc"
 
 [ "$(wc -l < "$MF_PLATFORM_ROOT")" -lt 3000 ] ||
     fail 'platform composition root regrew platform responsibility bodies'

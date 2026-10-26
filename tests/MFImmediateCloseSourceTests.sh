@@ -14,8 +14,9 @@ MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowOverlayState.m"
 MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-immediate-close.XXXXXX)
 trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
-sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+# Audit D14: the service text the pins read is the admission controller (the
+# Router slice), the service, and the internal header both share.
+sh "$MF_TEST_DIR/materialize_service_text.sh" > "$MF_SERVICE"
 MF_SCENE_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
 MF_BACKGROUND_TRANSITION="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneSystemBackgroundTransition.m"
 

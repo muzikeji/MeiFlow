@@ -9,7 +9,9 @@ MF_RUNTIME="$MF_ROOT/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 MF_ROUTER="$MF_ROOT/QuickReply/WeChat/MFWeChatSourceRelativeRouter.m"
 MF_PRODUCER="$MF_ROOT/QuickReply/WeChat/MFWeChatLiveDisplayProducer.m"
 MF_OUTCOME="$MF_ROOT/SmallWindow/Service/MFSmallWindowService+NotificationOutcome.inc"
-MF_SERVICE="$MF_ROOT/SmallWindow/Service/MFSmallWindowService.m"
+# Audit D14: the shared deadline constant lives in the internal header the
+# service and its admission controller share.
+MF_SERVICE_INTERNAL="$MF_ROOT/SmallWindow/Service/MFSmallWindowServiceInternal.h"
 
 fail() {
     echo "FAIL notification conversation rule: $1" >&2
@@ -63,7 +65,7 @@ grep -q 'event=already-current pushOtherInvoked=0' "$MF_ROUTER" ||
     fail "WeChat must confirm a target chat that is already on screen without pushing it again"
 grep -q 'event=return-context-dropped' "$MF_ROUTER" ||
     fail "a stale WeChat return context must be dropped instead of refusing the route"
-grep -q 'MFQuickReplyNotificationActivationTimeToLive;' "$MF_SERVICE" ||
+grep -q 'MFQuickReplyNotificationActivationTimeToLive;' "$MF_SERVICE_INTERNAL" ||
     fail "SpringBoard activation TTL must come from the shared deadline contract"
 MF_LIMITS="$MF_ROOT/QuickReply/Shared/MFQuickReplyLimits.h"
 grep -q '#define MFQuickReplyActivationSettleSeconds 3.0' "$MF_LIMITS" &&

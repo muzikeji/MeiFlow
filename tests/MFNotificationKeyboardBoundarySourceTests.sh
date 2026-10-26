@@ -9,8 +9,9 @@ MF_LOCK_STATE="$MF_PROJECT_DIR/Runtime/MFSystemLockState.m"
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-notification-keyboard.XXXXXX)
 MF_REACQUIRE_REGION=$(mktemp /private/tmp/mf-keyboard-reacquire-region.XXXXXX)
 trap 'rm -f "$MF_SERVICE" "$MF_REACQUIRE_REGION"' EXIT HUP INT TERM
-sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+# Audit D14: the service text the pins read is the admission controller (the
+# Router slice), the service, and the internal header both share.
+sh "$MF_TEST_DIR/materialize_service_text.sh" > "$MF_SERVICE"
 MF_BRIDGE="$MF_PROJECT_DIR/Runtime/MFInterprocessBridgeCore.m"
 MF_KEYBOARD_STATE_BRIDGE="$MF_PROJECT_DIR/Runtime/MFKeyboardStateBridge.m"
 MF_KEYBOARD_CLIENT="$MF_PROJECT_DIR/Runtime/MFKeyboardClientRuntime.m"
