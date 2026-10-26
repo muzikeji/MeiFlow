@@ -1,4 +1,5 @@
 #import "MFWeChatSessionInventory.h"
+#import "../../Runtime/MFPrivateABI.h"
 #import "../../Runtime/MFVerboseLogging.h"
 #import "../Shared/MFABICapabilityResolver.h"
 #import "../Shared/MFABIContractMetadata.h"
@@ -101,15 +102,6 @@ static BOOL MFInventoryProcessStillLaunching(void) {
     UIApplication *application = UIApplication.sharedApplication;
     return application == nil ||
         application.applicationState == UIApplicationStateInactive;
-}
-
-static const void *MFInventoryNormalizedIMP(IMP implementation) {
-#if __has_feature(ptrauth_calls)
-    return ptrauth_strip((const void *)implementation,
-                         ptrauth_key_function_pointer);
-#else
-    return (const void *)implementation;
-#endif
 }
 
 static BOOL MFInventoryClassBelongsToFamily(Class runtimeClass,
@@ -407,18 +399,11 @@ static void MFInventoryEmitSessionInfoABIMetadata(Class runtimeClass) {
         SEL selector = method_getName(method);
         const char *types = method_getTypeEncoding(method);
         IMP implementation = method_getImplementation(method);
-        const void *normalized = implementation == NULL ? NULL :
-            MFInventoryNormalizedIMP(implementation);
-        Dl_info imageInfo = {0};
-        BOOL locationKnown = normalized != NULL &&
-            dladdr(normalized, &imageInfo) != 0 &&
-            imageInfo.dli_fname != NULL && imageInfo.dli_fbase != NULL &&
-            (uintptr_t)normalized >= (uintptr_t)imageInfo.dli_fbase;
-        NSString *image = locationKnown ?
-            ([NSString stringWithUTF8String:imageInfo.dli_fname]
-                .lastPathComponent ?: @"unknown") : @"unknown";
-        uintptr_t offset = locationKnown ?
-            (uintptr_t)normalized - (uintptr_t)imageInfo.dli_fbase : 0;
+        NSString *image = @"unknown";
+        uintptr_t offset = 0;
+        BOOL locationKnown =
+            MFPrivateABIImageLocation(implementation, &image, &offset);
+        image = image ?: @"unknown";
         NSString *selectorName = selector == NULL ? @"unknown" :
             (NSStringFromSelector(selector) ?: @"unknown");
         NSString *typeString = types == NULL ? @"unknown" :
@@ -532,18 +517,11 @@ static void MFInventoryEmitContactNicknameABIMetadata(Class runtimeClass) {
             }
             const char *types = method_getTypeEncoding(method);
             IMP implementation = method_getImplementation(method);
-            const void *normalized = implementation == NULL ? NULL :
-                MFInventoryNormalizedIMP(implementation);
-            Dl_info imageInfo = {0};
-            BOOL locationKnown = normalized != NULL &&
-                dladdr(normalized, &imageInfo) != 0 &&
-                imageInfo.dli_fname != NULL && imageInfo.dli_fbase != NULL &&
-                (uintptr_t)normalized >= (uintptr_t)imageInfo.dli_fbase;
-            NSString *image = locationKnown ?
-                ([NSString stringWithUTF8String:imageInfo.dli_fname]
-                    .lastPathComponent ?: @"unknown") : @"unknown";
-            uintptr_t offset = locationKnown ?
-                (uintptr_t)normalized - (uintptr_t)imageInfo.dli_fbase : 0;
+            NSString *image = @"unknown";
+            uintptr_t offset = 0;
+            BOOL locationKnown =
+                MFPrivateABIImageLocation(implementation, &image, &offset);
+            image = image ?: @"unknown";
             [methodRows addObject:@{
                 @"selector": selectorName,
                 @"types": types == NULL ? @"unknown" :

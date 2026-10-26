@@ -2,6 +2,10 @@
 #import <Foundation/Foundation.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#include <dlfcn.h>
+#if __has_feature(ptrauth_calls)
+#include <ptrauth.h>
+#endif
 
 // One place for the two things every private-ABI touch point used to carry
 // its own copy of (2026-10-21 audit D17 / R22 / R3):
@@ -355,6 +359,41 @@ static inline BOOL MFPrivateABIDoubleGetter(id object, NSString *selectorName,
     } @catch (__unused NSException *exception) {
         return NO;
     }
+}
+
+// Where an implementation lives (audit R16): the IMP with its pointer
+// authentication stripped, and the image that contains it with the offset
+// from that image's base. `imageNameOut` receives the image's last path
+// component; when the lookup fails it stays untouched, `offsetOut` stays 0
+// and the result is NO.
+static inline const void *MFPrivateABINormalizedIMP(IMP implementation) {
+#if __has_feature(ptrauth_calls)
+    return ptrauth_strip((const void *)implementation,
+                         ptrauth_key_function_pointer);
+#else
+    return (const void *)implementation;
+#endif
+}
+
+static inline BOOL MFPrivateABIImageLocation(IMP implementation,
+                                             NSString **imageNameOut,
+                                             uintptr_t *offsetOut) {
+    const void *normalized = implementation == NULL ? NULL :
+        MFPrivateABINormalizedIMP(implementation);
+    Dl_info imageInfo = {0};
+    BOOL locationKnown = normalized != NULL &&
+        dladdr(normalized, &imageInfo) != 0 &&
+        imageInfo.dli_fname != NULL && imageInfo.dli_fbase != NULL &&
+        (uintptr_t)normalized >= (uintptr_t)imageInfo.dli_fbase;
+    if (offsetOut != NULL) {
+        *offsetOut = locationKnown ?
+            (uintptr_t)normalized - (uintptr_t)imageInfo.dli_fbase : 0;
+    }
+    if (locationKnown && imageNameOut != NULL) {
+        *imageNameOut = [NSString stringWithUTF8String:imageInfo.dli_fname]
+            .lastPathComponent;
+    }
+    return locationKnown;
 }
 
 // The hook installer (R3): the SDK's declaration when substrate.h is

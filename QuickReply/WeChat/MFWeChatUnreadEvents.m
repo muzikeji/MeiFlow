@@ -72,15 +72,6 @@ static Class MFUnreadDirectMethodOwner(Class cls, SEL selector) {
     return Nil;
 }
 
-static const void *MFUnreadNormalizedIMP(IMP implementation) {
-#if __has_feature(ptrauth_calls)
-    return ptrauth_strip((const void *)implementation,
-                         ptrauth_key_function_pointer);
-#else
-    return (const void *)implementation;
-#endif
-}
-
 static BOOL MFUnreadMethodContract(Class cls,
                                    SEL selector,
                                    const char *expectedTypes,
@@ -94,16 +85,10 @@ static BOOL MFUnreadMethodContract(Class cls,
         method_getImplementation(method);
     Class owner = method == NULL ? Nil :
         MFUnreadDirectMethodOwner(cls, selector);
-    const void *normalized = implementation == NULL ? NULL :
-        MFUnreadNormalizedIMP(implementation);
-    Dl_info imageInfo = {0};
-    BOOL locationKnown = normalized != NULL &&
-        dladdr(normalized, &imageInfo) != 0 &&
-        imageInfo.dli_fname != NULL && imageInfo.dli_fbase != NULL &&
-        (uintptr_t)normalized >= (uintptr_t)imageInfo.dli_fbase;
-    NSString *image = locationKnown ?
-        [NSString stringWithUTF8String:imageInfo.dli_fname].lastPathComponent :
-        @"";
+    NSString *image = @"";
+    BOOL locationKnown = MFPrivateABIImageLocation(implementation, &image, NULL);
+    (void)locationKnown;
+    image = image ?: @"";
     (void)expectedOffset;
     BOOL accepted = cls != Nil && method != NULL && types != NULL &&
         strcmp(types, expectedTypes) == 0 &&
