@@ -27,7 +27,7 @@ contains "$CONTROLLER" 'if (self.tapHandler != nil) self.tapHandler(event);' 'th
 contains "$CONTROLLER" 'barrage event=tap id=%@ section=%@ handler=%d' 'the tap log carries identifiers only'
 contains "$CLIENT" 'requestOpenForEventIdentifier:event.eventIdentifier' 'the client forwards the event identifier'
 # Bridge: bounded, validated, eligibility-checked, main-thread handler.
-contains "$BRIDGE" 'static const CFIndex MFBridgeBarrageOpenMessageID = 8;' 'dedicated message id'
+contains "$BRIDGE" 'MFBridgeBarrageOpenMessageID = 8,' 'dedicated message id'
 contains "$BRIDGE" 'CFDataGetLength(data) > MFBridgeMaximumBarrageOpenPayloadBytes) return NULL;' 'payload is bounded'
 contains "$BRIDGE" 'BOOL eligible = request != nil && MFBridgeBarrageAllowed(request[@"bundleIdentifier"]);' 'the sender must be the eligible fullscreen App'
 contains "$BRIDGE" 'if (age > MFBridgeBarrageOpenMaximumAgeSeconds || age < -MFBridgeBarrageOpenMaximumAgeSeconds) return nil;' 'stale requests are dropped'
