@@ -12,7 +12,7 @@
 }
 
 - (NSString *)floatingIntentDeferralReason {
-    if (self.routingComponent.transitionInFlight) return @"router-transition";
+    if (self.admissionController.transitionInFlight) return @"router-transition";
     if ([self hasPendingSceneDestructionCleanup]) return @"scene-destruction-cleanup";
     return [self floatingEnvironmentDeferralReason];
 }
@@ -28,17 +28,17 @@
 }
 
 - (void)schedulePendingFloatingIntentDrain {
-    if (!self.routerMode || (self.routingComponent.pendingRoleRequest == nil && self.routingComponent.pendingOpenRequests.count == 0) ||
-        self.routingComponent.pendingFloatingIntentDrainScheduled) return;
-    self.routingComponent.pendingFloatingIntentDrainScheduled = YES;
+    if (!self.routerMode || (self.admissionController.pendingRoleRequest == nil && self.admissionController.pendingOpenRequests.count == 0) ||
+        self.admissionController.pendingFloatingIntentDrainScheduled) return;
+    self.admissionController.pendingFloatingIntentDrainScheduled = YES;
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         __strong typeof(weakSelf) self = weakSelf;
         if (self == nil) return;
-        self.routingComponent.pendingFloatingIntentDrainScheduled = NO;
+        self.admissionController.pendingFloatingIntentDrainScheduled = NO;
         // Read the latest request at execution time, after UIKit's observer
         // stack has unwound. Required close cleanup keeps its queue priority.
-        if (self.routingComponent.pendingRoleRequest != nil || self.routingComponent.pendingOpenRequests.count > 0)
+        if (self.admissionController.pendingRoleRequest != nil || self.admissionController.pendingOpenRequests.count > 0)
             [self drainPendingRouterRequest];
     });
 }
@@ -70,11 +70,11 @@
     };
     if ([self floatingIntentDeferralReason].length > 0) {
         NSMutableDictionary *queued = [request mutableCopy];
-        if (self.routingComponent.pendingRoleRequest[@"retiringContextIdentifier"] != nil) {
+        if (self.admissionController.pendingRoleRequest[@"retiringContextIdentifier"] != nil) {
             queued[@"retiringContextIdentifier"] =
-                self.routingComponent.pendingRoleRequest[@"retiringContextIdentifier"];
+                self.admissionController.pendingRoleRequest[@"retiringContextIdentifier"];
         }
-        self.routingComponent.pendingRoleRequest = queued;
+        self.admissionController.pendingRoleRequest = queued;
         // Cancellation may finish old cleanup and drain synchronously. The
         // replacement role must already own its queue position.
         for (MFSmallWindowService *owner in self.routingComponent.serviceFacadeWorkersSnapshot) {
@@ -83,7 +83,7 @@
         }
         return;
     }
-    self.routingComponent.pendingRoleRequest = nil;
+    self.admissionController.pendingRoleRequest = nil;
     MFSmallWindowRoleChangePlan *plan = [self.routingComponent.sessionRegistry roleChangePlanForRecord:record action:action];
     if (plan.kind == MFSmallWindowRoleChangeRejected) return;
     if (plan.kind == MFSmallWindowRoleChangeRetireThenMove) {
@@ -91,7 +91,7 @@
         if (victim == nil || victim.context != plan.otherRecord.sessionContext) return;
         NSMutableDictionary *pending = [request mutableCopy];
         pending[@"retiringContextIdentifier"] = victim.context.contextIdentifier;
-        self.routingComponent.pendingRoleRequest = pending;
+        self.admissionController.pendingRoleRequest = pending;
         // Existing close-preserving-task path removes only the old floating role.
         // It never activates a historical underlay or parks another App at Edge.
         [self requestCloseWorker:victim reason:@"role-slot-replaced-to-background"];
@@ -103,12 +103,12 @@
         [worker enterFullscreen];
         return;
     }
-    self.routingComponent.transitionInFlight = YES;
-    self.routingComponent.transitionBundleIdentifier = record.bundleIdentifier;
-    self.routingComponent.transitionGeneration += 1;
-    NSUInteger roleGeneration = self.routingComponent.transitionGeneration;
+    self.admissionController.transitionInFlight = YES;
+    self.admissionController.transitionBundleIdentifier = record.bundleIdentifier;
+    self.admissionController.transitionGeneration += 1;
+    NSUInteger roleGeneration = self.admissionController.transitionGeneration;
     BOOL succeeded = NO;
-    self.routingComponent.transitionRequiresGeneration = NO;
+    self.admissionController.transitionRequiresGeneration = NO;
     [self.routingComponent.launcherController setInputSuppressedForTransition:YES];
     [self reconcileKeyboardExternalizationStateForReason:@"role-intent-started"];
     if (plan.kind == MFSmallWindowRoleChangeExchange) {
@@ -138,8 +138,8 @@
     }
     // Native owner operations inside failure cleanup may have queued work;
     // only release this exact synchronous role transaction.
-    if (self.routingComponent.transitionInFlight && self.routingComponent.transitionGeneration == roleGeneration &&
-        [self.routingComponent.transitionBundleIdentifier isEqualToString:record.bundleIdentifier]) {
+    if (self.admissionController.transitionInFlight && self.admissionController.transitionGeneration == roleGeneration &&
+        [self.admissionController.transitionBundleIdentifier isEqualToString:record.bundleIdentifier]) {
         [self finishRouterTransitionForBundleIdentifier:record.bundleIdentifier reason:succeeded ? @"role-intent-completed" : @"role-intent-failed"];
     }
 }
@@ -149,19 +149,19 @@
 }
 
 - (BOOL)drainPendingRoleRequest {
-    if (self.routingComponent.pendingRoleRequest == nil) return NO;
+    if (self.admissionController.pendingRoleRequest == nil) return NO;
     // A deferred user intent still owns this queue position. Later public
     // intents explicitly supersede it; internal replay cannot jump ahead.
     if ([self floatingIntentDeferralReason].length > 0) return YES;
-    NSDictionary *request = self.routingComponent.pendingRoleRequest;
-    self.routingComponent.pendingRoleRequest = nil;
+    NSDictionary *request = self.admissionController.pendingRoleRequest;
+    self.admissionController.pendingRoleRequest = nil;
     MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:request[@"bundleIdentifier"]];
     MFSmallWindowSessionRecord *record = [self.routingComponent.sessionRegistry recordForBundleIdentifier:request[@"bundleIdentifier"]];
     if (worker == nil || record == nil || record.sessionContext != worker.context ||
         ![record.recordIdentifier isEqualToString:request[@"recordIdentifier"]] ||
         ![worker.context.contextIdentifier isEqualToString:request[@"contextIdentifier"]]) return NO;
     [self executeRoleChangeForWorker:worker action:[request[@"action"] unsignedIntegerValue] replay:YES];
-    return self.routingComponent.transitionInFlight;
+    return self.admissionController.transitionInFlight;
 }
 
 - (NSArray<NSValue *> *)globalInputExclusionRectsForPresenter:(MFSmallWindowShellPresenter *)presenter {

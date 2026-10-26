@@ -338,7 +338,7 @@
     if (self.routerMode) {
         // Explicit close/disable also owns dormant intent, even when no record
         // exists yet. Mandatory teardown remains in the separate close queue.
-        self.routingComponent.pendingRoleRequest = nil;
+        self.admissionController.pendingRoleRequest = nil;
         [self supersedePendingOpenContinuationsWithReason:
             reason ?: @"external-request"];
         NSArray<MFSmallWindowSessionRecord *> *records =
@@ -356,7 +356,7 @@
         for (MFSmallWindowSessionRecord *record in records) {
             [self enqueueCloseForRecord:record reason:reason];
         }
-        if (!self.routingComponent.transitionInFlight) {
+        if (!self.admissionController.transitionInFlight) {
             [self beginNextPendingRouterClose];
         }
         return;

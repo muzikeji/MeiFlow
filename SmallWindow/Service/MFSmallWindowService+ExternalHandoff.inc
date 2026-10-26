@@ -587,9 +587,9 @@
         return;
     }
 
-    BOOL routerWasIdle = !self.routingComponent.transitionInFlight;
-    BOOL preemptsSameBundleRouter = self.routingComponent.transitionInFlight &&
-        [self.routingComponent.transitionBundleIdentifier isEqualToString:
+    BOOL routerWasIdle = !self.admissionController.transitionInFlight;
+    BOOL preemptsSameBundleRouter = self.admissionController.transitionInFlight &&
+        [self.admissionController.transitionBundleIdentifier isEqualToString:
             bundleIdentifier];
     NSUInteger ownedRouterGeneration = 0;
     // Claim the exact record/context before invoking Launcher or any other
@@ -602,11 +602,11 @@
     [self finishNotificationRequestWithIdentifier:context.notificationRequestIdentifier
         reason:@"superseded-by-external-presenter-takeover" superseded:YES];
     if (routerWasIdle || preemptsSameBundleRouter) {
-        self.routingComponent.transitionInFlight = YES;
-        self.routingComponent.transitionBundleIdentifier = bundleIdentifier;
-        self.routingComponent.transitionGeneration += 1;
-        self.routingComponent.transitionRequiresGeneration = YES;
-        ownedRouterGeneration = self.routingComponent.transitionGeneration;
+        self.admissionController.transitionInFlight = YES;
+        self.admissionController.transitionBundleIdentifier = bundleIdentifier;
+        self.admissionController.transitionGeneration += 1;
+        self.admissionController.transitionRequiresGeneration = YES;
+        ownedRouterGeneration = self.admissionController.transitionGeneration;
         [self reconcileKeyboardExternalizationStateForReason:
             @"external-presenter-transition-started"];
     }
@@ -709,10 +709,10 @@
                 == record && record.sessionContext == context;
         if (!mappingStillExact) {
             if (ownedRouterGeneration > 0 &&
-                self.routingComponent.transitionInFlight &&
-                [self.routingComponent.transitionBundleIdentifier isEqualToString:
+                self.admissionController.transitionInFlight &&
+                [self.admissionController.transitionBundleIdentifier isEqualToString:
                     bundleIdentifier] &&
-                self.routingComponent.transitionGeneration == ownedRouterGeneration) {
+                self.admissionController.transitionGeneration == ownedRouterGeneration) {
                 [self finishRouterTransitionForBundleIdentifier:
                     bundleIdentifier
                                               expectedGeneration:
@@ -800,16 +800,16 @@
                          terminal:YES];
         [self persistRootActiveSessionIndex];
         if (ownedRouterGeneration > 0 &&
-            self.routingComponent.transitionInFlight &&
-            [self.routingComponent.transitionBundleIdentifier isEqualToString:
+            self.admissionController.transitionInFlight &&
+            [self.admissionController.transitionBundleIdentifier isEqualToString:
                 bundleIdentifier] &&
-            self.routingComponent.transitionGeneration == ownedRouterGeneration) {
+            self.admissionController.transitionGeneration == ownedRouterGeneration) {
             [self finishRouterTransitionForBundleIdentifier:bundleIdentifier
                                           expectedGeneration:
                 ownedRouterGeneration
                                                      reason:
                 @"external-prioritized-presenter-takeover-detached"];
-        } else if (!self.routingComponent.transitionInFlight) {
+        } else if (!self.admissionController.transitionInFlight) {
             [self drainPendingRouterRequest];
         }
     };

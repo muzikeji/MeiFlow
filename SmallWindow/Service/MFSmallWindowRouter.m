@@ -1,6 +1,7 @@
 #import "MFSmallWindowRouter.h"
 
 #import "MFSmallWindowWorker.h"
+#import "MFSmallWindowAdmissionController.h"
 
 // Delegate notifications implement MFSmallWindowRouterWorkerDelegate and
 // remain main-thread-only, matching the existing Service transaction owner.
@@ -15,8 +16,6 @@ NS_ASSUME_NONNULL_BEGIN
         _workersByBundle = [NSMutableDictionary dictionary];
         _sessionRegistry = [[MFSmallWindowSessionRegistry alloc]
             initWithMaximumFloatingSessionCount:maximumCount];
-        _pendingOpenRequests = [NSMutableArray array];
-        _pendingCloseRequests = [NSMutableArray array];
         _retainedBackgroundTasks = [NSMutableDictionary dictionary];
         _pendingLauncherInteractionEvents = [NSMutableArray array];
         _keyboardExternalizationFingerprint = @"";
@@ -27,9 +26,6 @@ NS_ASSUME_NONNULL_BEGIN
         _lockStateRecoveryWitnessHandleToken = @"";
         _lockStateRecoveryWitnessProcessToken = @"";
         _lockStateRecoveryWitnessRole = @"";
-        _pendingLauncherIntentGeneration = 0;
-        _pendingInitialMiniAnchorSide = 0;
-        _transitionGeneration = 0;
     }
     return self;
 }
@@ -157,12 +153,12 @@ NS_ASSUME_NONNULL_BEGIN
         @"workerBundleIdentifiers":
             [[self.workersByBundle.allKeys sortedArrayUsingSelector:
                 @selector(compare:)] copy],
-        @"pendingOpenCount": @(self.pendingOpenRequests.count),
-        @"pendingCloseCount": @(self.pendingCloseRequests.count),
+        @"pendingOpenCount": @(self.admissionController.pendingOpenRequests.count),
+        @"pendingCloseCount": @(self.admissionController.pendingCloseRequests.count),
         @"pendingLauncherIntentGeneration":
-            @(self.pendingLauncherIntentGeneration),
-        @"transitionInFlight": @(self.transitionInFlight),
-        @"transitionGeneration": @(self.transitionGeneration)
+            @(self.admissionController.pendingLauncherIntentGeneration),
+        @"transitionInFlight": @(self.admissionController.transitionInFlight),
+        @"transitionGeneration": @(self.admissionController.transitionGeneration)
     } mutableCopy];
     snapshot[@"sessionRegistry"] = [self.sessionRegistry diagnosticSnapshot];
     return [snapshot copy];

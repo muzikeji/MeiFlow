@@ -30,9 +30,9 @@
 
 - (void)cancelExternalApplicationRequestIdentifier:(NSString *)identifier {
     MFSmallWindowService *root=self.routerMode?self:self.router;
-    if(![root.routingComponent.activeNotificationOutcome.snapshot[@"source"]isEqual:@"external-application"]||
-       ![root.routingComponent.activeNotificationOutcome.requestIdentifier isEqual:identifier])return;
-    MFSmallWindowService *worker=[root.routingComponent serviceFacadeForBundleIdentifier:root.routingComponent.activeNotificationOutcome.bundleIdentifier];
+    if(![root.admissionController.activeNotificationOutcome.snapshot[@"source"]isEqual:@"external-application"]||
+       ![root.admissionController.activeNotificationOutcome.requestIdentifier isEqual:identifier])return;
+    MFSmallWindowService *worker=[root.routingComponent serviceFacadeForBundleIdentifier:root.admissionController.activeNotificationOutcome.bundleIdentifier];
     MFSmallWindowSessionContext *context=worker.context;
     BOOL ownsOpening=[context.notificationRequestIdentifier isEqual:identifier];
     [root finishNotificationRequestWithIdentifier:identifier reason:@"native-request-cancelled" superseded:YES];

@@ -8,7 +8,7 @@
     }
     if (self.routerMode) {
         if (bundleIdentifier.length == 0) return;
-        self.routingComponent.pendingRoleRequest = nil;
+        self.pendingRoleRequest = nil;
         [self supersedePendingOpenContinuationsWithReason:@"newer-user-open"];
         [self routeOpenBundleIdentifier:bundleIdentifier fromSource:source];
     } else {
@@ -84,11 +84,11 @@
         goal == MFSmallWindowRequestGoalConversationWindow ?
         conversationIdentifier : nil;
 
-    if (root.routingComponent.transitionInFlight || root.routingComponent.pendingOpenRequests.count > 0 ||
+    if (root.transitionInFlight || root.pendingOpenRequests.count > 0 ||
         [root hasPendingSceneDestructionCleanup]) {
         // Historical entry source cannot identify current intent: a Mini tap
         // from a notification-created window is still a protected user goal.
-        for (NSDictionary<NSString *, id> *request in root.routingComponent.pendingOpenRequests) {
+        for (NSDictionary<NSString *, id> *request in root.pendingOpenRequests) {
             if (source != MFSmallWindowRequestSourceExternalApplication &&
                 [request[@"notificationRequestIdentifier"] length] == 0) {
                 return NO;
@@ -105,12 +105,12 @@
             return NO;
         }
     }
-    root.routingComponent.pendingRoleRequest = nil;
+    root.pendingRoleRequest = nil;
     [root supersedePendingOpenContinuationsWithReason:@"newer-notification-request"];
     MFSmallWindowRequestOutcome *outcome =
         [[MFSmallWindowRequestOutcome alloc] initWithRequestIdentifier:NSUUID.UUID.UUIDString
             bundleIdentifier:normalized goal:goal source:source];
-    root.routingComponent.activeNotificationOutcome = outcome;
+    root.activeNotificationOutcome = outcome;
     root.routingComponent.notificationOutcomeHandler = outcomeHandler;
     [root publishNotificationRequestOutcome:outcome];
     [root routeOpenBundleIdentifier:normalized
@@ -127,12 +127,12 @@
     for (MFSmallWindowService *worker in self.routingComponent.serviceFacadeWorkersSnapshot) {
         [worker.context.presenter clearNotificationFailureMessage];
     }
-    self.routingComponent.pendingLauncherIntentGeneration += 1;
-    self.routingComponent.pendingLauncherIntent = nil;
-    self.routingComponent.pendingInitialMiniBundleIdentifier = nil;
-    [self.routingComponent.pendingOpenRequests removeAllObjects];
+    self.pendingLauncherIntentGeneration += 1;
+    self.pendingLauncherIntent = nil;
+    self.pendingInitialMiniBundleIdentifier = nil;
+    [self.pendingOpenRequests removeAllObjects];
     [self finishNotificationRequestWithIdentifier:
-        self.routingComponent.activeNotificationOutcome.requestIdentifier
+        self.activeNotificationOutcome.requestIdentifier
         reason:reason superseded:YES];
 }
 
@@ -143,7 +143,7 @@
     if (root == nil) {
         return @"router-unavailable";
     }
-    if (root.routingComponent.transitionInFlight) {
+    if (root.transitionInFlight) {
         return @"router-transition";
     }
     if ([root hasPendingSceneDestructionCleanup]) return @"scene-destruction-cleanup";
@@ -172,15 +172,15 @@
     if (root == nil || bundleIdentifier.length == 0) {
         return;
     }
-    root.routingComponent.pendingRoleRequest = nil;
+    root.pendingRoleRequest = nil;
     [root supersedePendingOpenContinuationsWithReason:@"newer-launcher-intent"];
-    root.routingComponent.pendingLauncherIntent = @{
+    root.pendingLauncherIntent = @{
         @"bundleIdentifier": bundleIdentifier,
         @"source": @(source),
         @"anchorSide": @(side),
         @"anchorSideValid": @(anchorSideValid),
         @"capturedAt": [NSDate date],
-        @"intentGeneration": @(root.routingComponent.pendingLauncherIntentGeneration)
+        @"intentGeneration": @(root.pendingLauncherIntentGeneration)
     };
     // Store the replacement first: cancellation may finish old rollback
     // cleanup and schedule a router drain synchronously.
@@ -190,7 +190,7 @@
             @"superseded-by-launcher-intent"];
     }
     NSLog(@"[MeiFlow] small-window launcher-intent event=captured generation=%lu bundle=%@ source=%@ anchorSide=%@ anchorSideValid=%d reason=%@ latestWins=1 sceneMutation=0",
-          (unsigned long)root.routingComponent.pendingLauncherIntentGeneration,
+          (unsigned long)root.pendingLauncherIntentGeneration,
           bundleIdentifier,
           MFSmallWindowRequestSourceName(source),
           side == MFSmallWindowMiniAnchorSideLeft ? @"left" : @"right",
@@ -205,10 +205,10 @@
     if (root == nil) {
         return;
     }
-    root.routingComponent.pendingLauncherIntentDrainScheduled = NO;
-    NSDictionary<NSString *, id> *intent = root.routingComponent.pendingLauncherIntent;
+    root.pendingLauncherIntentDrainScheduled = NO;
+    NSDictionary<NSString *, id> *intent = root.pendingLauncherIntent;
     if (intent == nil) {
-        if (root.routingComponent.pendingRoleRequest != nil || root.routingComponent.pendingOpenRequests.count > 0) {
+        if (root.pendingRoleRequest != nil || root.pendingOpenRequests.count > 0) {
             [root drainPendingRouterRequest];
         }
         return;
@@ -248,7 +248,7 @@
             MFSmallWindowPreferenceBool(@"EdgeGestureEnabled", YES) : YES);
     BOOL expired = age > MFLauncherIntentMaximumAgeSeconds;
     if (!shapeValid || !smallWindowEnabled || !sourceEnabled || expired) {
-        root.routingComponent.pendingLauncherIntent = nil;
+        root.pendingLauncherIntent = nil;
         NSLog(@"[MeiFlow] small-window launcher-intent event=cancelled-permanent generation=%@ bundle=%@ source=%@ trigger=%@ shapeValid=%d smallWindowEnabled=%d sourceEnabled=%d expired=%d ageMs=%.0f latestWins=1 sceneMutation=0",
               intent[@"intentGeneration"] ?: @0,
               bundleIdentifier,
@@ -306,7 +306,7 @@
         orientation != MFMainDisplayOrientationResolutionStatePortrait) {
         anchorSideValid = NO;
     }
-    root.routingComponent.pendingLauncherIntent = nil;
+    root.pendingLauncherIntent = nil;
     NSLog(@"[MeiFlow] small-window launcher-intent event=drained generation=%@ bundle=%@ source=%@ trigger=%@ anchorSide=%@ anchorSideValid=%d orientation=%@ latestWins=1 sceneMutation=0",
           intent[@"intentGeneration"] ?: @0,
           bundleIdentifier,
@@ -326,19 +326,19 @@
     NSAssert(NSThread.isMainThread,
              @"Launcher intent drain scheduling must run on the main thread.");
     typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
-    if (root == nil || root.routingComponent.pendingLauncherIntent == nil ||
-        root.routingComponent.pendingLauncherIntentDrainScheduled) {
+    if (root == nil || root.pendingLauncherIntent == nil ||
+        root.pendingLauncherIntentDrainScheduled) {
         return;
     }
-    root.routingComponent.pendingLauncherIntentDrainScheduled = YES;
-    NSUInteger generation = root.routingComponent.pendingLauncherIntentGeneration;
+    root.pendingLauncherIntentDrainScheduled = YES;
+    NSUInteger generation = root.pendingLauncherIntentGeneration;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
         (int64_t)(MFLauncherIntentRecheckInterval * NSEC_PER_SEC)),
         dispatch_get_main_queue(), ^{
-        root.routingComponent.pendingLauncherIntentDrainScheduled = NO;
-        if (root.routingComponent.pendingLauncherIntent == nil ||
-            root.routingComponent.pendingLauncherIntentGeneration != generation) {
-            if (root.routingComponent.pendingLauncherIntent != nil) {
+        root.pendingLauncherIntentDrainScheduled = NO;
+        if (root.pendingLauncherIntent == nil ||
+            root.pendingLauncherIntentGeneration != generation) {
+            if (root.pendingLauncherIntent != nil) {
                 [root schedulePendingLauncherIntentDrainForReason:
                     @"newer-intent-recheck"];
             }
@@ -369,7 +369,7 @@
         return;
     }
     if (attempt == 0) {
-        root.routingComponent.pendingRoleRequest = nil;
+        root.pendingRoleRequest = nil;
         [root supersedePendingOpenContinuationsWithReason:@"newer-launcher-selection"];
     }
     NSString *deferralReason = [root launcherIntentDeferralReason];
@@ -380,7 +380,7 @@
                                               anchorSideValid:anchorSideValid
                                                        reason:deferralReason];
         MFSmallWindowService *transitionWorker =
-            [root.routingComponent serviceFacadeForBundleIdentifier:root.routingComponent.transitionBundleIdentifier ?: @""];
+            [root.routingComponent serviceFacadeForBundleIdentifier:root.transitionBundleIdentifier ?: @""];
         if (transitionWorker.routingComponent.keepAliveCloseInFlight) {
             transitionWorker.routingComponent.keepAliveCloseSupersededByLauncher = YES;
             [transitionWorker recordReportEvent:
@@ -415,11 +415,11 @@
     frontmostBundleIdentifier = frontmostBundleIdentifier ?: @"";
     if (frontmostState == MFFrontmostApplicationResolutionStateUnresolved) {
         if (attempt < 5) {
-            NSUInteger intentGeneration = root.routingComponent.pendingLauncherIntentGeneration;
+            NSUInteger intentGeneration = root.pendingLauncherIntentGeneration;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
                                          (int64_t)(0.04 * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{
-                if (root.routingComponent.pendingLauncherIntentGeneration != intentGeneration) return;
+                if (root.pendingLauncherIntentGeneration != intentGeneration) return;
                 [root routeLauncherSelectionBundleIdentifier:bundleIdentifier
                                                     fromSource:source
                                                 miniAnchorSide:side
@@ -453,7 +453,7 @@
     }
     typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
     if (bundleIdentifier.length == 0) return;
-    root.routingComponent.pendingRoleRequest = nil;
+    root.pendingRoleRequest = nil;
     [root supersedePendingOpenContinuationsWithReason:@"newer-fullscreen-shrink"];
     [root routeFullscreenShrinkBundleIdentifier:bundleIdentifier
                                      anchorSide:side];
@@ -514,8 +514,8 @@
 
     // The user's target is Mini regardless of occupied Lightweight/Edge roles.
     // The explicit Mini selection plan retires only an older Mini if needed.
-    self.routingComponent.pendingInitialMiniBundleIdentifier = bundleIdentifier;
-    self.routingComponent.pendingInitialMiniAnchorSide = side;
+    self.pendingInitialMiniBundleIdentifier = bundleIdentifier;
+    self.pendingInitialMiniAnchorSide = side;
 
     [self routeOpenBundleIdentifier:bundleIdentifier
                          fromSource:MFSmallWindowRequestSourceFullscreenShrink];
@@ -1230,9 +1230,9 @@
         return;
     }
     if (requestIdentifier.length > 0 &&
-        ![self.routingComponent.activeNotificationOutcome.requestIdentifier
+        ![self.activeNotificationOutcome.requestIdentifier
             isEqualToString:requestIdentifier]) {
-        if (!self.routingComponent.transitionInFlight) {
+        if (!self.transitionInFlight) {
             [self drainPendingRouterRequest];
         }
         return;
@@ -1241,7 +1241,7 @@
     // grants a notification continuation; a Mini tap is a new user intent.
     if (requestIdentifier.length == 0) {
         [self finishNotificationRequestWithIdentifier:
-            self.routingComponent.activeNotificationOutcome.requestIdentifier
+            self.activeNotificationOutcome.requestIdentifier
             reason:@"newer-open-request" superseded:YES];
     }
     if ([self floatingIntentDeferralReason].length > 0) {
@@ -1252,9 +1252,9 @@
             @"operationRequestIdentifier": operationIdentifier,
             @"conversationIdentifier": conversationIdentifier ?: @""
         } mutableCopy];
-        if ([self.routingComponent.pendingInitialMiniBundleIdentifier isEqualToString:bundleIdentifier]) {
+        if ([self.pendingInitialMiniBundleIdentifier isEqualToString:bundleIdentifier]) {
             [request addEntriesFromDictionary:[self fullscreenShrinkPendingRequestForBundleIdentifier:
-                bundleIdentifier anchorSide:(MFSmallWindowMiniAnchorSide)self.routingComponent.pendingInitialMiniAnchorSide]];
+                bundleIdentifier anchorSide:(MFSmallWindowMiniAnchorSide)self.pendingInitialMiniAnchorSide]];
         }
         [self enqueueLatestPendingOpenRequest:request];
         return;
@@ -1270,7 +1270,7 @@
                 @"open-selection-owner-reconciliation"];
 
     MFSmallWindowSessionSelectionPlan *plan =
-        [self.routingComponent.pendingInitialMiniBundleIdentifier isEqualToString:bundleIdentifier]
+        [self.pendingInitialMiniBundleIdentifier isEqualToString:bundleIdentifier]
             ? [self.routingComponent.sessionRegistry miniSelectionPlanForBundleIdentifier:bundleIdentifier atDate:[NSDate date]]
             : [self.routingComponent.sessionRegistry selectionPlanForBundleIdentifier:bundleIdentifier atDate:[NSDate date]];
     if (plan.kind == MFSmallWindowSessionSelectionRejected) {
@@ -1284,18 +1284,18 @@
             @"selection-plan-rejected"];
         [self finishNotificationRequestWithIdentifier:requestIdentifier
             reason:@"selection-plan-rejected" superseded:NO];
-        if ([self.routingComponent.pendingInitialMiniBundleIdentifier
+        if ([self.pendingInitialMiniBundleIdentifier
                 isEqualToString:bundleIdentifier]) {
-            self.routingComponent.pendingInitialMiniBundleIdentifier = nil;
+            self.pendingInitialMiniBundleIdentifier = nil;
         }
         return;
     }
 
-    self.routingComponent.transitionInFlight = YES;
-    self.routingComponent.transitionBundleIdentifier = bundleIdentifier;
-    self.routingComponent.routerTransitionNotificationRequestIdentifier = requestIdentifier;
-    self.routingComponent.transitionGeneration += 1;
-    self.routingComponent.transitionRequiresGeneration = NO;
+    self.transitionInFlight = YES;
+    self.transitionBundleIdentifier = bundleIdentifier;
+    self.transitionNotificationRequestIdentifier = requestIdentifier;
+    self.transitionGeneration += 1;
+    self.transitionRequiresGeneration = NO;
     [self reconcileKeyboardExternalizationStateForReason:
         @"router-open-transition-started"];
     [self.routingComponent.launcherController setInputSuppressedForTransition:YES];
@@ -1309,7 +1309,7 @@
                                                      reason:@"replacement-worker-invalid"];
             return;
         }
-        self.routingComponent.pendingInteractiveReplacementBundleIdentifier =
+        self.pendingInteractiveReplacementBundleIdentifier =
             replacementRecord.bundleIdentifier;
         NSMutableDictionary *replacementRequest = [@{
             @"bundleIdentifier": bundleIdentifier,
@@ -1319,11 +1319,11 @@
             @"operationRequestIdentifier": operationIdentifier,
             @"internalReplacementReplay": @YES
         } mutableCopy];
-        if ([self.routingComponent.pendingInitialMiniBundleIdentifier isEqualToString:bundleIdentifier]) {
+        if ([self.pendingInitialMiniBundleIdentifier isEqualToString:bundleIdentifier]) {
             [replacementRequest addEntriesFromDictionary:[self fullscreenShrinkPendingRequestForBundleIdentifier:
-                bundleIdentifier anchorSide:(MFSmallWindowMiniAnchorSide)self.routingComponent.pendingInitialMiniAnchorSide]];
+                bundleIdentifier anchorSide:(MFSmallWindowMiniAnchorSide)self.pendingInitialMiniAnchorSide]];
         }
-        [self.routingComponent.pendingOpenRequests insertObject:replacementRequest atIndex:0];
+        [self.pendingOpenRequests insertObject:replacementRequest atIndex:0];
         victim.context.transitionInFlight = YES;
         replacementRecord.transitionInFlight = YES;
         if (plan.miniRecordToReplace != nil) {
@@ -1372,7 +1372,7 @@
         return;
     }
     if (plan.interactiveRecordToMount != nil) {
-        self.routingComponent.pendingOpeningDemotedBundleIdentifier =
+        self.pendingOpeningDemotedBundleIdentifier =
             plan.interactiveRecordToMount.bundleIdentifier;
     }
 
@@ -1384,15 +1384,15 @@
         if (worker != nil && coordinator == nil &&
             record.presentation == MFSmallWindowSessionPresentationNone &&
             record.workspaceFullRetained) {
-            if ([self.routingComponent.pendingInitialMiniBundleIdentifier
+            if ([self.pendingInitialMiniBundleIdentifier
                     isEqualToString:bundleIdentifier]) {
                 worker.context.interactiveShrink = self.routingComponent.interactiveShrink;
                 worker.context.pendingInitialPresentation =
                     MFSmallWindowInitialPresentationMini;
                 worker.context.pendingMiniAnchorSide =
-                    (MFSmallWindowMiniAnchorSide)self.routingComponent.pendingInitialMiniAnchorSide;
+                    (MFSmallWindowMiniAnchorSide)self.pendingInitialMiniAnchorSide;
                 worker.context.pendingMiniAnchorSideValid = YES;
-                self.routingComponent.pendingInitialMiniBundleIdentifier = nil;
+                self.pendingInitialMiniBundleIdentifier = nil;
             }
             record.transitionInFlight = YES;
             worker.context.transitionInFlight = YES;
@@ -1618,13 +1618,13 @@
             @"com.apple.springboard" : frontmost;
     worker.context.activeRequestWorkspaceSourceBundleIdentifier =
         record.underlayBundleIdentifier;
-    if ([self.routingComponent.pendingInitialMiniBundleIdentifier
+    if ([self.pendingInitialMiniBundleIdentifier
             isEqualToString:bundleIdentifier]) {
         worker.context.pendingInitialPresentation =
             MFSmallWindowInitialPresentationMini;
-        worker.context.pendingMiniAnchorSide = (MFSmallWindowMiniAnchorSide)self.routingComponent.pendingInitialMiniAnchorSide;
+        worker.context.pendingMiniAnchorSide = (MFSmallWindowMiniAnchorSide)self.pendingInitialMiniAnchorSide;
         worker.context.pendingMiniAnchorSideValid = YES;
-        self.routingComponent.pendingInitialMiniBundleIdentifier = nil;
+        self.pendingInitialMiniBundleIdentifier = nil;
     }
     MFSmallWindowWorker *workerComponent = worker.workerComponent;
     if (workerComponent != nil &&
@@ -1658,55 +1658,55 @@
     if (!self.routerMode) {
         return;
     }
-    if ((self.routingComponent.transitionRequiresGeneration && expectedGeneration == 0) ||
+    if ((self.transitionRequiresGeneration && expectedGeneration == 0) ||
         (expectedGeneration > 0 &&
-         self.routingComponent.transitionGeneration != expectedGeneration)) {
+         self.transitionGeneration != expectedGeneration)) {
         NSLog(@"[MeiFlow] small-window router stage=stale-generation-finish-ignored bundle=%@ active=%@ expectedGeneration=%lu activeGeneration=%lu reason=%@",
               bundleIdentifier ?: @"",
-              self.routingComponent.transitionBundleIdentifier ?: @"",
+              self.transitionBundleIdentifier ?: @"",
               (unsigned long)expectedGeneration,
-              (unsigned long)self.routingComponent.transitionGeneration,
+              (unsigned long)self.transitionGeneration,
               reason ?: @"");
         return;
     }
-    if (self.routingComponent.transitionBundleIdentifier.length > 0 &&
+    if (self.transitionBundleIdentifier.length > 0 &&
         bundleIdentifier.length > 0 &&
-        ![self.routingComponent.transitionBundleIdentifier isEqualToString:bundleIdentifier]) {
+        ![self.transitionBundleIdentifier isEqualToString:bundleIdentifier]) {
         NSLog(@"[MeiFlow] small-window router stage=stale-finish-ignored bundle=%@ active=%@ reason=%@",
-              bundleIdentifier, self.routingComponent.transitionBundleIdentifier, reason ?: @"");
+              bundleIdentifier, self.transitionBundleIdentifier, reason ?: @"");
         return;
     }
-    if (self.routingComponent.pendingOpeningDemotedBundleIdentifier.length > 0) {
+    if (self.pendingOpeningDemotedBundleIdentifier.length > 0) {
         if ([reason isEqualToString:@"floating-owner-committed"]) {
-            self.routingComponent.pendingOpeningDemotedBundleIdentifier = nil;
+            self.pendingOpeningDemotedBundleIdentifier = nil;
         } else {
             [self rollbackPendingOpeningDemotionWithReason:reason];
         }
     }
-    if ([self.routingComponent.pendingInitialMiniBundleIdentifier
+    if ([self.pendingInitialMiniBundleIdentifier
             isEqualToString:bundleIdentifier]) {
-        self.routingComponent.pendingInitialMiniBundleIdentifier = nil;
+        self.pendingInitialMiniBundleIdentifier = nil;
     }
     NSLog(@"[MeiFlow] small-window router stage=transition-finished bundle=%@ reason=%@ registry=%@",
           bundleIdentifier ?: @"", reason ?: @"", self.routingComponent.sessionRegistry.diagnosticSnapshot);
     NSString *notificationRequestIdentifier =
-        self.routingComponent.routerTransitionNotificationRequestIdentifier;
+        self.transitionNotificationRequestIdentifier;
     BOOL replacementReplayPending = NO;
     BOOL victimClosedSuccessfully = [reason isEqualToString:@"closed"] ||
         [reason isEqualToString:@"closed-keepalive"];
     if (!victimClosedSuccessfully) {
-        NSIndexSet *failedContinuations = [self.routingComponent.pendingOpenRequests
+        NSIndexSet *failedContinuations = [self.pendingOpenRequests
             indexesOfObjectsPassingTest:^BOOL(NSDictionary *request,
                 __unused NSUInteger index, __unused BOOL *stop) {
             return [request[@"internalReplacementReplay"] boolValue] &&
                 [request[@"bundleIdentifier"] isEqualToString:bundleIdentifier];
         }];
-        [self.routingComponent.pendingOpenRequests removeObjectsAtIndexes:failedContinuations];
+        [self.pendingOpenRequests removeObjectsAtIndexes:failedContinuations];
     }
     if (victimClosedSuccessfully && notificationRequestIdentifier.length > 0 &&
-        [self.routingComponent.activeNotificationOutcome.requestIdentifier
+        [self.activeNotificationOutcome.requestIdentifier
             isEqualToString:notificationRequestIdentifier]) {
-        for (NSDictionary<NSString *, id> *request in self.routingComponent.pendingOpenRequests) {
+        for (NSDictionary<NSString *, id> *request in self.pendingOpenRequests) {
             if ([request[@"internalReplacementReplay"] boolValue] &&
                 [request[@"bundleIdentifier"] isEqual:bundleIdentifier] &&
                 [request[@"notificationRequestIdentifier"]
@@ -1719,15 +1719,15 @@
     // A successful victim close completes only the prerequisite. Its exact
     // still-current target replay owns the eventual window/result completion.
     if (!replacementReplayPending &&
-        !self.routingComponent.activeNotificationOutcome.windowCommitted) {
+        !self.activeNotificationOutcome.windowCommitted) {
         [self finishNotificationRequestWithIdentifier:
             notificationRequestIdentifier reason:reason ?: @"window-not-committed"
             superseded:NO];
     }
-    self.routingComponent.routerTransitionNotificationRequestIdentifier = nil;
-    self.routingComponent.transitionInFlight = NO;
-    self.routingComponent.transitionBundleIdentifier = nil;
-    self.routingComponent.transitionRequiresGeneration = NO;
+    self.transitionNotificationRequestIdentifier = nil;
+    self.transitionInFlight = NO;
+    self.transitionBundleIdentifier = nil;
+    self.transitionRequiresGeneration = NO;
     [self.routingComponent.launcherController setHiddenForActiveWindow:NO];
     [self.routingComponent.launcherController setInputSuppressedForTransition:NO];
     [self persistRootActiveSessionIndex];
@@ -1736,8 +1736,8 @@
 
 - (void)rollbackPendingOpeningDemotionWithReason:(NSString *)reason {
     NSString *bundleIdentifier =
-        self.routingComponent.pendingOpeningDemotedBundleIdentifier;
-    self.routingComponent.pendingOpeningDemotedBundleIdentifier = nil;
+        self.pendingOpeningDemotedBundleIdentifier;
+    self.pendingOpeningDemotedBundleIdentifier = nil;
     if (bundleIdentifier.length == 0) {
         return;
     }
@@ -1827,25 +1827,25 @@
 }
 
 - (void)drainPendingRouterRequest {
-    if (self.routingComponent.transitionInFlight) {
+    if (self.transitionInFlight) {
         return;
     }
     if ([self beginNextPendingRouterClose]) {
         return;
     }
     if (!MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) {
-        self.routingComponent.pendingRoleRequest = nil;
+        self.pendingRoleRequest = nil;
         [self supersedePendingOpenContinuationsWithReason:@"rejected-disabled"];
         return;
     }
     if ([self drainPendingRoleRequest]) return;
-    if (self.routingComponent.pendingOpenRequests.count == 0) {
+    if (self.pendingOpenRequests.count == 0) {
         [self drainPendingLauncherIntentForReason:@"router-queue-empty"];
         return;
     }
     if ([self floatingIntentDeferralReason].length > 0) return;
-    NSDictionary<NSString *, id> *request = self.routingComponent.pendingOpenRequests.firstObject;
-    [self.routingComponent.pendingOpenRequests removeObjectAtIndex:0];
+    NSDictionary<NSString *, id> *request = self.pendingOpenRequests.firstObject;
+    [self.pendingOpenRequests removeObjectAtIndex:0];
     NSString *bundleIdentifier =
         [request[@"bundleIdentifier"] isKindOfClass:NSString.class] ?
             request[@"bundleIdentifier"] : @"";
@@ -1885,15 +1885,15 @@
         bundleIdentifier.length == 0) return NO;
     // Internal replacement replay has no independent priority once a newer
     // target is admitted. The victim's already-issued close stays in flight.
-    [self.routingComponent.pendingOpenRequests removeAllObjects];
-    [self.routingComponent.pendingOpenRequests addObject:[request copy]];
+    [self.pendingOpenRequests removeAllObjects];
+    [self.pendingOpenRequests addObject:[request copy]];
     for (MFSmallWindowService *worker in self.routingComponent.serviceFacadeWorkersSnapshot) {
         [worker.context cancelPendingWorkspaceRestorationWithReason:
             @"superseded-by-open-request"];
     }
     NSLog(@"[MeiFlow] small-window router stage=request-coalesced bundle=%@ active=%@ latestWins=1 pending=%lu",
-          bundleIdentifier, self.routingComponent.transitionBundleIdentifier ?: @"",
-          (unsigned long)self.routingComponent.pendingOpenRequests.count);
+          bundleIdentifier, self.transitionBundleIdentifier ?: @"",
+          (unsigned long)self.pendingOpenRequests.count);
     return YES;
 }
 
@@ -1902,12 +1902,12 @@
     NSString *contextIdentifier = context.contextIdentifier;
     if (!self.routerMode || record.bundleIdentifier.length == 0 ||
         record.recordIdentifier.length == 0 || contextIdentifier.length == 0) return;
-    for (NSDictionary *pending in self.routingComponent.pendingCloseRequests) {
+    for (NSDictionary *pending in self.pendingCloseRequests) {
         if ([pending[@"bundleIdentifier"] isEqualToString:record.bundleIdentifier] &&
             [pending[@"recordIdentifier"] isEqualToString:record.recordIdentifier] &&
             [pending[@"contextIdentifier"] isEqualToString:contextIdentifier]) return;
     }
-    [self.routingComponent.pendingCloseRequests addObject:@{
+    [self.pendingCloseRequests addObject:@{
         @"bundleIdentifier": record.bundleIdentifier,
         @"recordIdentifier": record.recordIdentifier,
         @"contextIdentifier": contextIdentifier,
@@ -1922,9 +1922,9 @@
 }
 
 - (BOOL)beginNextPendingRouterClose {
-    while (self.routingComponent.pendingCloseRequests.count > 0) {
+    while (self.pendingCloseRequests.count > 0) {
         NSDictionary<NSString *, NSString *> *request =
-            self.routingComponent.pendingCloseRequests.firstObject;
+            self.pendingCloseRequests.firstObject;
         NSString *bundleIdentifier = request[@"bundleIdentifier"] ?: @"";
         MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier];
         MFSmallWindowSessionRecord *record =
@@ -1932,17 +1932,17 @@
         if (worker == nil || record == nil || record.sessionContext != worker.context ||
             ![record.recordIdentifier isEqualToString:request[@"recordIdentifier"]] ||
             ![worker.context.contextIdentifier isEqualToString:request[@"contextIdentifier"]]) {
-            [self.routingComponent.pendingCloseRequests removeObjectAtIndex:0];
+            [self.pendingCloseRequests removeObjectAtIndex:0];
             continue;
         }
         // An external owner may already be detaching this coordinator without
         // owning the current router slot. Its completion will drain us again.
         if (worker.context.coordinator.state == MFSmallWindowStateClosing) return YES;
-        [self.routingComponent.pendingCloseRequests removeObjectAtIndex:0];
-        self.routingComponent.transitionInFlight = YES;
-        self.routingComponent.transitionBundleIdentifier = bundleIdentifier;
-        self.routingComponent.transitionGeneration += 1;
-        self.routingComponent.transitionRequiresGeneration = NO;
+        [self.pendingCloseRequests removeObjectAtIndex:0];
+        self.transitionInFlight = YES;
+        self.transitionBundleIdentifier = bundleIdentifier;
+        self.transitionGeneration += 1;
+        self.transitionRequiresGeneration = NO;
         record.transitionInFlight = YES;
         worker.context.transitionInFlight = YES;
         [self reconcileKeyboardExternalizationStateForReason:
@@ -1978,14 +1978,14 @@
     BOOL explicitClose = [reason isEqualToString:@"manual-control"] ||
         [reason isEqualToString:@"external-request"];
     if (explicitClose) {
-        self.routingComponent.pendingRoleRequest = nil;
+        self.pendingRoleRequest = nil;
         [self supersedePendingOpenContinuationsWithReason:reason];
-    } else if ([self.routingComponent.pendingRoleRequest[@"bundleIdentifier"]
+    } else if ([self.pendingRoleRequest[@"bundleIdentifier"]
             isEqualToString:bundleIdentifier]) {
-        self.routingComponent.pendingRoleRequest = nil;
+        self.pendingRoleRequest = nil;
     }
     [self enqueueCloseForRecord:record reason:reason];
-    if (!self.routingComponent.transitionInFlight) {
+    if (!self.transitionInFlight) {
         [self beginNextPendingRouterClose];
     }
 }

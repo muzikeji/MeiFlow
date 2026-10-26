@@ -10,7 +10,7 @@ root,out=map(Path,sys.argv[1:]);s=(root/'SmallWindow/Service/MFSmallWindowServic
 methods=[]
 for sel in ['- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:', '- (void)routeFullscreenShrinkBundleIdentifier:', '- (void)drainPendingRouterRequest {']:
  a=s.index(sel);b=s.index('\n- (',a+3);methods.append(s[a:b])
-a=s.index('        self.routingComponent.pendingInteractiveReplacementBundleIdentifier =',s.index('- (void)routeOpenBundleIdentifier:'))
+a=s.index('        self.pendingInteractiveReplacementBundleIdentifier =',s.index('- (void)routeOpenBundleIdentifier:'))
 b=s.index('        victim.context.transitionInFlight = YES;',a)
 replacement=s[a:b]
 fullscreen=(root/'SmallWindow/Service/MFSmallWindowService+FullscreenHandoff.inc').read_text()

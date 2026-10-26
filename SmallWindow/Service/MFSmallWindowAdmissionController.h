@@ -4,6 +4,7 @@
 #import "MFSmallWindowSessionRegistry.h"
 
 @class MFSmallWindowRouter;
+@class MFSmallWindowRequestOutcome;
 @class MFSmallWindowSessionRecord;
 @class MFSmallWindowSessionContext;
 @class MFFullscreenShrinkGestureRecognizer;
@@ -14,11 +15,40 @@
 // service; the service forwards its public entry points and the selectors
 // other slices call. `routingComponent` is the root Router; the controller
 // is always the root, so the slice's root checks resolve to itself.
+// The admission state keeps the Router's `nullable` marks; the slice's own
+// selectors carry none (they pass nil to their convenience overloads), and a
+// header may not mix the two, so the completeness check stays off here.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wnullability-completeness"
 @interface MFSmallWindowAdmissionController : NSObject
 - (instancetype)initWithService:(MFSmallWindowService *)service router:(MFSmallWindowRouter *)router;
 @property (nonatomic, weak, readonly) MFSmallWindowService *service;
 @property (nonatomic, strong, readonly) MFSmallWindowRouter *routingComponent;
 @property (nonatomic, readonly) BOOL routerMode;
+
+// The admission state (audit D14, second step, 2026-10-26): what the Router
+// held for the Router slice. Other slices reach it as
+// `self.admissionController.<name>`.
+@property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *pendingRoleRequest;
+@property (nonatomic, assign) BOOL pendingFloatingIntentDrainScheduled;
+@property (nonatomic, strong, readonly)
+    NSMutableArray<NSDictionary<NSString *, id> *> *pendingOpenRequests;
+@property (nonatomic, strong, readonly)
+    NSMutableArray<NSDictionary<NSString *, NSString *> *> *pendingCloseRequests;
+@property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *pendingLauncherIntent;
+@property (nonatomic, assign) NSUInteger pendingLauncherIntentGeneration;
+@property (nonatomic, assign) BOOL pendingLauncherIntentDrainScheduled;
+@property (nonatomic, copy, nullable)
+    NSString *pendingInteractiveReplacementBundleIdentifier;
+@property (nonatomic, copy, nullable) NSString *pendingInitialMiniBundleIdentifier;
+@property (nonatomic, assign) NSInteger pendingInitialMiniAnchorSide;
+@property (nonatomic, copy, nullable) NSString *pendingOpeningDemotedBundleIdentifier;
+@property (nonatomic, assign) BOOL transitionInFlight;
+@property (nonatomic, assign) NSUInteger transitionGeneration;
+@property (nonatomic, copy, nullable) NSString *transitionBundleIdentifier;
+@property (nonatomic, assign) BOOL transitionRequiresGeneration;
+@property (nonatomic, strong, nullable) MFSmallWindowRequestOutcome *activeNotificationOutcome;
+@property (nonatomic, copy, nullable) NSString *transitionNotificationRequestIdentifier;
 
 // The slice's selectors as the slice defines them, with no nullability marks:
 // the slice passes nil to its own convenience overloads, as it did in the service.
@@ -124,3 +154,5 @@
 - (void)requestCloseWorker:(MFSmallWindowService *)worker
                      reason:(NSString *)reason;
 @end
+
+#pragma clang diagnostic pop

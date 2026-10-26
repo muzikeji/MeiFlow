@@ -405,7 +405,7 @@ static void MFFullscreenShrinkFixedFingerSample(
         [[MFLandscapeHorizontalResetRequest sharedRequest] startWithFloatingActive:^BOOL{
             __strong typeof(weakRoot) root = weakRoot;
             MFSmallWindowSessionRegistry *registry = root.routingComponent.sessionRegistry;
-            return root == nil || root.routingComponent.transitionInFlight || registry.interactiveRecord != nil ||
+            return root == nil || root.admissionController.transitionInFlight || registry.interactiveRecord != nil ||
                 registry.miniRecord != nil || registry.edgeHiddenRecord != nil;
         }];
     }
@@ -437,7 +437,7 @@ static void MFFullscreenShrinkFixedFingerSample(
                     MFFrontmostApplicationResolutionStateApplication];
     }
     MFOpenTimelineMark(@"front-display:probe");
-    if (!self.routingComponent.transitionInFlight &&
+    if (!self.admissionController.transitionInFlight &&
         frontmostState ==
             MFFrontmostApplicationResolutionStateApplication &&
         frontmostBundleIdentifier.length > 0 &&
@@ -462,7 +462,7 @@ static void MFFullscreenShrinkFixedFingerSample(
     // contract and an in-flight router transition keeps its own close.
     BOOL leftToHome =
         frontmostState == MFFrontmostApplicationResolutionStateHome &&
-        !self.routingComponent.transitionInFlight &&
+        !self.admissionController.transitionInFlight &&
         MFResolveSystemLockState(NULL) ==
             MFSystemLockStateResolutionUnlocked;
     for (MFSmallWindowService *worker in
@@ -480,7 +480,7 @@ static void MFFullscreenShrinkFixedFingerSample(
                               details:@{
                 @"landscapeWorkspaceActive": @(presenter.landscapeWorkspaceActive),
                 @"landscapeWorkspaceEverActive": @(presenter.landscapeWorkspaceEverActive),
-                @"routerTransitionInFlight": @(self.routingComponent.transitionInFlight),
+                @"routerTransitionInFlight": @(self.admissionController.transitionInFlight),
                 @"leftToHome": @(leftToHome),
                 @"closes": @(leftToHome && landscapeWindow)
             }
@@ -535,7 +535,7 @@ static void MFFullscreenShrinkFixedFingerSample(
         observation[@"targetBundleIdentifier"] : @"";
     NSString *routeStage = [observation[@"stage"]
         isKindOfClass:NSString.class] ? observation[@"stage"] : @"";
-    if (!self.routingComponent.transitionInFlight && routeTarget.length > 0 &&
+    if (!self.admissionController.transitionInFlight && routeTarget.length > 0 &&
         [routeStage isEqualToString:@"will-handle"] &&
         self.routingComponent.retainedBackgroundTasks[routeTarget] != nil) {
         [self.routingComponent.retainedBackgroundTasks removeObjectForKey:routeTarget];
@@ -586,7 +586,7 @@ static void MFFullscreenShrinkFixedFingerSample(
          frontmostBundleIdentifier.length > 0 &&
          ![frontmostBundleIdentifier isEqualToString:hostBundleIdentifier] &&
          ![frontmostBundleIdentifier isEqualToString:ownBundleIdentifier]);
-    BOOL closes = hostLeft && unlocked && !router.routingComponent.transitionInFlight;
+    BOOL closes = hostLeft && unlocked && !router.admissionController.transitionInFlight;
     [self recordReportEvent:@"landscape-workspace-exited"
                     details:@{
         @"reason": reason ?: @"",
@@ -594,7 +594,7 @@ static void MFFullscreenShrinkFixedFingerSample(
         @"frontmostBundleIdentifier": frontmostBundleIdentifier,
         @"hostBundleIdentifier": hostBundleIdentifier,
         @"unlocked": @(unlocked),
-        @"routerTransitionInFlight": @(router.routingComponent.transitionInFlight),
+        @"routerTransitionInFlight": @(router.admissionController.transitionInFlight),
         @"closes": @(closes)
     }
                    terminal:NO];

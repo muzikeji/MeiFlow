@@ -4,7 +4,8 @@
 // `self.routingComponent.<name>` (the MFSmallWindowRouter) and look workers up
 // on the Router (`serviceFacadeForBundleIdentifier:` and friends). A fixture
 // keeps its own MFSmallWindowService stub with its own typed properties and
-// adds, right after that stub's @interface, one line:
+// adds, right after that stub's @interface, one line (`admissionController`
+// answers the same stub: audit D14 step 2 moved the admission state there):
 //
 //     MF_ROUTER_STATE_STUB(MFSmallWindowService)
 //
@@ -36,6 +37,7 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
 #define MF_ROUTER_STATE_STUB(ClassName) \
 @interface ClassName (MFRouterStateStub) \
 - (ClassName *)rootService; \
+- (ClassName *)admissionController; \
 @property (nonatomic, assign) BOOL transitionInFlight; \
 @property (nonatomic, assign) NSUInteger transitionGeneration; \
 @property (nonatomic, copy) NSString *transitionBundleIdentifier; \
@@ -50,6 +52,7 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
 @end \
 @implementation ClassName (MFRouterStateStub) \
 - (ClassName *)rootService { return [self routingComponent]; } \
+- (ClassName *)admissionController { return [self routingComponent]; } \
 - (ClassName *)routingComponent { \
     if (!MFRouterStubResponds(self, @"routerMode")) return self; \
     if ([MFRouterStubValue(self, @"routerMode") boolValue]) return self; \

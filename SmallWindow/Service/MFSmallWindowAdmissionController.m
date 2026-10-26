@@ -67,6 +67,8 @@
     if (self != nil) {
         _service = service;
         _routingComponent = router;
+        _pendingOpenRequests = [NSMutableArray array];
+        _pendingCloseRequests = [NSMutableArray array];
     }
     return self;
 }

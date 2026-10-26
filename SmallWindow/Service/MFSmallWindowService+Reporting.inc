@@ -226,29 +226,29 @@
         @"candidateIdentity": MFMeiFlowCandidateIdentity(),
         @"reportKind": @"root-active-session-index",
         @"generatedAt": [NSDate date],
-        @"status": self.routingComponent.transitionInFlight ?
+        @"status": self.admissionController.transitionInFlight ?
             @"router-transition-in-flight" : @"stable",
         @"sizeTargetBytes": @(256 * 1024),
         @"router": @{
-            @"transitionInFlight": @(self.routingComponent.transitionInFlight),
+            @"transitionInFlight": @(self.admissionController.transitionInFlight),
             @"transitionBundleIdentifier":
-                self.routingComponent.transitionBundleIdentifier ?: @"",
+                self.admissionController.transitionBundleIdentifier ?: @"",
             @"transitionGeneration":
-                @(self.routingComponent.transitionGeneration),
+                @(self.admissionController.transitionGeneration),
             @"transitionRequiresGeneration":
-                @(self.routingComponent.transitionRequiresGeneration),
-            @"pendingOpenCount": @(self.routingComponent.pendingOpenRequests.count),
-            @"pendingCloseCount": @(self.routingComponent.pendingCloseRequests.count),
+                @(self.admissionController.transitionRequiresGeneration),
+            @"pendingOpenCount": @(self.admissionController.pendingOpenRequests.count),
+            @"pendingCloseCount": @(self.admissionController.pendingCloseRequests.count),
             @"pendingLauncherIntentPresent": @(
-                self.routingComponent.pendingLauncherIntent != nil),
+                self.admissionController.pendingLauncherIntent != nil),
             @"pendingLauncherIntentGeneration":
-                self.routingComponent.pendingLauncherIntent[@"intentGeneration"] ?: @0,
+                self.admissionController.pendingLauncherIntent[@"intentGeneration"] ?: @0,
             @"pendingLauncherIntentBundleIdentifier":
-                self.routingComponent.pendingLauncherIntent[@"bundleIdentifier"] ?: @"",
+                self.admissionController.pendingLauncherIntent[@"bundleIdentifier"] ?: @"",
             @"pendingLauncherIntentSource":
-                self.routingComponent.pendingLauncherIntent[@"source"] ?: @0,
+                self.admissionController.pendingLauncherIntent[@"source"] ?: @0,
             @"pendingLauncherIntentDrainScheduled": @(
-                self.routingComponent.pendingLauncherIntentDrainScheduled),
+                self.admissionController.pendingLauncherIntentDrainScheduled),
             @"manualClosePolicy": @"immediate-scene-background",
             // B25: per-class live instances of the per-window objects.
             @"liveObjects": MFLiveObjectCounts(),
@@ -275,7 +275,7 @@
                 self.routingComponent.visibleSwitcherWindow == nil ? -1.0 :
                 self.routingComponent.visibleSwitcherWindow.windowLevel),
             @"pendingInteractiveReplacementBundleIdentifier":
-                self.routingComponent.pendingInteractiveReplacementBundleIdentifier ?: @"",
+                self.admissionController.pendingInteractiveReplacementBundleIdentifier ?: @"",
             @"fullscreenTargetBundleIdentifier":
                 self.routingComponent.fullscreenTargetBundleIdentifier ?: @""
         },
@@ -332,7 +332,7 @@
     BOOL externalizationEnabled = MFSmallWindowPreferenceBool(
         @"KeyboardExternalizationEnabled", NO);
     BOOL active = externalizationEnabled &&
-        !self.routingComponent.transitionInFlight && record != nil &&
+        !self.admissionController.transitionInFlight && record != nil &&
         worker != nil && context != nil && coordinator != nil &&
         presenter != nil && session != nil &&
         record.presentation ==

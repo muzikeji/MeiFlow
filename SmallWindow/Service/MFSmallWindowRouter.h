@@ -38,7 +38,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// registry.  Router transaction queues are introduced here so subsequent
 /// slices can move the existing Service queues without copying their state.
 @interface MFSmallWindowRouter : NSObject
-/// The root admission controller (audit D14): the Router slice as an object.
+/// The root admission controller (audit D14): the Router slice as an object;
+/// since the second step it also owns the admission state (pending* /
+/// transition* / activeNotification*), reached as `admissionController.<name>`.
 @property (nonatomic, strong, nullable) MFSmallWindowAdmissionController *admissionController;
 
 @property (nonatomic, weak, nullable) id<MFSmallWindowRouterWorkerDelegate> delegate;
@@ -51,14 +53,8 @@ NS_ASSUME_NONNULL_BEGIN
     NSMutableDictionary<NSString *, MFSmallWindowWorker *> *workersByBundle;
 @property (nonatomic, strong, readonly)
     MFSmallWindowSessionRegistry *sessionRegistry;
-@property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *pendingRoleRequest;
-@property (nonatomic, assign) BOOL pendingFloatingIntentDrainScheduled;
 @property (nonatomic, assign) BOOL keepAliveCloseInFlight;
 @property (nonatomic, assign) BOOL keepAliveCloseSupersededByLauncher;
-@property (nonatomic, strong, readonly)
-    NSMutableArray<NSDictionary<NSString *, id> *> *pendingOpenRequests;
-@property (nonatomic, strong, readonly)
-    NSMutableArray<NSDictionary<NSString *, NSString *> *> *pendingCloseRequests;
 @property (nonatomic, strong, readonly)
     NSMutableDictionary<NSString *, id> *retainedBackgroundTasks;
 // Launcher interaction events are emitted by the global launcher and are
@@ -66,23 +62,9 @@ NS_ASSUME_NONNULL_BEGIN
 // per-bundle Worker queue.
 @property (nonatomic, strong, readonly)
     NSMutableArray<NSDictionary<NSString *, id> *> *pendingLauncherInteractionEvents;
-@property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *pendingLauncherIntent;
-@property (nonatomic, assign) NSUInteger pendingLauncherIntentGeneration;
-@property (nonatomic, assign) BOOL pendingLauncherIntentDrainScheduled;
-@property (nonatomic, copy, nullable)
-    NSString *pendingInteractiveReplacementBundleIdentifier;
 @property (nonatomic, copy, nullable) NSString *fullscreenTargetBundleIdentifier;
-@property (nonatomic, copy, nullable) NSString *pendingInitialMiniBundleIdentifier;
-@property (nonatomic, assign) NSInteger pendingInitialMiniAnchorSide;
-@property (nonatomic, copy, nullable) NSString *pendingOpeningDemotedBundleIdentifier;
-@property (nonatomic, assign) BOOL transitionInFlight;
-@property (nonatomic, assign) NSUInteger transitionGeneration;
-@property (nonatomic, copy, nullable) NSString *transitionBundleIdentifier;
-@property (nonatomic, assign) BOOL transitionRequiresGeneration;
 @property (nonatomic, assign) BOOL rootActiveSessionIndexPersistScheduled;
 @property (nonatomic, assign) NSUInteger rootActiveSessionIndexPersistGeneration;
-@property (nonatomic, strong, nullable) MFSmallWindowRequestOutcome *activeNotificationOutcome;
-@property (nonatomic, copy, nullable) NSString *routerTransitionNotificationRequestIdentifier;
 @property (nonatomic, copy, nullable) void (^notificationOutcomeHandler)(NSDictionary<NSString *, id> *snapshot);
 @property (nonatomic, assign) unsigned long long keyboardExternalizationGeneration;
 @property (nonatomic, copy) NSString *keyboardExternalizationFingerprint;

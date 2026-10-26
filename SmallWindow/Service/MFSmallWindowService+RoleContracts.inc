@@ -81,15 +81,15 @@
         [presenter detachHostViewForRequest:coordinator.activeRequest];
     }
 
-    BOOL ownedRouterTransition = self.routingComponent.transitionInFlight &&
-        [self.routingComponent.transitionBundleIdentifier isEqualToString:bundleIdentifier];
+    BOOL ownedRouterTransition = self.admissionController.transitionInFlight &&
+        [self.admissionController.transitionBundleIdentifier isEqualToString:bundleIdentifier];
     BOOL fulfilledPendingEviction =
-        [self.routingComponent.pendingInteractiveReplacementBundleIdentifier
+        [self.admissionController.pendingInteractiveReplacementBundleIdentifier
             isEqualToString:bundleIdentifier];
     NSString *routerTransitionToFinish = ownedRouterTransition ?
         bundleIdentifier : (fulfilledPendingEviction ?
-            self.routingComponent.transitionBundleIdentifier : nil);
-    NSUInteger routerGeneration = self.routingComponent.transitionGeneration;
+            self.admissionController.transitionBundleIdentifier : nil);
+    NSUInteger routerGeneration = self.admissionController.transitionGeneration;
     id retainedTask = self.routingComponent.retainedBackgroundTasks[bundleIdentifier];
 
     void (^finishInvalidation)(NSError *) = ^(NSError *cleanupError) {
@@ -107,10 +107,10 @@
             [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
         [self.routingComponent.sessionRegistry removeRecord:record error:nil];
         [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
-        BOOL sameRouterGeneration = self.routingComponent.transitionGeneration == routerGeneration;
+        BOOL sameRouterGeneration = self.admissionController.transitionGeneration == routerGeneration;
         if (fulfilledPendingEviction && sameRouterGeneration &&
-            [self.routingComponent.pendingInteractiveReplacementBundleIdentifier isEqualToString:bundleIdentifier]) {
-            self.routingComponent.pendingInteractiveReplacementBundleIdentifier = nil;
+            [self.admissionController.pendingInteractiveReplacementBundleIdentifier isEqualToString:bundleIdentifier]) {
+            self.admissionController.pendingInteractiveReplacementBundleIdentifier = nil;
         }
         if (sameRouterGeneration && [self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:
                 bundleIdentifier]) {
@@ -131,7 +131,7 @@
             [self finishRouterTransitionForBundleIdentifier:
                 routerTransitionToFinish expectedGeneration:routerGeneration
                 reason:@"exact-scene-destroyed"];
-        } else if (!self.routingComponent.transitionInFlight) {
+        } else if (!self.admissionController.transitionInFlight) {
             [self.routingComponent.launcherController setHiddenForActiveWindow:NO];
             [self.routingComponent.launcherController setInputSuppressedForTransition:NO];
             [self drainPendingRouterRequest];
@@ -714,7 +714,7 @@
 - (BOOL)prepareTargetForFullscreenWorker:(MFSmallWindowService *)worker
                                       error:(NSError **)error {
     if (!self.routerMode || worker == nil ||
-        self.routingComponent.transitionInFlight) {
+        self.admissionController.transitionInFlight) {
         if (error != NULL) {
             *error = [NSError errorWithDomain:MFSmallWindowSessionRegistryErrorDomain
                                          code:105
@@ -761,10 +761,10 @@
                           reason:@"fullscreen-source-contract-invalid"];
         return NO;
     }
-    self.routingComponent.transitionInFlight = YES;
-    self.routingComponent.transitionBundleIdentifier = target.bundleIdentifier;
-    self.routingComponent.transitionGeneration += 1;
-    self.routingComponent.transitionRequiresGeneration = NO;
+    self.admissionController.transitionInFlight = YES;
+    self.admissionController.transitionBundleIdentifier = target.bundleIdentifier;
+    self.admissionController.transitionGeneration += 1;
+    self.admissionController.transitionRequiresGeneration = NO;
     self.routingComponent.fullscreenTargetBundleIdentifier = target.bundleIdentifier;
     target.transitionInFlight = YES;
     worker.context.transitionInFlight = YES;
@@ -1051,10 +1051,10 @@
         return;
     }
     NSString *bundleIdentifier = worker.context.bundleIdentifier;
-    if ([self.routingComponent.pendingRoleRequest[@"retiringContextIdentifier"]
+    if ([self.admissionController.pendingRoleRequest[@"retiringContextIdentifier"]
             isEqualToString:worker.context.contextIdentifier] &&
         ![event isEqualToString:@"closed"] && ![event isEqualToString:@"closed-keepalive"]) {
-        self.routingComponent.pendingRoleRequest = nil;
+        self.admissionController.pendingRoleRequest = nil;
     }
 
     [self finishNotificationRequestWithIdentifier:
@@ -1064,17 +1064,17 @@
         [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
     if (record == nil || record.sessionContext != worker.context ||
         [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] != worker) {
-        if ([self.routingComponent.pendingRoleRequest[@"retiringContextIdentifier"]
+        if ([self.admissionController.pendingRoleRequest[@"retiringContextIdentifier"]
                 isEqualToString:worker.context.contextIdentifier]) {
-            self.routingComponent.pendingRoleRequest = nil;
+            self.admissionController.pendingRoleRequest = nil;
         }
         BOOL mappedWorkerIsExact =
             [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == worker;
-        BOOL ownsRouterTransition = self.routingComponent.transitionInFlight &&
-            [self.routingComponent.transitionBundleIdentifier isEqualToString:
+        BOOL ownsRouterTransition = self.admissionController.transitionInFlight &&
+            [self.admissionController.transitionBundleIdentifier isEqualToString:
                 bundleIdentifier] && mappedWorkerIsExact;
-        BOOL ownsReplacementVictim = self.routingComponent.transitionInFlight &&
-            [self.routingComponent.pendingInteractiveReplacementBundleIdentifier
+        BOOL ownsReplacementVictim = self.admissionController.transitionInFlight &&
+            [self.admissionController.pendingInteractiveReplacementBundleIdentifier
                 isEqualToString:bundleIdentifier] && mappedWorkerIsExact;
         if (ownsRouterTransition || ownsReplacementVictim) {
             if (record != nil && mappedWorkerIsExact) {
@@ -1082,14 +1082,14 @@
             }
             [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
             if (ownsReplacementVictim) {
-                self.routingComponent.pendingInteractiveReplacementBundleIdentifier = nil;
+                self.admissionController.pendingInteractiveReplacementBundleIdentifier = nil;
                 NSString *replacementBundleIdentifier =
-                    self.routingComponent.transitionBundleIdentifier ?: @"";
-                if (self.routingComponent.pendingOpenRequests.count > 0 &&
-                    [self.routingComponent.pendingOpenRequests.firstObject[@"internalReplacementReplay"] boolValue] &&
-                    [self.routingComponent.pendingOpenRequests.firstObject[@"bundleIdentifier"]
+                    self.admissionController.transitionBundleIdentifier ?: @"";
+                if (self.admissionController.pendingOpenRequests.count > 0 &&
+                    [self.admissionController.pendingOpenRequests.firstObject[@"internalReplacementReplay"] boolValue] &&
+                    [self.admissionController.pendingOpenRequests.firstObject[@"bundleIdentifier"]
                         isEqualToString:replacementBundleIdentifier]) {
-                    [self.routingComponent.pendingOpenRequests removeObjectAtIndex:0];
+                    [self.admissionController.pendingOpenRequests removeObjectAtIndex:0];
                 }
                 [self finishRouterTransitionForBundleIdentifier:
                     replacementBundleIdentifier
@@ -1217,12 +1217,12 @@
             MFSmallWindowUnderlayPolicyHome
         );
         worker.context.transitionInFlight = NO;
-        if ([self.routingComponent.pendingInteractiveReplacementBundleIdentifier
+        if ([self.admissionController.pendingInteractiveReplacementBundleIdentifier
                 isEqualToString:bundleIdentifier]) {
-            self.routingComponent.pendingInteractiveReplacementBundleIdentifier = nil;
+            self.admissionController.pendingInteractiveReplacementBundleIdentifier = nil;
         }
         [self finishRouterTransitionForBundleIdentifier:
-            self.routingComponent.transitionBundleIdentifier ?: bundleIdentifier
+            self.admissionController.transitionBundleIdentifier ?: bundleIdentifier
                                                  reason:event];
         return;
     }
@@ -1246,7 +1246,7 @@
                     @"terminal-workspace-full-contract-rejected"];
             }
             [self finishRouterTransitionForBundleIdentifier:
-                self.routingComponent.transitionBundleIdentifier ?: bundleIdentifier
+                self.admissionController.transitionBundleIdentifier ?: bundleIdentifier
                                                      reason:event];
             return;
         }
@@ -1261,12 +1261,12 @@
             [self.routingComponent.sessionRegistry removeRecord:record error:&removeError];
             [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
         }
-        if ([self.routingComponent.pendingInteractiveReplacementBundleIdentifier
+        if ([self.admissionController.pendingInteractiveReplacementBundleIdentifier
                 isEqualToString:bundleIdentifier]) {
-            self.routingComponent.pendingInteractiveReplacementBundleIdentifier = nil;
+            self.admissionController.pendingInteractiveReplacementBundleIdentifier = nil;
         }
         [self finishRouterTransitionForBundleIdentifier:
-            self.routingComponent.transitionBundleIdentifier ?: bundleIdentifier
+            self.admissionController.transitionBundleIdentifier ?: bundleIdentifier
                                                  reason:event];
         return;
     }

@@ -175,7 +175,7 @@
         [sessionSnapshot[@"handleToken"] isKindOfClass:NSString.class] &&
         [sessionSnapshot[@"handleToken"] length] > 0 &&
         MFSmallWindowSessionProcessToken(session).length > 0;
-    BOOL admitted = !self.routingComponent.transitionInFlight &&
+    BOOL admitted = !self.admissionController.transitionInFlight &&
         identityAvailable && !record.isTransitionInFlight &&
         !context.isTransitionInFlight && presentationMatches &&
         coordinator.activeSession == session &&
@@ -188,7 +188,7 @@
     NSLog(@"[MeiFlow] small-window lock-state stage=recovery-arm-evaluated sequence=%lu admitted=%d routerTransition=%d recordTransition=%d contextTransition=%d presentationMatches=%d sessionReady=%d surfaceReady=%d stableFloatingOwner=%d identityAvailable=%d behaviorMutated=0",
           (unsigned long)sequence,
           admitted,
-          self.routingComponent.transitionInFlight,
+          self.admissionController.transitionInFlight,
           record.isTransitionInFlight,
           context.isTransitionInFlight,
           presentationMatches,
@@ -301,7 +301,7 @@
         [sessionSnapshot[@"handleToken"] isKindOfClass:NSString.class] &&
         [sessionSnapshot[@"handleToken"] length] > 0 &&
         MFSmallWindowSessionProcessToken(session).length > 0;
-    BOOL admitted = !self.routingComponent.transitionInFlight && identityAvailable &&
+    BOOL admitted = !self.admissionController.transitionInFlight && identityAvailable &&
         !record.isTransitionInFlight && !context.isTransitionInFlight &&
         presentationMatches && coordinator.activeSession == session &&
         coordinator.activeRequest != nil &&
@@ -476,7 +476,7 @@
             MFSmallWindowSurfaceOwnerMeiFlowFloating &&
         context.surfaceLease.transferPhase ==
             MFSmallWindowSurfaceTransferPhaseIdle;
-    BOOL stateAllowsRebind = !self.routingComponent.transitionInFlight && record != nil &&
+    BOOL stateAllowsRebind = !self.admissionController.transitionInFlight && record != nil &&
         !record.isTransitionInFlight && context != nil &&
         !context.isTransitionInFlight && coordinatorStateAllowed &&
         presentationMatches && session != nil &&

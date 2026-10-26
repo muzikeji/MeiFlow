@@ -80,7 +80,7 @@ source = source.replace('@interface MFSmallWindowService : NSObject', '''@interf
 @property(nonatomic,strong) NSMutableDictionary *retainedBackgroundTasks;
 @property(nonatomic,strong) Launcher *launcherController;
 @property(nonatomic,copy) NSString *routerTransitionBundleIdentifier;
-@property(nonatomic,copy) NSString *routerTransitionNotificationRequestIdentifier;
+@property(nonatomic,copy) NSString *transitionNotificationRequestIdentifier;
 @property(nonatomic,assign) BOOL routerTransitionRequiresGeneration;
 @property(nonatomic,assign) NSUInteger routerTransitionGeneration;
 @property(nonatomic,copy) NSString *pendingOpeningDemotedBundleIdentifier;
@@ -131,7 +131,7 @@ static void Run(NSString *event, BOOL contextMismatch, BOOL newerRequest, BOOL e
     MFSmallWindowService *root = [MFSmallWindowService new];
     root.routerMode = YES; root.started = YES; root.routerTransitionInFlight = YES;
     root.routerTransitionBundleIdentifier = @"new.B";
-    root.routerTransitionNotificationRequestIdentifier = @"request.B";
+    root.transitionNotificationRequestIdentifier = @"request.B";
     root.pendingInteractiveReplacementBundleIdentifier = @"old.A";
     root.pendingOpenRequests = [NSMutableArray arrayWithObject:@{
         @"bundleIdentifier": @"new.B", @"source": @1,
