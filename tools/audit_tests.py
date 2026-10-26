@@ -7,8 +7,10 @@ Classification, as BASELINE defines it:
              source file (index / sed -n / awk over Runtime|SmallWindow|
              QuickReply|Barrage|prefs|Diagnostics) before compiling it
   textOnly   no compiler: a source-text guard rail
-  unreferenced  a tests/*.sh that tests/run.sh never names (run.sh invokes
-             every script explicitly; there is no glob)
+  unreferenced  a tests/*.sh that neither tests/run.sh nor a script run.sh
+             names ever names (run.sh invokes every test script explicitly;
+             there is no glob; a helper such as materialize_*.sh is reached
+             through the scripts that call it)
 
 Usage: python3 tools/audit_tests.py [--list]
 """
@@ -35,16 +37,20 @@ def main(argv):
     scripts = [n for n in names if n.endswith(".sh")]
     templates = [n for n in names if n.endswith(".m.in")]
     run_text = read(os.path.join(TESTS, "run.sh"))
+    bodies = {name: read(os.path.join(TESTS, name)) for name in scripts}
+    # Reached from run.sh directly, or through a script run.sh names (helpers).
+    referenced = {n for n in scripts if n == "run.sh" or n in run_text}
+    referenced |= {n for n in scripts if any(n in bodies[r] for r in referenced if r != n)}
     compiles, slices, text_only, unreferenced = [], [], [], []
     for name in scripts:
-        body = read(os.path.join(TESTS, name))
+        body = bodies[name]
         if COMPILER.search(body):
             compiles.append(name)
             if SLICER.search(body) and re.search(PRODUCTION, body):
                 slices.append(name)
         else:
             text_only.append(name)
-        if name != "run.sh" and name not in run_text:
+        if name not in referenced:
             unreferenced.append(name)
     candidate = re.compile(r"[0-9]{3}")
     named_after_candidate = [n for n in scripts + templates if candidate.search(n)]

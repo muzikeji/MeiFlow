@@ -20,7 +20,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-PRODUCT = ['Tweak.xm', 'Runtime', 'Barrage', 'QuickReply', 'SmallWindow', 'prefs', 'Diagnostics']
+PRODUCT = ['Tweak.xm', 'Runtime', 'Barrage', 'QuickReply', 'Notification', 'SmallWindow', 'prefs', 'Diagnostics']
 SUFFIXES = {'.m', '.h', '.c', '.inc', '.xm', '.mm'}
 WINDOW = 8
 
