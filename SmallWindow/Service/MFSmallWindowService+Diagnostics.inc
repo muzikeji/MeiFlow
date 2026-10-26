@@ -30,7 +30,7 @@
         dispatch_async(dispatch_get_main_queue(),^{[self handleAppDiagnosticPulse:notification];});return;
     }
     NSDictionary *pulse=notification.userInfo;NSString *bundle=pulse[@"bundleIdentifier"];
-    MFSmallWindowService *worker=[self.routingComponent serviceFacadeForBundleIdentifier:bundle];MFSmallWindowSessionContext *context=worker.context;
+    MFSmallWindowService *worker=[self.routingComponent bundleSessionForBundleIdentifier:bundle];MFSmallWindowSessionContext *context=worker.context;
     id<MFHostedSceneSession> session=context.coordinator.activeSession ?: context.workspaceFullRetainedSession;
     id scene=[session respondsToSelector:@selector(sceneObject)]?session.sceneObject:context.expectedDemotionScene;
     NSString *sceneID=MFContentLayoutObject(scene,@"identifier");
@@ -68,8 +68,8 @@
     BOOL enabled=MFSmallWindowPreferenceBool(@"SmallWindowEnabled",YES) &&
         MFResolveSystemLockState(NULL)==MFSystemLockStateResolutionUnlocked && !root.routingComponent.switcherVisualOcclusionActive;
     NSMutableArray *entries=[NSMutableArray new];
-    if(enabled)for(NSString *bundle in [root.routingComponent.serviceFacadeBundleIdentifiersSnapshot sortedArrayUsingSelector:@selector(compare:)]) {
-        MFSmallWindowSessionContext *c=((MFSmallWindowService *)[root.routingComponent serviceFacadeForBundleIdentifier:bundle]).context;
+    if(enabled)for(NSString *bundle in [root.routingComponent.bundleSessionBundleIdentifiersSnapshot sortedArrayUsingSelector:@selector(compare:)]) {
+        MFSmallWindowSessionContext *c=((MFSmallWindowService *)[root.routingComponent bundleSessionForBundleIdentifier:bundle]).context;
         if(c.sceneDestructionInvalidated||c.presenter.liveDismissalStarted)continue;
         MFSmallWindowSessionRecord *record=[root.routingComponent.sessionRegistry recordForBundleIdentifier:bundle];
         MFSmallWindowState state=c.coordinator?c.coordinator.state:MFSmallWindowStateClosed;

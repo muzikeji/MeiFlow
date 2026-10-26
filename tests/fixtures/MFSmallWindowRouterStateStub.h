@@ -2,7 +2,7 @@
 //
 // Production slices reach every piece of root state through
 // `self.routingComponent.<name>` (the MFSmallWindowRouter) and look workers up
-// on the Router (`serviceFacadeForBundleIdentifier:` and friends). A fixture
+// on the Router (`bundleSessionForBundleIdentifier:` and friends). A fixture
 // keeps its own MFSmallWindowService stub with its own typed properties and
 // adds, right after that stub's @interface, one line (`admissionController`
 // answers the same stub: audit D14 step 2 moved the admission state there):
@@ -45,9 +45,9 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
 @property (nonatomic, copy) NSString *transitionBundleIdentifier; \
 @property (nonatomic, assign) BOOL transitionRequiresGeneration; \
 - (ClassName *)routingComponent; \
-- (id)serviceFacadeForBundleIdentifier:(NSString *)bundleIdentifier; \
-- (NSArray *)serviceFacadeWorkersSnapshot; \
-- (NSArray<NSString *> *)serviceFacadeBundleIdentifiersSnapshot; \
+- (id)bundleSessionForBundleIdentifier:(NSString *)bundleIdentifier; \
+- (NSArray *)bundleSessionsSnapshot; \
+- (NSArray<NSString *> *)bundleSessionBundleIdentifiersSnapshot; \
 - (BOOL)detachWorkerForBundleIdentifier:(NSString *)bundleIdentifier; \
 - (BOOL)registerWorker:(id)worker; \
 - (id)workerForBundleIdentifier:(NSString *)bundleIdentifier; \
@@ -73,11 +73,11 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
 - (void)setTransitionBundleIdentifier:(NSString *)value { [self setValue:value forKey:@"routerTransitionBundleIdentifier"]; } \
 - (BOOL)transitionRequiresGeneration { return [MFRouterStubValue(self, @"routerTransitionRequiresGeneration") boolValue]; } \
 - (void)setTransitionRequiresGeneration:(BOOL)value { [self setValue:@(value) forKey:@"routerTransitionRequiresGeneration"]; } \
-- (id)serviceFacadeForBundleIdentifier:(NSString *)bundleIdentifier { \
+- (id)bundleSessionForBundleIdentifier:(NSString *)bundleIdentifier { \
     return bundleIdentifier.length == 0 ? nil : MFRouterStubWorkers(self)[bundleIdentifier]; \
 } \
-- (NSArray *)serviceFacadeWorkersSnapshot { return [MFRouterStubWorkers(self).allValues copy] ?: @[]; } \
-- (NSArray<NSString *> *)serviceFacadeBundleIdentifiersSnapshot { \
+- (NSArray *)bundleSessionsSnapshot { return [MFRouterStubWorkers(self).allValues copy] ?: @[]; } \
+- (NSArray<NSString *> *)bundleSessionBundleIdentifiersSnapshot { \
     return [MFRouterStubWorkers(self).allKeys sortedArrayUsingSelector:@selector(compare:)] ?: @[]; \
 } \
 - (BOOL)detachWorkerForBundleIdentifier:(NSString *)bundleIdentifier { \
@@ -87,7 +87,7 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
     return YES; \
 } \
 - (BOOL)registerWorker:(id)worker { \
-    id facade = MFRouterStubValue(worker, @"serviceFacade"); \
+    id facade = MFRouterStubValue(worker, @"bundleSession"); \
     NSString *bundle = MFRouterStubValue(worker, @"bundleIdentifier"); \
     NSMutableDictionary *workers = MFRouterStubWorkers(self); \
     if (facade == nil || bundle.length == 0 || workers == nil) return NO; \
@@ -95,6 +95,6 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
     return YES; \
 } \
 - (id)workerForBundleIdentifier:(NSString *)bundleIdentifier { \
-    return MFRouterStubValue([self serviceFacadeForBundleIdentifier:bundleIdentifier], @"workerComponent"); \
+    return MFRouterStubValue([self bundleSessionForBundleIdentifier:bundleIdentifier], @"workerComponent"); \
 } \
 @end

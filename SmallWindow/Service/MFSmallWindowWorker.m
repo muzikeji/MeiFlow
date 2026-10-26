@@ -1,4 +1,5 @@
 #import "MFSmallWindowWorker.h"
+#import "MFSmallWindowBundleSession.h"
 #import "Runtime/MFLiveObjects.h"
 
 #import "MFIOS17SceneSessionProvider.h"
@@ -21,7 +22,7 @@ NS_ASSUME_NONNULL_BEGIN
     MFSmallWindowWorkerExecution *execution;
 @property (nonatomic, strong, readwrite) MFIOS17SceneSessionProvider *sessionProvider;
 @property (nonatomic, assign, readwrite) NSUInteger callbackGeneration;
-@property (nonatomic, strong, readwrite, nullable) id serviceFacade;
+@property (nonatomic, strong, readwrite, nullable) MFSmallWindowBundleSession *bundleSession;
 @end
 
 @implementation MFSmallWindowWorker
@@ -116,10 +117,10 @@ MF_LIVE_OBJECTS_TRACK(MFSmallWindowWorker)
                               terminal:terminal];
 }
 
-- (void)bindServiceFacade:(id _Nullable)facade {
+- (void)bindBundleSession:(MFSmallWindowBundleSession * _Nullable)facade {
     NSAssert([NSThread isMainThread],
              @"SmallWindow Worker façade binding is main-thread-owned");
-    self.serviceFacade = facade;
+    self.bundleSession = facade;
 }
 
 - (NSDictionary<NSString *, id> *)stateContractSnapshot {

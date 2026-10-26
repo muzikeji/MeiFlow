@@ -36,7 +36,7 @@
     [self reconcileCameraAccessScope];
     MFSmallWindowSessionRecord *record = self.routingComponent.sessionRegistry.focusedRecord;
     MFSmallWindowService *worker = record == nil ? nil :
-        [self.routingComponent serviceFacadeForBundleIdentifier:record.bundleIdentifier ?: @""];
+        [self.routingComponent bundleSessionForBundleIdentifier:record.bundleIdentifier ?: @""];
     MFSmallWindowSessionContext *context = worker.context;
     MFSmallWindowCoordinator *coordinator = context.coordinator;
     id<MFHostedSceneSession> session = coordinator.activeSession;
@@ -87,7 +87,7 @@
             MFSmallWindowSessionRecord *primaryRecord = interactiveRecord ?:
                 mountedRecord ?: edgeRecord;
             MFSmallWindowService *primaryWorker = primaryRecord == nil ? nil :
-                [self.routingComponent serviceFacadeForBundleIdentifier:primaryRecord.bundleIdentifier ?: @""];
+                [self.routingComponent bundleSessionForBundleIdentifier:primaryRecord.bundleIdentifier ?: @""];
             MFSmallWindowSessionContext *primaryContext =
                 primaryWorker.context;
             MFSmallWindowCoordinator *primaryCoordinator =
@@ -269,7 +269,7 @@
             (MFSmallWindowSessionRecord *)record
                                                        role:(NSString *)role {
     MFSmallWindowService *worker = record == nil ? nil :
-        [self.routingComponent serviceFacadeForBundleIdentifier:record.bundleIdentifier ?: @""];
+        [self.routingComponent bundleSessionForBundleIdentifier:record.bundleIdentifier ?: @""];
     MFSmallWindowSessionContext *context = worker.context;
     MFSmallWindowCoordinator *coordinator = context.coordinator;
     id<MFHostedSceneSession> session = coordinator.activeSession;
@@ -418,9 +418,9 @@
     MFSmallWindowSessionRecord *record =
         self.routingComponent.lockStateRecoveryWitnessRecord ?:
             self.routingComponent.sessionRegistry.focusedRecord;
-    MFSmallWindowService *worker = self.routingComponent.lockStateRecoveryWitnessWorker.serviceFacade ?:
+    MFSmallWindowService *worker = self.routingComponent.lockStateRecoveryWitnessWorker.bundleSession ?:
         (record == nil ? nil :
-            [self.routingComponent serviceFacadeForBundleIdentifier:record.bundleIdentifier ?: @""]);
+            [self.routingComponent bundleSessionForBundleIdentifier:record.bundleIdentifier ?: @""]);
     MFSmallWindowSessionContext *context =
         self.routingComponent.lockStateRecoveryWitnessContext ?: worker.context;
     MFSmallWindowCoordinator *coordinator =
@@ -443,7 +443,7 @@
         MFSystemLockStateResolutionUnlocked;
     BOOL exactObjectIdentity = self.routingComponent.lockStateRecoveryWitnessArmed &&
         record == self.routingComponent.lockStateRecoveryWitnessRecord &&
-        worker == self.routingComponent.lockStateRecoveryWitnessWorker.serviceFacade &&
+        worker == self.routingComponent.lockStateRecoveryWitnessWorker.bundleSession &&
         context == self.routingComponent.lockStateRecoveryWitnessContext &&
         coordinator == self.routingComponent.lockStateRecoveryWitnessCoordinator &&
         session == self.routingComponent.lockStateRecoveryWitnessSession;
@@ -704,7 +704,7 @@
     if (!self.routingComponent.lockStateRecoveryInFlight) return;
     MFSmallWindowSessionRecord *record =
         self.routingComponent.lockStateRecoveryWitnessRecord;
-    MFSmallWindowService *worker = self.routingComponent.lockStateRecoveryWitnessWorker.serviceFacade;
+    MFSmallWindowService *worker = self.routingComponent.lockStateRecoveryWitnessWorker.bundleSession;
     MFSmallWindowSessionContext *context =
         self.routingComponent.lockStateRecoveryWitnessContext;
     MFSmallWindowCoordinator *coordinator =
@@ -726,7 +726,7 @@
         [self.routingComponent.sessionRegistry recordForBundleIdentifier:
             record.bundleIdentifier ?: @""];
     MFSmallWindowService *liveWorker = liveRecord == nil ? nil :
-        [self.routingComponent serviceFacadeForBundleIdentifier:liveRecord.bundleIdentifier ?: @""];
+        [self.routingComponent bundleSessionForBundleIdentifier:liveRecord.bundleIdentifier ?: @""];
     MFSmallWindowSessionContext *liveContext = liveWorker.context;
     MFSmallWindowCoordinator *liveCoordinator = liveContext.coordinator;
     id<MFHostedSceneSession> liveSession = liveCoordinator.activeSession;

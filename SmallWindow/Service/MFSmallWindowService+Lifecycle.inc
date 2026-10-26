@@ -6,7 +6,7 @@
         MFResolveMainDisplayOrientation(NULL) != MFMainDisplayOrientationResolutionStateLandscape) return NO;
     BOOL switcherResolved = NO;
     if (MFSystemAppSwitcherIsActive(&switcherResolved, NULL)) return NO;
-    MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier];
+    MFSmallWindowService *worker = [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier];
     if (worker == nil) return YES;
     MFSmallWindowSessionRecord *record = [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
     return record.workspaceFullRetained && !record.isTransitionInFlight && !worker.context.isTransitionInFlight;
@@ -44,7 +44,9 @@
         MFSmallWindowWorker *workerComponent = [[MFSmallWindowWorker alloc]
             initWithBundleIdentifier:bundleIdentifier
                               router:router.routerComponent];
-        [workerComponent bindServiceFacade:self];
+        // Only MFSmallWindowBundleSession is allocated through this initializer
+        // (Router.inc); the base keeps it because it initializes the base's storage.
+        [workerComponent bindBundleSession:(MFSmallWindowBundleSession *)self];
         // Register before the constructor returns so Router becomes the
         // canonical Worker owner. The façade/Worker pair is detached by
         // Router after cleanup, not during the current call stack.
@@ -90,7 +92,7 @@
     NSMutableArray<NSDictionary<NSString *, id> *> *presenters =
         [NSMutableArray array];
     for (MFSmallWindowService *worker in
-            [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
+            [self.routingComponent.bundleSessionsSnapshot copy]) {
         MFSmallWindowShellPresenter *presenter = worker.context.presenter;
         if (presenter == nil) {
             continue;
@@ -448,7 +450,7 @@
         MFResolveSystemLockState(NULL) ==
             MFSystemLockStateResolutionUnlocked;
     for (MFSmallWindowService *worker in
-            [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
+            [self.routingComponent.bundleSessionsSnapshot copy]) {
         MFSmallWindowShellPresenter *presenter = worker.context.presenter;
         // The display is already portrait when the home screen reports
         // in, so the live flag is gone; the sticky marker remembers that
@@ -506,7 +508,7 @@
     [self.routingComponent.retainedBackgroundTasks removeObjectsForKeys:
         destroyedRetainedBundles];
     for (MFSmallWindowService *worker in
-            [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
+            [self.routingComponent.bundleSessionsSnapshot copy]) {
         [worker handleSceneHandle:sceneHandle didDestroyScene:scene];
     }
 }
@@ -525,13 +527,13 @@
               routeTarget);
     }
     for (MFSmallWindowService *worker in
-            [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
+            [self.routingComponent.bundleSessionsSnapshot copy]) {
         [worker handleWorkspaceRouteObservation:observation];
     }
 }
 
 - (void)setLauncherAppSelectionExpandedForWorkers:(BOOL)expanded {
-    for (MFSmallWindowService *worker in [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
+    for (MFSmallWindowService *worker in [self.routingComponent.bundleSessionsSnapshot copy]) {
         worker.context.presenter.launcherAppSelectionExpanded = expanded;
     }
 }
@@ -543,7 +545,7 @@
 // the window. The front-display observer stays as the fallback.
 - (void)reconcileContentLayoutForWorker:(MFSmallWindowService *)worker state:(NSDictionary *)state {
     MFSmallWindowSessionContext *context=worker.context;
-    if(!context||context.sceneDestructionInvalidated||[self.routingComponent serviceFacadeForBundleIdentifier:context.bundleIdentifier]!=worker||context.presenter.liveDismissalStarted)return;
+    if(!context||context.sceneDestructionInvalidated||[self.routingComponent bundleSessionForBundleIdentifier:context.bundleIdentifier]!=worker||context.presenter.liveDismissalStarted)return;
     if(state&&![state[@"bundleIdentifier"]isEqual:context.bundleIdentifier])return;
     id<MFHostedSceneSession> session=context.coordinator.activeSession;
     id scene=[session respondsToSelector:@selector(sceneObject)]?session.sceneObject:context.expectedDemotionScene;
@@ -577,7 +579,7 @@
     MFOpenTimelineMark([notification.name isEqual:MFContentLayoutDidChangeNotification] ?
         @"content-layout-change" : @"foreground-bridge");
     for (MFSmallWindowService *worker in
-            [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
+            [self.routingComponent.bundleSessionsSnapshot copy]) {
         if([notification.name isEqual:MFContentLayoutDidChangeNotification]) {
             [self reconcileContentLayoutForWorker:worker state:notification.userInfo];
             MFOpenTimelineMark(@"content-layout-reconciled");

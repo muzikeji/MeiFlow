@@ -1,4 +1,5 @@
 #import "MFSmallWindowRouter.h"
+#import "MFSmallWindowBundleSession.h"
 
 #import "MFSmallWindowWorker.h"
 #import "MFSmallWindowAdmissionController.h"
@@ -38,25 +39,25 @@ NS_ASSUME_NONNULL_BEGIN
     return [worker matchesBundleIdentifier:bundleIdentifier] ? worker : nil;
 }
 
-- (id _Nullable)serviceFacadeForBundleIdentifier:(NSString *)bundleIdentifier {
+- (MFSmallWindowBundleSession * _Nullable)bundleSessionForBundleIdentifier:(NSString *)bundleIdentifier {
     MFSmallWindowWorker *worker =
         [self workerForBundleIdentifier:bundleIdentifier];
-    return worker.serviceFacade;
+    return worker.bundleSession;
 }
 
-- (NSArray<id> *)serviceFacadeWorkersSnapshot {
-    NSMutableArray<id> *facades = [NSMutableArray array];
+- (NSArray<MFSmallWindowBundleSession *> *)bundleSessionsSnapshot {
+    NSMutableArray<MFSmallWindowBundleSession *> *facades = [NSMutableArray array];
     for (MFSmallWindowWorker *worker in self.workersByBundle.allValues) {
-        id facade = worker.serviceFacade;
+        MFSmallWindowBundleSession *facade = worker.bundleSession;
         if (facade != nil) [facades addObject:facade];
     }
     return [facades copy];
 }
 
-- (NSArray<NSString *> *)serviceFacadeBundleIdentifiersSnapshot {
+- (NSArray<NSString *> *)bundleSessionBundleIdentifiersSnapshot {
     NSMutableArray<NSString *> *bundleIdentifiers = [NSMutableArray array];
     for (MFSmallWindowWorker *worker in self.workersByBundle.allValues) {
-        if (worker.serviceFacade != nil && worker.bundleIdentifier.length > 0) {
+        if (worker.bundleSession != nil && worker.bundleIdentifier.length > 0) {
             [bundleIdentifiers addObject:worker.bundleIdentifier];
         }
     }
@@ -77,7 +78,7 @@ NS_ASSUME_NONNULL_BEGIN
     // Cleanup slices often remove the canonical entry and then synchronously
     // emit a terminal report through the Service façade. Keep the pair alive
     // until this main-loop turn completes, then break the intentional cycle.
-    id facade = worker.serviceFacade;
+    MFSmallWindowBundleSession *facade = worker.bundleSession;
     __weak MFSmallWindowRouter *weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         MFSmallWindowRouter *strongSelf = weakSelf;
@@ -85,8 +86,8 @@ NS_ASSUME_NONNULL_BEGIN
             strongSelf.workersByBundle[bundleIdentifier] == worker) {
             return;
         }
-        if (worker.serviceFacade == facade) {
-            [worker bindServiceFacade:nil];
+        if (worker.bundleSession == facade) {
+            [worker bindBundleSession:nil];
         }
     });
     return YES;
@@ -129,15 +130,15 @@ NS_ASSUME_NONNULL_BEGIN
     __weak MFSmallWindowRouter *weakSelf = self;
     for (MFSmallWindowWorker *worker in workers) {
         [worker invalidateForReason:reason ?: @"router-invalidated"];
-        id facade = worker.serviceFacade;
+        MFSmallWindowBundleSession *facade = worker.bundleSession;
         dispatch_async(dispatch_get_main_queue(), ^{
             MFSmallWindowRouter *strongSelf = weakSelf;
             if (strongSelf != nil &&
                 strongSelf.workersByBundle[worker.bundleIdentifier] == worker) {
                 return;
             }
-            if (worker.serviceFacade == facade) {
-                [worker bindServiceFacade:nil];
+            if (worker.bundleSession == facade) {
+                [worker bindBundleSession:nil];
             }
         });
         if ([self.delegate respondsToSelector:

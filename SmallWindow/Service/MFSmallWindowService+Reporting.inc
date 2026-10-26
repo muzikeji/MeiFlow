@@ -35,7 +35,7 @@
 
 - (NSDictionary<NSString *, id> *)compactActiveSessionEntryForRecord:
         (MFSmallWindowSessionRecord *)record {
-    MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:record.bundleIdentifier];
+    MFSmallWindowService *worker = [self.routingComponent bundleSessionForBundleIdentifier:record.bundleIdentifier];
     MFSmallWindowSessionContext *context = worker.context;
     MFSmallWindowCoordinator *coordinator = context.coordinator;
     MFSmallWindowSurfaceLease lease = context == nil ?
@@ -286,7 +286,7 @@
     }
     MFSmallWindowSessionRecord *record = self.routingComponent.sessionRegistry.interactiveRecord;
     MFSmallWindowService *worker =
-        [self.routingComponent serviceFacadeForBundleIdentifier:record.bundleIdentifier ?: @""];
+        [self.routingComponent bundleSessionForBundleIdentifier:record.bundleIdentifier ?: @""];
     MFSmallWindowSessionContext *context = worker.context;
     MFSmallWindowCoordinator *coordinator = context.coordinator;
     MFSmallWindowShellPresenter *presenter = context.presenter;
@@ -383,7 +383,7 @@ NSLog(@"[MeiFlow] small-window report-store stage=legacy-keys-cleared synchroniz
     }
     MFSmallWindowSessionRecord *focused = self.routingComponent.sessionRegistry.focusedRecord;
     MFSmallWindowService *worker =
-        [self.routingComponent serviceFacadeForBundleIdentifier:focused.bundleIdentifier ?: @""];
+        [self.routingComponent bundleSessionForBundleIdentifier:focused.bundleIdentifier ?: @""];
     if (worker.context.activeReport != nil &&
         worker.context.coordinator != nil &&
         ((MFSmallWindowCoordinator *)worker.context.coordinator).state !=

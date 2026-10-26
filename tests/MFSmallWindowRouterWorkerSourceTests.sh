@@ -46,12 +46,12 @@ fi
 if rg -n 'legacyWorkersByBundle' "$RH" "$RM" "$WH" "$WM" "$SERVICE" >/dev/null; then
     fail 'Router/Service still contains the removed duplicate legacy worker index'
 fi
-for symbol in serviceFacadeForBundleIdentifier serviceFacadeWorkersSnapshot \
-    serviceFacadeBundleIdentifiersSnapshot detachWorker; do
+for symbol in bundleSessionForBundleIdentifier bundleSessionsSnapshot \
+    bundleSessionBundleIdentifiersSnapshot detachWorker; do
     grep -Fq "$symbol" "$RH" || fail "Router is missing derived façade lookup contract: $symbol"
 done
-grep -Fq 'bindServiceFacade' "$WH" "$WM" || \
-    fail 'Worker does not own façade binding lifecycle'
+grep -Fq 'bindBundleSession' "$WH" "$WM" || \
+    fail 'Worker does not own the bundle-session binding lifecycle'
 grep -Fq 'dispatch_async(dispatch_get_main_queue()' "$RM" || \
     fail 'Router must defer façade unbinding until synchronous cleanup returns'
 grep -Fq 'NSMutableDictionary<NSString *, MFSmallWindowWorker *> *workersByBundle' \

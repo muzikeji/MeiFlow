@@ -8,6 +8,7 @@ NS_ASSUME_NONNULL_BEGIN
 @class MFSmallWindowAdmissionController;
 @class MFFullscreenShrinkTransition;
 @class MFSmallWindowWorker;
+@class MFSmallWindowBundleSession;
 @class MFSmallWindowLauncherController;
 @class MFSmallWindowReportStore;
 @class MFSmallWindowRequestOutcome;
@@ -49,8 +50,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong, nullable) MFSmallWindowLauncherController *launcherController;
 @property (nonatomic, strong, nullable) MFSmallWindowReportStore *reportStore;
 @property (nonatomic, strong, readonly)
-    // Sole canonical bundle registry. Service façade lookups are derived from
-    // Worker.serviceFacade and are never stored beside this map.
+    // Sole canonical bundle registry. Bundle-session lookups are derived from
+    // Worker.bundleSession and are never stored beside this map.
     NSMutableDictionary<NSString *, MFSmallWindowWorker *> *workersByBundle;
 @property (nonatomic, strong, readonly)
     MFSmallWindowSessionRegistry *sessionRegistry;
@@ -105,12 +106,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (nullable MFSmallWindowWorker *)workerForBundleIdentifier:
     (NSString *)bundleIdentifier;
 
-/// Resolves the compatibility Service façade from the canonical typed Worker
-/// registry.  This is a derived lookup; Router never stores a second
-/// bundle→façade dictionary.
-- (nullable id)serviceFacadeForBundleIdentifier:(NSString *)bundleIdentifier;
-- (NSArray<id> *)serviceFacadeWorkersSnapshot;
-- (NSArray<NSString *> *)serviceFacadeBundleIdentifiersSnapshot;
+/// Resolves a bundle's session from the canonical typed Worker registry
+/// (audit D1). This is a derived lookup; Router never stores a second
+/// bundle→session dictionary.
+- (nullable MFSmallWindowBundleSession *)bundleSessionForBundleIdentifier:(NSString *)bundleIdentifier;
+- (NSArray<MFSmallWindowBundleSession *> *)bundleSessionsSnapshot;
+- (NSArray<NSString *> *)bundleSessionBundleIdentifiersSnapshot;
 
 /// Removes the Worker registered for `bundleIdentifier` (see detachWorker:);
 /// NO when none is registered.

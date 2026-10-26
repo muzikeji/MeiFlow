@@ -70,7 +70,7 @@ typedef Presenter MFSmallWindowShellPresenter;
 @end
 @interface MFSmallWindowWorker:NSObject
 @property MFSmallWindowSessionContext *context;
-@property(weak) id serviceFacade;
+@property(weak) id bundleSession;
 - (NSUInteger)advanceCallbackGeneration;
 @end
 @implementation MFSmallWindowWorker
@@ -115,7 +115,7 @@ MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @end
 static MFSmallWindowService*install(MFSmallWindowService*r){
  MFSmallWindowService*w=[MFSmallWindowService new];w.context=[MFSmallWindowSessionContext new];w.context.bundleIdentifier=@"A";w.context.presenter=[Presenter new];w.context.coordinator=[MFSmallWindowCoordinator new];w.context.coordinator.state=MFSmallWindowStateLightweight;w.context.coordinator.activeRequest=@YES;w.context.coordinator.activeSession=[Session new];
- w.workerComponent=[MFSmallWindowWorker new];w.workerComponent.context=w.context;w.workerComponent.serviceFacade=w;
+ w.workerComponent=[MFSmallWindowWorker new];w.workerComponent.context=w.context;w.workerComponent.bundleSession=w;
  MFSmallWindowSessionRecord*record=[MFSmallWindowSessionRecord new];record.bundleIdentifier=@"A";record.sessionContext=w.context;r.workersByBundle[@"A"]=w;r.sessionRegistry.records[@"A"]=record;return w;
 }
 int main(int argc,const char**argv){@autoreleasepool{

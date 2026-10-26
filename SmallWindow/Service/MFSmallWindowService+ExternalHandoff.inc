@@ -159,7 +159,7 @@
     NSMutableArray<NSDictionary<NSString *, id> *> *candidateDiagnostics =
         [NSMutableArray array];
     for (MFSmallWindowService *worker in
-            [self.routingComponent.serviceFacadeWorkersSnapshot copy]) {
+            [self.routingComponent.bundleSessionsSnapshot copy]) {
         MFSmallWindowSessionContext *context = worker.context;
         MFSmallWindowSessionRecord *record = context == nil ? nil :
             [self.routingComponent.sessionRegistry recordForBundleIdentifier:
@@ -212,7 +212,7 @@
         BOOL exactIdentity = identityResult.valid;
         BOOL exactObjectGraph = record != nil &&
             record.sessionContext == context &&
-            [self.routingComponent serviceFacadeForBundleIdentifier:context.bundleIdentifier] == worker &&
+            [self.routingComponent bundleSessionForBundleIdentifier:context.bundleIdentifier] == worker &&
             record.coordinator == coordinator && record.presenter == presenter &&
             coordinator != nil && presenter != nil && session != nil &&
             sessionPresenter == oldPresenter;
@@ -366,7 +366,7 @@
         MFSmallWindowSessionProcessToken(expectedSession);
     if (bundleIdentifier.length == 0 || record == nil ||
         record.sessionContext != context ||
-        [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] != worker ||
+        [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] != worker ||
         record.coordinator != coordinator || record.presenter != presenter ||
         coordinator == nil || presenter == nil || expectedSession == nil ||
         expectedScene == nil || expectedHandle == nil ||
@@ -704,7 +704,7 @@
             context.workspaceHandoffGeneration == takeoverGeneration &&
             context.closeOwnerGeneration == takeoverCloseOwnerGeneration;
         BOOL mappingStillExact = generationMatches &&
-            [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == worker &&
+            [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] == worker &&
             [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier]
                 == record && record.sessionContext == context;
         if (!mappingStillExact) {

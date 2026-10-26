@@ -17,7 +17,7 @@
     MFSmallWindowSessionRecord *record =
         [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
     if (record == nil || record.sessionContext != context ||
-        [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] != worker) {
+        [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] != worker) {
         return;
     }
     if (context.sceneDestructionInvalidated) return;
@@ -40,7 +40,7 @@
         [self.routingComponent.pendingLockStateRecoveryWitnesses
             removeObjectsAtIndexes:pendingDestroyedIndexes];
     }
-    if (self.routingComponent.lockStateRecoveryWitnessWorker.serviceFacade == worker) {
+    if (self.routingComponent.lockStateRecoveryWitnessWorker.bundleSession == worker) {
         self.routingComponent.lockStateRecoveryInFlight = NO;
         self.routingComponent.lockStateRecoveryVisualFreezeActive = NO;
         self.routingComponent.lockStateRecoveryVisualFreezeSequence = 0;
@@ -94,7 +94,7 @@
 
     void (^finishInvalidation)(NSError *) = ^(NSError *cleanupError) {
         if (worker.context != context ||
-            [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] != worker ||
+            [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] != worker ||
             [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier] != record ||
             record.sessionContext != context) return;
         [worker clearBootstrapUnderlayWithReason:
@@ -323,7 +323,7 @@
              authoritativeSurfaceLossAccepted));
     BOOL objectStable = self.isRootService && worker != nil && context != nil &&
         record != nil && record.sessionContext == context &&
-        [self.routingComponent serviceFacadeForBundleIdentifier:context.bundleIdentifier] == worker &&
+        [self.routingComponent bundleSessionForBundleIdentifier:context.bundleIdentifier] == worker &&
         record.coordinator == coordinator && record.presenter == presenter &&
         coordinator != nil && session != nil &&
         coordinator.state == expectedState &&
@@ -408,7 +408,7 @@
         return;
     }
     NSString *bundleIdentifier = record.bundleIdentifier ?: @"";
-    MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier];
+    MFSmallWindowService *worker = [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier];
     if (worker == nil || record.sessionContext != worker.context) {
         return;
     }
@@ -450,7 +450,7 @@
         MFSmallWindowUnderlayPolicyHome
     );
     context.transitionInFlight = NO;
-    if ([self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == worker) {
+    if ([self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] == worker) {
         [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
     }
     if ([self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:
@@ -551,7 +551,7 @@
         [retainedSession.bundleIdentifier isEqualToString:bundleIdentifier];
     BOOL objectStable = self.isRootService && worker != nil && context != nil &&
         record != nil && record.sessionContext == context &&
-        [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == worker &&
+        [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] == worker &&
         context.coordinator == nil && context.presenter == nil &&
         record.coordinator == nil && record.presenter == nil &&
         exactRetainedSession && !context.isTransitionInFlight &&
@@ -866,7 +866,7 @@
         [self.routingComponent.sessionRegistry recordForBundleIdentifier:
             worker.context.bundleIdentifier];
     if (record == nil || record.sessionContext != worker.context ||
-        [self.routingComponent serviceFacadeForBundleIdentifier:record.bundleIdentifier] != worker) {
+        [self.routingComponent bundleSessionForBundleIdentifier:record.bundleIdentifier] != worker) {
         [worker closeActiveWindowWithReason:@"registry-context-mismatch"];
         return NO;
     }
@@ -1063,13 +1063,13 @@
     MFSmallWindowSessionRecord *record =
         [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
     if (record == nil || record.sessionContext != worker.context ||
-        [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] != worker) {
+        [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] != worker) {
         if ([self.admissionController.pendingRoleRequest[@"retiringContextIdentifier"]
                 isEqualToString:worker.context.contextIdentifier]) {
             self.admissionController.pendingRoleRequest = nil;
         }
         BOOL mappedWorkerIsExact =
-            [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == worker;
+            [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] == worker;
         BOOL ownsRouterTransition = self.admissionController.transitionInFlight &&
             [self.admissionController.transitionBundleIdentifier isEqualToString:
                 bundleIdentifier] && mappedWorkerIsExact;

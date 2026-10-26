@@ -21,7 +21,7 @@
             NSLog(@"[MeiFlow] notification-small-window stage=conversation-routed-unconfirmed bundle=%@ reason=%@ noticeShown=0",
                   outcome.bundleIdentifier, snapshot[@"reason"]);
         } else {
-            MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:outcome.bundleIdentifier];
+            MFSmallWindowService *worker = [self.routingComponent bundleSessionForBundleIdentifier:outcome.bundleIdentifier];
             MFSmallWindowSessionRecord *record = [self.routingComponent.sessionRegistry
                 recordForBundleIdentifier:outcome.bundleIdentifier];
             if (worker != nil && record.sessionContext == worker.context &&
@@ -54,7 +54,7 @@
 - (void)prepareForUserDockSelectionFromWorker:(MFSmallWindowService *)worker {
     MFSmallWindowService *root = self.rootService;
     if (!NSThread.isMainThread || root == nil || worker == nil ||
-        [root.routingComponent serviceFacadeForBundleIdentifier:worker.context.bundleIdentifier] != worker) return;
+        [root.routingComponent bundleSessionForBundleIdentifier:worker.context.bundleIdentifier] != worker) return;
     MFSmallWindowSessionRecord *record = [root.routingComponent.sessionRegistry
         recordForBundleIdentifier:worker.context.bundleIdentifier];
     if (record == nil || record.sessionContext != worker.context) return;
@@ -74,7 +74,7 @@
         ![outcome finishWithReason:reason superseded:superseded]) {
         return;
     }
-    for (MFSmallWindowService *worker in root.routingComponent.serviceFacadeWorkersSnapshot) {
+    for (MFSmallWindowService *worker in root.routingComponent.bundleSessionsSnapshot) {
         MFSmallWindowSessionContext *context = worker.context;
         if ([context.notificationRequestIdentifier isEqualToString:identifier]) {
             NSString *transportRequestIdentifier =

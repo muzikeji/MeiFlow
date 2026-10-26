@@ -120,7 +120,7 @@
 // only an optional continuation. New user intent cancels the latter in every
 // queue, without releasing the active owner transaction or its close requests.
 - (void)supersedePendingOpenContinuationsWithReason:(NSString *)reason {
-    for (MFSmallWindowService *worker in self.routingComponent.serviceFacadeWorkersSnapshot) {
+    for (MFSmallWindowService *worker in self.routingComponent.bundleSessionsSnapshot) {
         [worker.context.presenter clearNotificationFailureMessage];
     }
     self.pendingLauncherIntentGeneration += 1;
@@ -181,7 +181,7 @@
     // Store the replacement first: cancellation may finish old rollback
     // cleanup and schedule a router drain synchronously.
     for (MFSmallWindowService *worker in
-            root.routingComponent.serviceFacadeWorkersSnapshot) {
+            root.routingComponent.bundleSessionsSnapshot) {
         [worker.context cancelPendingWorkspaceRestorationWithReason:
             @"superseded-by-launcher-intent"];
     }
@@ -376,7 +376,7 @@
                                               anchorSideValid:anchorSideValid
                                                        reason:deferralReason];
         MFSmallWindowService *transitionWorker =
-            [root.routingComponent serviceFacadeForBundleIdentifier:root.transitionBundleIdentifier ?: @""];
+            [root.routingComponent bundleSessionForBundleIdentifier:root.transitionBundleIdentifier ?: @""];
         if (transitionWorker.routingComponent.keepAliveCloseInFlight) {
             transitionWorker.routingComponent.keepAliveCloseSupersededByLauncher = YES;
             [transitionWorker recordReportEvent:
@@ -522,7 +522,7 @@
     if (record == nil) {
         return YES;
     }
-    MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:record.bundleIdentifier];
+    MFSmallWindowService *worker = [self.routingComponent bundleSessionForBundleIdentifier:record.bundleIdentifier];
     MFSmallWindowSessionContext *context = worker.context;
     MFSmallWindowCoordinator *coordinator =
         (MFSmallWindowCoordinator *)context.coordinator;
@@ -643,9 +643,9 @@
  preserveInteractivePendingAnchor:(BOOL)preserveInteractivePendingAnchor
                          error:(NSError **)error {
     MFSmallWindowService *interactiveWorker =
-        [self.routingComponent serviceFacadeForBundleIdentifier:interactiveRecord.bundleIdentifier];
+        [self.routingComponent bundleSessionForBundleIdentifier:interactiveRecord.bundleIdentifier];
     MFSmallWindowService *mountedWorker =
-        [self.routingComponent serviceFacadeForBundleIdentifier:mountedRecord.bundleIdentifier];
+        [self.routingComponent bundleSessionForBundleIdentifier:mountedRecord.bundleIdentifier];
     MFSmallWindowCoordinator *interactiveCoordinator =
         interactiveWorker.context.coordinator;
     MFSmallWindowCoordinator *mountedCoordinator = mountedWorker.context.coordinator;
@@ -983,7 +983,7 @@
             bundleIdentifier];
     NSError *contractError = nil;
     BOOL sameIntent = worker != nil &&
-        [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == worker &&
+        [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] == worker &&
         record.sessionContext == context &&
         context.notificationConversationActivationGeneration == generation &&
         [context.pendingNotificationConversationIdentifier
@@ -1072,7 +1072,7 @@
                 BOOL current = self != nil && callbackWorker != nil &&
                     callbackContext != nil &&
                     callbackWorker.context == callbackContext &&
-                    [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == callbackWorker &&
+                    [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] == callbackWorker &&
                     [callbackContext.notificationRequestIdentifier
                         isEqualToString:notificationRequestIdentifier] &&
                     callbackContext.notificationConversationActivationGeneration ==
@@ -1299,7 +1299,7 @@
     MFSmallWindowSessionRecord *replacementRecord = plan.miniRecordToReplace ?: plan.interactiveRecordToReplace;
     if (replacementRecord != nil) {
         MFSmallWindowService *victim =
-            [self.routingComponent serviceFacadeForBundleIdentifier:replacementRecord.bundleIdentifier];
+            [self.routingComponent bundleSessionForBundleIdentifier:replacementRecord.bundleIdentifier];
         if (victim == nil || victim.context.isTransitionInFlight) {
             [self finishRouterTransitionForBundleIdentifier:bundleIdentifier
                                                      reason:@"replacement-worker-invalid"];
@@ -1348,7 +1348,7 @@
             return;
         }
         MFSmallWindowService *targetWorker =
-            [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier];
+            [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier];
         targetWorker.context.operationRequestIdentifier = operationIdentifier;
         targetWorker.context.notificationRequestIdentifier = requestIdentifier;
         [self stageNotificationConversationIdentifier:conversationIdentifier
@@ -1374,7 +1374,7 @@
 
     if (plan.kind == MFSmallWindowSessionSelectionFocusExisting) {
         MFSmallWindowSessionRecord *record = plan.existingRecord;
-        MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:record.bundleIdentifier];
+        MFSmallWindowService *worker = [self.routingComponent bundleSessionForBundleIdentifier:record.bundleIdentifier];
         MFSmallWindowCoordinator *coordinator =
             (MFSmallWindowCoordinator *)worker.context.coordinator;
         if (worker != nil && coordinator == nil &&
@@ -1602,7 +1602,7 @@
                                                  reason:@"admission-failed"];
         return;
     }
-    MFSmallWindowService *worker = [[MFSmallWindowBundleSession alloc]
+    MFSmallWindowBundleSession *worker = [[MFSmallWindowBundleSession alloc]
         initWorkerWithBundleIdentifier:bundleIdentifier router:self.rootService];
     record.sessionContext = worker.context;
     record.openTransaction = worker.context.openTransaction;
@@ -1625,7 +1625,7 @@
     MFSmallWindowWorker *workerComponent = worker.workerComponent;
     if (workerComponent != nil &&
         [workerComponent.bundleIdentifier isEqualToString:bundleIdentifier]) {
-        [workerComponent bindServiceFacade:worker];
+        [workerComponent bindBundleSession:worker];
         [self.routingComponent registerWorker:workerComponent];
     }
     if (worker.workerComponent != nil) {
@@ -1736,7 +1736,7 @@
     }
     MFSmallWindowSessionRecord *record =
         [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
-    MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier];
+    MFSmallWindowService *worker = [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier];
     MFSmallWindowCoordinator *coordinator = worker.context.coordinator;
     if (record == nil || worker == nil ||
         coordinator.state != MFSmallWindowStateMini) {
@@ -1880,7 +1880,7 @@
     // target is admitted. The victim's already-issued close stays in flight.
     [self.pendingOpenRequests removeAllObjects];
     [self.pendingOpenRequests addObject:[request copy]];
-    for (MFSmallWindowService *worker in self.routingComponent.serviceFacadeWorkersSnapshot) {
+    for (MFSmallWindowService *worker in self.routingComponent.bundleSessionsSnapshot) {
         [worker.context cancelPendingWorkspaceRestorationWithReason:
             @"superseded-by-open-request"];
     }
@@ -1908,7 +1908,7 @@
     }];
     // The close remains mandatory even if cancelling old restoration finishes
     // its failure report and drains the router before this call returns.
-    for (MFSmallWindowService *owner in self.routingComponent.serviceFacadeWorkersSnapshot) {
+    for (MFSmallWindowService *owner in self.routingComponent.bundleSessionsSnapshot) {
         [owner.context cancelPendingWorkspaceRestorationWithReason:
             @"superseded-by-close-intent"];
     }
@@ -1919,7 +1919,7 @@
         NSDictionary<NSString *, NSString *> *request =
             self.pendingCloseRequests.firstObject;
         NSString *bundleIdentifier = request[@"bundleIdentifier"] ?: @"";
-        MFSmallWindowService *worker = [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier];
+        MFSmallWindowService *worker = [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier];
         MFSmallWindowSessionRecord *record =
             [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
         if (worker == nil || record == nil || record.sessionContext != worker.context ||
@@ -1963,7 +1963,7 @@
         [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
     if (bundleIdentifier.length == 0 || record == nil ||
         record.sessionContext != worker.context ||
-        [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] != worker) {
+        [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] != worker) {
         return;
     }
     // Check exact worker/context ownership before changing any queued intent.
