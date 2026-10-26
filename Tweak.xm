@@ -28,6 +28,7 @@
 #import "Runtime/MFVerboseLogging.h"
 #import "Runtime/MFCameraAccessState.h"
 #import "Runtime/MFExternalApplicationRouter.h"
+#import "Runtime/MFRuntimeServer.h"
 #import "Runtime/MFAppLifecycleDiagnostics.h"
 #import "Runtime/MFSystemPresentationDiagnostics.h"
 #import "Runtime/MFAppSceneStatePublisher.h"
@@ -326,7 +327,7 @@ static void MFAppClientFlagsDidChange(__unused CFNotificationCenterRef center, _
         [MFCameraAccessState publishEntries:@[] enabled:NO];
         [MFExternalApplicationRouter installHooksIfNeeded];
         [MFBarrageSpringBoardPipeline start];
-        [MFBarrageEventBridge startSpringBoardServer];
+        [MFRuntimeServer start];
         [MFBarrageEventBridge setFullscreenEligibilityProvider:^BOOL(NSString *bundle) {
             return [[MFSmallWindowService sharedService] allowsFullscreenBarrageForBundleIdentifier:bundle];
         }];

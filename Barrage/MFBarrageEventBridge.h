@@ -11,7 +11,6 @@ FOUNDATION_EXPORT NSNotificationName const MFBarrageRenderEligibilityDidChangeNo
 + (void)refreshFullscreenEligibility;
 + (BOOL)clientMayRender;
 + (void)invalidateClientRendering;
-+ (BOOL)startSpringBoardServer;
 + (void)publishEvent:(NSDictionary<NSString *, id> *)event;
 // SpringBoard: a tapped barrage, {eventIdentifier, sectionIdentifier, bundleIdentifier}, on main.
 + (void)setOpenRequestHandler:(void (^ _Nullable)(NSDictionary<NSString *, id> *request))handler;

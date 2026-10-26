@@ -10,9 +10,6 @@ NSNotificationName const MFBarrageRenderEligibilityDidChangeNotification = @"com
 + (BOOL)clientMayRender { return [MFInterprocessBridgeCore clientMayRenderBarrage]; }
 + (void)invalidateClientRendering { [MFInterprocessBridgeCore invalidateClientBarrageRendering]; }
 
-+ (BOOL)startSpringBoardServer {
-    return [MFInterprocessBridgeCore startServer];
-}
 
 + (void)publishEvent:(NSDictionary<NSString *, id> *)event {
     [MFInterprocessBridgeCore publishEventDictionary:event];

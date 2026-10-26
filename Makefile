@@ -27,6 +27,7 @@ MF_RUNTIME_FILES = \
 	Runtime/MFPreferences.m \
 	Runtime/MFPrivateABI.m \
 	Runtime/MFInterprocessBridgeCore.m \
+	Runtime/MFRuntimeServer.m \
 	Runtime/MFSceneStateBridge.m \
 	Runtime/MFKeyboardStateBridge.m \
 	Runtime/MFKeyboardClientRuntime.m \
