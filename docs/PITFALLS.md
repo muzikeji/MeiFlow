@@ -489,6 +489,15 @@ pending snapshot 会调用宿主并触发布局/可见性工作。274 在这些�
 - **后果**：2026-10-16 本地检出被误删后重装 roothide/Theos，`vendor/logos` 到了 `777925d`（2026-06-29，“支持 `%orig` 多行 block 参数”），把 `Tweak.xm` 中 `[X fooUsingOriginal:%orig]` 展开成少了 `]` 的调用，两处报 `expected ']'`。
 - **当前规则**：本机 Theos 放在 `../theos-roothide`（`build.sh` 默认位置，不在仓库里，删仓库不会连带删除）；`vendor/logos` 固定在 `a623700`，不要 `git submodule update --remote`。正确构建：208 个编译行（429 起 204 个），只有 5 条 ld 过时选项警告。
 
+### macOS 夹具里链接真实传输单元，要让测试进程像客户进程
+
+- **版本与范围**：1.0.4-007，`tests/fixtures/MFPlatformTransportHarness.h` 与 4 个 Transport 客户端测试（`MFPlatformAcknowledgementTests`、`MFPlatformCommandConnectionTests`、`MFPlatformCommandDrainTests`、`MFPlatformConnectionRecoveryTests`）、`MFKeyboardFrameTransportTests`。
+- **错误认识**：把生产 `.m` 整个 `#import` 进夹具、再把 `MFPlatformClientSend` 换成桩，就是“链接真实单元”。
+- **后果**：`MFPlatformQuickReplyTransport` 从主 bundle 的 `CFBundleIdentifier` 与进程名判定自己是哪个客户端，命令行测试二进制两者都没有，`+startClientWithProcessGeneration:` 直接返回 NO；夹具只好自己赋静态量、自己写握手桩，测的就不是真实握手与认证元组。
+- **当前规则**：只换 CoreFoundation 的端口原语——先 `#define CFMessagePortCreateRemote` / `CFMessagePortSendRequest` 再 `#import` 单元（弹幕桥测试 `MFBarrageBridgeDeliveryTests` 同一做法），SpringBoard 一侧由测试的一个 block 扮演，请求照样经过单元自己的编码、上限、hello 与回复解码；测试二进制命名为进程名（`QQ`），并用 `-sectcreate __TEXT __info_plist` 嵌入 `tests/fixtures/MFPlatformTransportHost.plist`，单元自己的配置与启动入口就走得通；夹具只写一个静态量（沙盒 profile 视为已应用，libSandy 不在 macOS）。`#import` 一个 `.m` 时 clang 把它当头文件审计，`-Wnullability-completeness` 会在单元自己的构建里从不出现的地方报错，夹具用 `#pragma clang diagnostic ignored` 包住那一行 `#import`。
+- **自动验证**：`sh tests/MFPlatformConnectionRecoveryTests.sh`；去掉 `MFPlatformClientCommandCanExecute` 的 nonce 比较，或让失败的 hello 清掉 server nonce，`MFPlatformCommandConnectionTests` / `MFPlatformConnectionRecoveryTests` 报红。
+- **设备验证状态**：不涉及设备。
+
 ## 8. 新踩坑登记格式
 
 只有当问题有当前价值时才增加：
