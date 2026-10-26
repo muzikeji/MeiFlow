@@ -32,12 +32,16 @@ typedef NS_ENUM(NSUInteger, MFSmallWindowSessionSelectionKind) {
 // is not counted as a floating slot or LRU eviction candidate.
 @property (nonatomic, assign) BOOL workspaceFullRetained;
 
-// Runtime objects are intentionally opaque here. The registry owns their
-// lifetime, while Service/Provider remain responsible for their private ABI.
-@property (nonatomic, strong, nullable) id coordinator;
-@property (nonatomic, strong, nullable) id presenter;
-@property (nonatomic, strong, nullable) id openTransaction;
-@property (nonatomic, strong, nullable) id sessionContext;
+// Runtime objects are opaque here and the registry does not own them (audit
+// D19 follow-up, 2026-10-26): the Worker's Context holds the coordinator, the
+// presenter and the open transaction, the Worker holds the Context, the
+// Router holds the Worker. The record refers to them weakly — a record that
+// outlives its window keeps nothing alive — and the slices still clear them
+// explicitly on hand-off and close, as they did when these were strong.
+@property (nonatomic, weak, nullable) id coordinator;
+@property (nonatomic, weak, nullable) id presenter;
+@property (nonatomic, weak, nullable) id openTransaction;
+@property (nonatomic, weak, nullable) id sessionContext;
 @property (nonatomic, copy) NSString *processToken;
 @property (nonatomic, copy) NSString *sceneToken;
 @property (nonatomic, copy) NSString *handleToken;
