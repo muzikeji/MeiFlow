@@ -612,6 +612,7 @@ cc -fobjc-arc -Wall -Wextra -Werror \
 cc -fobjc-arc -Wall -Wextra -Werror \
     -framework Foundation \
     "$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowAppCatalog.m" \
+    "$MF_PROJECT_DIR/Runtime/MFPreferences.m" \
     "$MF_TEST_DIR/MFSmallWindowAppCatalogTests.m" \
     -o "$MF_SMALL_WINDOW_APP_CATALOG_TEST_BINARY"
 "$MF_SMALL_WINDOW_APP_CATALOG_TEST_BINARY"
