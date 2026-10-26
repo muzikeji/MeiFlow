@@ -197,6 +197,7 @@ MF_SMALL_WINDOW_INTERACTION_FILES = \
 	SmallWindow/Interaction/MFSmallWindowMorePanelController.m \
 	SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m \
 	SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m \
+	SmallWindow/Interaction/MFSystemGestureAssertion.m \
 	SmallWindow/Interaction/MFSystemMorePanelDismissGestureRecognizer.m \
 	SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m \
 	SmallWindow/Interaction/MFLauncherVisibilityLog.m \

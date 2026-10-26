@@ -822,9 +822,9 @@ assert_method_contains "$MF_MINI_RECOGNIZER_SOURCE" \
     "A stale Presenter must not withdraw a newer Mini generation"
 assert_method_sequence "$MF_MINI_RECOGNIZER_SOURCE" \
     "invalidateSystemGestureDisableAssertion" \
-    "[self invalidateAssertionObject:assertion" \
+    "[self.assertionLease invalidateObject:assertion" \
     "if (invalidated)" \
-    "self.systemGestureDisableAssertion = nil;" \
+    "[self.assertionLease clearHandle];" \
     'assertionHandleRetainedForRetry' \
     "A failed assertion invalidation must retain its only retry handle"
 assert_file_contains "$MF_PRESENTER_SOURCE" \

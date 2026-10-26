@@ -1,5 +1,6 @@
 #import "MFSystemGestureABI.h"
 #import "MFSystemCornerPanGestureRecognizer.h"
+#import "MFSystemGestureAssertion.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -24,13 +25,12 @@ CGFloat MFSmallWindowCornerTriggerRadiusForBounds(CGRect bounds) {
     return MIN(MAX(shortSide * 0.18, 64.0), 84.0);
 }
 
-#define MFSystemCornerMethodTypes MFSystemGestureMethodTypes
-#define MFSystemCornerObjectGetter MFSystemGestureObjectGetter
-#define MFSystemCornerTwoObjectObjectMethod MFSystemGestureTwoObjectObjectMethod
-#define MFSystemCornerVoidNoArgumentMethod MFSystemGestureVoidNoArgumentMethod
 
 
 @interface MFSystemCornerPanGestureRecognizer ()
+// The system gesture disable assertion machinery shared by the three
+// recognizers (audit R10); this recognizer keeps the policy around it.
+@property (nonatomic, strong) MFSystemGestureAssertion *assertionLease;
 
 @property (nonatomic, assign, readwrite) MFSystemCornerPanSide latchedSide;
 @property (nonatomic, assign, readwrite) CGPoint displayStartPoint;
@@ -41,20 +41,14 @@ CGFloat MFSmallWindowCornerTriggerRadiusForBounds(CGRect bounds) {
 @property (nonatomic, assign, readwrite) CGFloat effectiveTriggerRadius;
 @property (nonatomic, assign, readwrite) BOOL trackingGestureActive;
 @property (nonatomic, assign, readwrite) BOOL invalidatedByWatchdog;
-@property (nonatomic, strong, nullable) id systemGestureDisableAssertion;
 @property (nonatomic, copy) NSString *touchWindowClass;
 @property (nonatomic, copy) NSString *touchWindowBounds;
 @property (nonatomic, copy) NSString *touchWindowSceneClass;
 @property (nonatomic, copy) NSString *coordinateConversionRoute;
 @property (nonatomic, copy) NSString *assertionRoute;
-@property (nonatomic, copy) NSString *assertionExceptionName;
-@property (nonatomic, copy) NSString *managerGetterTypes;
-@property (nonatomic, copy) NSString *assertionAcquireTypes;
-@property (nonatomic, copy) NSString *assertionInvalidateTypes;
 @property (nonatomic, assign) NSUInteger acceptedTouchCount;
 @property (nonatomic, assign) NSUInteger preventedCompetitorCount;
 @property (nonatomic, assign) NSUInteger refusedPreventionCount;
-@property (nonatomic, assign) NSUInteger assertionGeneration;
 @property (nonatomic, assign) NSUInteger deferredWatchdogCount;
 @property (nonatomic, assign) NSUInteger watchdogInvalidationCount;
 @property (nonatomic, copy) NSString *lockCheckRoute;
@@ -62,6 +56,13 @@ CGFloat MFSmallWindowCornerTriggerRadiusForBounds(CGRect bounds) {
 @end
 
 @implementation MFSystemCornerPanGestureRecognizer
+
+- (MFSystemGestureAssertion *)assertionLease {
+    if (_assertionLease == nil) {
+        _assertionLease = [MFSystemGestureAssertion new];
+    }
+    return _assertionLease;
+}
 
 - (instancetype)initWithTarget:(id)target action:(SEL)action {
     return [self initWithTarget:target
@@ -89,10 +90,6 @@ CGFloat MFSmallWindowCornerTriggerRadiusForBounds(CGRect bounds) {
     _touchWindowSceneClass = @"";
     _coordinateConversionRoute = @"unavailable";
     _assertionRoute = @"not-requested";
-    _assertionExceptionName = @"";
-    _managerGetterTypes = @"";
-    _assertionAcquireTypes = @"";
-    _assertionInvalidateTypes = @"";
     _lockCheckRoute = @"not-checked";
     self.delegate = self;
     self.minimumNumberOfTouches = 1;
@@ -134,7 +131,7 @@ CGFloat MFSmallWindowCornerTriggerRadiusForBounds(CGRect bounds) {
         } @catch (NSException *exception) {
             self.coordinateConversionRoute =
                 @"touch-window-local-fallback-after-conversion-exception";
-            self.assertionExceptionName = exception.name ?: @"";
+            self.assertionLease.exceptionName = exception.name ?: @"";
         }
     } else {
         self.coordinateConversionRoute = @"touch-window-local-fallback";
@@ -199,13 +196,9 @@ CGFloat MFSmallWindowCornerTriggerRadiusForBounds(CGRect bounds) {
                                          delay:(NSTimeInterval)delay
                                           hard:(BOOL)hard {
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(
-        DISPATCH_TIME_NOW,
-        (int64_t)(delay * NSEC_PER_SEC)
-    ), dispatch_get_main_queue(), ^{
+    [self.assertionLease scheduleWatchdogAfter:delay generation:generation assertion:assertion block:^{
         __strong typeof(weakSelf) self = weakSelf;
-        if (self == nil || self.assertionGeneration != generation ||
-            self.systemGestureDisableAssertion != assertion) {
+        if (self == nil) {
             return;
         }
         if (!hard && [self hasLiveTouchContact]) {
@@ -236,68 +229,38 @@ CGFloat MFSmallWindowCornerTriggerRadiusForBounds(CGRect bounds) {
             : @"touch-contact-lost-with-retained-assertion";
         [self forceInvalidateAssertionForWatchdogReason:reason
                                          timeoutSeconds:delay];
-    });
+    }];
 }
 
 - (void)acquireSystemGestureDisableAssertion {
     // Keep a single assertion for the active gesture. Never
     // overwrite an existing lease: doing so would orphan the old assertion
     // and its watchdog could no longer release it.
-    if (self.systemGestureDisableAssertion != nil) {
+    if (self.assertionLease.assertion != nil) {
         self.assertionRoute = @"existing-assertion-reused";
         return;
     }
-    Class managerClass = NSClassFromString(@"SBSystemGestureManager");
-    Method getter = class_getClassMethod(
-        managerClass, NSSelectorFromString(@"mainDisplayManager"));
-    self.managerGetterTypes = MFSystemCornerMethodTypes(getter);
-    if (!MFSystemCornerObjectGetter(getter)) {
-        self.assertionRoute = @"manager-getter-contract-unavailable";
+    NSString *route = nil;
+    id assertion = [self.assertionLease acquireForReason:@"MeiFlowFanMenuGesture"
+                                                    route:&route
+                                                  details:NULL];
+    self.assertionRoute = route;
+    if (assertion == nil) {
         return;
     }
-    @try {
-        id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-        id manager = sendObject(
-            managerClass, NSSelectorFromString(@"mainDisplayManager"));
-        Method acquire = class_getInstanceMethod(
-            [manager class],
-            NSSelectorFromString(
-                @"acquireSystemGestureDisableAssertionForReason:exceptSystemGestureTypes:")
-        );
-        self.assertionAcquireTypes = MFSystemCornerMethodTypes(acquire);
-        if (!MFSystemCornerTwoObjectObjectMethod(acquire)) {
-            self.assertionRoute = @"assertion-acquire-contract-unavailable";
-            return;
-        }
-        id (*sendTwoObjects)(id, SEL, id, id) = (void *)objc_msgSend;
-        id assertion = sendTwoObjects(
-            manager,
-            NSSelectorFromString(
-                @"acquireSystemGestureDisableAssertionForReason:exceptSystemGestureTypes:"),
-            @"MeiFlowFanMenuGesture",
-            [NSSet set]
-        );
-        self.systemGestureDisableAssertion = assertion;
-        self.assertionRoute = assertion == nil
-            ? @"assertion-returned-nil" : @"system-gesture-assertion-acquired";
-        if (assertion != nil) {
-            self.assertionGeneration += 1;
-            NSUInteger generation = self.assertionGeneration;
-            [self scheduleAssertionWatchdogForAssertion:assertion
-                                             generation:generation
-                                                  delay:
-                MFSystemCornerPanAssertionSoftWatchdogSeconds
-                                                   hard:NO];
-            [self scheduleAssertionWatchdogForAssertion:assertion
-                                             generation:generation
-                                                  delay:
-                MFSystemCornerPanAssertionHardWatchdogSeconds
-                                                   hard:YES];
-        }
-    } @catch (NSException *exception) {
-        self.assertionRoute = @"assertion-acquire-exception";
-        self.assertionExceptionName = exception.name ?: @"";
-    }
+    [self.assertionLease holdAssertion:assertion];
+    [self.assertionLease bumpGeneration];
+    NSUInteger generation = self.assertionLease.generation;
+    [self scheduleAssertionWatchdogForAssertion:assertion
+                                     generation:generation
+                                          delay:
+        MFSystemCornerPanAssertionSoftWatchdogSeconds
+                                           hard:NO];
+    [self scheduleAssertionWatchdogForAssertion:assertion
+                                     generation:generation
+                                          delay:
+        MFSystemCornerPanAssertionHardWatchdogSeconds
+                                           hard:YES];
 }
 
 - (BOOL)isSpringBoardLocked {
@@ -309,26 +272,15 @@ CGFloat MFSmallWindowCornerTriggerRadiusForBounds(CGRect bounds) {
 }
 
 - (void)invalidateSystemGestureDisableAssertion {
-    self.assertionGeneration += 1;
-    id assertion = self.systemGestureDisableAssertion;
-    if (assertion == nil) {
+    [self.assertionLease bumpGeneration];
+    if (self.assertionLease.assertion == nil) {
         return;
     }
-    Method invalidate = class_getInstanceMethod(
-        [assertion class], NSSelectorFromString(@"invalidate"));
-    self.assertionInvalidateTypes = MFSystemCornerMethodTypes(invalidate);
-    @try {
-        if (MFSystemCornerVoidNoArgumentMethod(invalidate)) {
-            void (*sendVoid)(id, SEL) = (void *)objc_msgSend;
-            sendVoid(assertion, NSSelectorFromString(@"invalidate"));
-        } else {
-            self.assertionRoute = @"assertion-invalidate-contract-unavailable";
-        }
-    } @catch (NSException *exception) {
-        self.assertionRoute = @"assertion-invalidate-exception";
-        self.assertionExceptionName = exception.name ?: @"";
+    NSString *route = nil;
+    if (![self.assertionLease invalidateWithRoute:&route]) {
+        self.assertionRoute = route;
     }
-    self.systemGestureDisableAssertion = nil;
+    [self.assertionLease clearHandle];
 }
 
 - (void)dealloc {
@@ -380,7 +332,7 @@ CGFloat MFSmallWindowCornerTriggerRadiusForBounds(CGRect bounds) {
             @"triggerRadiusPoints": @(effectiveRadius),
             @"recognizerState": @(self.state),
             @"trackingGestureActive": @(self.trackingGestureActive),
-            @"assertionActive": @(self.systemGestureDisableAssertion != nil),
+            @"assertionActive": @(self.assertionLease.assertion != nil),
             @"lockCheckRoute": self.lockCheckRoute ?: @"",
             @"eligibilityEvaluatedAfterCornerHit": @YES
         }];
@@ -519,17 +471,17 @@ CGFloat MFSmallWindowCornerTriggerRadiusForBounds(CGRect bounds) {
         @"coordinateConversionRoute":
             self.coordinateConversionRoute ?: @"",
         @"assertionRoute": self.assertionRoute ?: @"",
-        @"assertionExceptionName": self.assertionExceptionName ?: @"",
-        @"managerGetterTypes": self.managerGetterTypes ?: @"",
-        @"assertionAcquireTypes": self.assertionAcquireTypes ?: @"",
-        @"assertionInvalidateTypes": self.assertionInvalidateTypes ?: @"",
+        @"assertionExceptionName": self.assertionLease.exceptionName ?: @"",
+        @"managerGetterTypes": self.assertionLease.managerGetterTypes ?: @"",
+        @"assertionAcquireTypes": self.assertionLease.acquireTypes ?: @"",
+        @"assertionInvalidateTypes": self.assertionLease.invalidateTypes ?: @"",
         @"compileTimeExpectedTypes": @{
             @"mainDisplayManager": @"object getter",
             @"acquireSystemGestureDisableAssertion":
                 @"object return; two object arguments",
             @"invalidate": @"void; no arguments"
         },
-        @"assertionActive": @(self.systemGestureDisableAssertion != nil),
+        @"assertionActive": @(self.assertionLease.assertion != nil),
         @"assertionSoftWatchdogSeconds": @(
             MFSystemCornerPanAssertionSoftWatchdogSeconds),
         @"assertionHardWatchdogSeconds": @(

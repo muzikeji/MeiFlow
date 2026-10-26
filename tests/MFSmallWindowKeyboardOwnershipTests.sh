@@ -46,6 +46,7 @@ PYCODE
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreGraphics \
  -I "$MF_ROOT/tests/fixtures/SystemGestureUIKit" -I "$MF_ROOT/SmallWindow/Interaction" -I "$MF_ROOT/SmallWindow/System" -I "$MF_ROOT/SmallWindow/Geometry" \
  "$MF_ROOT/SmallWindow/Interaction/MFSystemMiniGestureRecognizer.m" \
+ "$MF_ROOT/SmallWindow/Interaction/MFSystemGestureAssertion.m" \
  "$MF_ROOT/SmallWindow/Interaction/MFSystemLightweightGestureRecognizer.m" \
  "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowInteractionGeometry.c" \
  "$MF_ROOT/SmallWindow/Geometry/MFSmallWindowInputPolicy.c" "$MF_TMP/test.m" -lm -o "$MF_TMP/test"

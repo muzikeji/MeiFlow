@@ -44,9 +44,11 @@
 - (CGPoint)locationInView:(UIWindow*)view{assert(view==(self.window?:self.view.window));return self.point;}
 @end
 @interface Recognizer:NSObject
-@property(copy) NSString *touchWindowClass,*touchWindowBounds,*touchWindowSceneClass,*coordinateConversionRoute,*assertionExceptionName;
+@property(copy) NSString *touchWindowClass,*touchWindowBounds,*touchWindowSceneClass,*coordinateConversionRoute,*exceptionName;
+- (Recognizer *)assertionLease; // audit R10: the production text records exceptions on its assertion lease
 @end
 @implementation Recognizer
+- (Recognizer *)assertionLease{return self;}
 /* PRODUCTION_COORDINATES */
 @end
 int main(void){@autoreleasepool{

@@ -1,5 +1,6 @@
 #import "MFSystemGestureABI.h"
 #import "MFSystemMiniGestureRecognizer.h"
+#import "MFSystemGestureAssertion.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -15,10 +16,6 @@ static NSTimeInterval const MFSystemMiniTapMaximumDuration = 0.65;
 static NSTimeInterval const MFSystemMiniAssertionSoftWatchdogSeconds = 2.5;
 static NSTimeInterval const MFSystemMiniAssertionHardWatchdogSeconds = 12.0;
 
-#define MFSystemMiniMethodTypes MFSystemGestureMethodTypes
-#define MFSystemMiniObjectGetter MFSystemGestureObjectGetter
-#define MFSystemMiniTwoObjectObjectMethod MFSystemGestureTwoObjectObjectMethod
-#define MFSystemMiniVoidNoArgumentMethod MFSystemGestureVoidNoArgumentMethod
 
 
 static BOOL MFSystemMiniRectIsUsable(CGRect rect) {
@@ -69,6 +66,9 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 @end
 
 @interface MFSystemMiniGestureRecognizer ()
+// The system gesture disable assertion machinery shared by the three
+// recognizers (audit R10); this recognizer keeps the policy around it.
+@property (nonatomic, strong) MFSystemGestureAssertion *assertionLease;
 
 @property (nonatomic, copy, readwrite) NSString *latchedTargetIdentity;
 @property (nonatomic, assign, readwrite) NSUInteger latchedTargetGeneration;
@@ -88,7 +88,6 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 @property (nonatomic, assign, readwrite) BOOL systemRegistrationAvailable;
 @property (nonatomic, assign, readwrite) BOOL assertionContractAvailable;
 @property (nonatomic, assign, readwrite) BOOL lockContractAvailable;
-@property (nonatomic, strong, nullable) id systemGestureDisableAssertion;
 @property (nonatomic, copy) NSString *publishedTargetIdentity;
 @property (nonatomic, assign) NSUInteger publishedTargetGeneration;
 @property (nonatomic, copy, nullable) MFSystemMiniGestureTargetProvider
@@ -100,7 +99,6 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 @property (nonatomic, assign) NSTimeInterval lastSampleTimestamp;
 @property (nonatomic, assign) CGFloat maximumDistanceFromStart;
 @property (nonatomic, assign) MFSmallWindowMiniGestureIntent stickyIntent;
-@property (nonatomic, assign) NSUInteger assertionGeneration;
 @property (nonatomic, assign) NSUInteger registrationAttemptCount;
 @property (nonatomic, assign) NSUInteger acceptedTouchCount;
 @property (nonatomic, assign) NSUInteger rejectedOutsideTouchCount;
@@ -111,7 +109,6 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 @property (nonatomic, copy) NSDictionary<NSString *, id> *registrationDetails;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *assertionProbeDetails;
 @property (nonatomic, copy) NSString *assertionRoute;
-@property (nonatomic, copy) NSString *assertionExceptionName;
 @property (nonatomic, copy) NSString *touchWindowClass;
 @property (nonatomic, copy) NSString *touchWindowBounds;
 @property (nonatomic, copy) NSString *coordinateConversionRoute;
@@ -124,6 +121,13 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 @end
 
 @implementation MFSystemMiniGestureRecognizer
+
+- (MFSystemGestureAssertion *)assertionLease {
+    if (_assertionLease == nil) {
+        _assertionLease = [MFSystemGestureAssertion new];
+    }
+    return _assertionLease;
+}
 
 + (instancetype)sharedRecognizer {
     static MFSystemMiniGestureRecognizer *recognizer;
@@ -144,7 +148,6 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
     _registrationDetails = @{};
     _assertionProbeDetails = @{};
     _assertionRoute = @"not-requested";
-    _assertionExceptionName = @"";
     _touchWindowClass = @"";
     _touchWindowBounds = @"";
     _coordinateConversionRoute = @"unavailable";
@@ -158,7 +161,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 }
 
 - (BOOL)assertionActive {
-    return self.systemGestureDisableAssertion != nil;
+    return self.assertionLease.assertion != nil;
 }
 
 - (BOOL)isSpringBoardLocked {
@@ -190,7 +193,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
     } @catch (NSException *exception) {
         self.lockContractAvailable = NO;
         self.lockCheckRoute = @"exception-reject";
-        self.assertionExceptionName = exception.name ?: @"";
+        self.assertionLease.exceptionName = exception.name ?: @"";
         if (self.publishedTargetIdentity.length > 0) {
             [self emitEvent:@"mini-system-input-contract-invalidated"
                      details:@{
@@ -239,7 +242,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         self.coordinateConversionRoute=@"touch-window-to-physical-screen";
     } @catch (NSException *exception) {
         self.coordinateConversionRoute=@"physical-conversion-failed";
-        self.assertionExceptionName=exception.name ?: @"";
+        self.assertionLease.exceptionName=exception.name ?: @"";
         return CGPointMake(NAN,NAN);
     }
     return point;
@@ -247,126 +250,17 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 
 - (BOOL)respectsKeyboardPriority { return YES; }
 
-- (BOOL)invalidateAssertionObject:(id)assertion
-                            route:(NSString **)route {
-    if (assertion == nil) {
-        return YES;
-    }
-    Method invalidate = class_getInstanceMethod(
-        [assertion class], NSSelectorFromString(@"invalidate"));
-    if (!MFSystemMiniVoidNoArgumentMethod(invalidate)) {
-        if (route != NULL) {
-            *route = @"assertion-invalidate-contract-unavailable";
-        }
-        return NO;
-    }
-    @try {
-        void (*sendVoid)(id, SEL) = (void *)objc_msgSend;
-        sendVoid(assertion, NSSelectorFromString(@"invalidate"));
-        if (route != NULL) {
-            *route = @"assertion-invalidated";
-        }
-        return YES;
-    } @catch (NSException *exception) {
-        self.assertionExceptionName = exception.name ?: @"";
-        if (route != NULL) {
-            *route = @"assertion-invalidate-exception";
-        }
-        return NO;
-    }
-}
-
-- (id)acquireAssertionForReason:(NSString *)reason
-                          route:(NSString **)route
-                        details:(NSDictionary<NSString *, id> **)details {
-    Class managerClass = NSClassFromString(@"SBSystemGestureManager");
-    Method getter = class_getClassMethod(
-        managerClass, NSSelectorFromString(@"mainDisplayManager"));
-    NSMutableDictionary<NSString *, id> *snapshot = [@{
-        @"managerClass": managerClass == Nil ? @"" :
-            NSStringFromClass(managerClass),
-        @"mainDisplayManagerTypes": MFSystemMiniMethodTypes(getter),
-        @"reason": reason ?: @"",
-        @"contractComplete": @NO,
-        @"assertionReturned": @NO
-    } mutableCopy];
-    if (!MFSystemMiniObjectGetter(getter)) {
-        if (route != NULL) {
-            *route = @"manager-getter-contract-unavailable";
-        }
-        if (details != NULL) {
-            *details = [snapshot copy];
-        }
-        return nil;
-    }
-    @try {
-        id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-        id manager = sendObject(
-            managerClass, NSSelectorFromString(@"mainDisplayManager"));
-        Method acquire = class_getInstanceMethod(
-            [manager class],
-            NSSelectorFromString(
-                @"acquireSystemGestureDisableAssertionForReason:exceptSystemGestureTypes:"));
-        snapshot[@"managerInstanceClass"] = manager == nil ? @"" :
-            NSStringFromClass([manager class]);
-        snapshot[@"assertionAcquireTypes"] =
-            MFSystemMiniMethodTypes(acquire);
-        BOOL contractComplete = manager != nil &&
-            MFSystemMiniTwoObjectObjectMethod(acquire);
-        snapshot[@"contractComplete"] = @(contractComplete);
-        if (!contractComplete) {
-            if (route != NULL) {
-                *route = @"assertion-acquire-contract-unavailable";
-            }
-            if (details != NULL) {
-                *details = [snapshot copy];
-            }
-            return nil;
-        }
-        id (*sendTwoObjects)(id, SEL, id, id) = (void *)objc_msgSend;
-        id assertion = sendTwoObjects(
-            manager,
-            NSSelectorFromString(
-                @"acquireSystemGestureDisableAssertionForReason:exceptSystemGestureTypes:"),
-            reason ?: @"MeiFlowMiniGesture",
-            [NSSet set]
-        );
-        snapshot[@"assertionReturned"] = @(assertion != nil);
-        snapshot[@"assertionClass"] = assertion == nil ? @"" :
-            NSStringFromClass([assertion class]);
-        if (route != NULL) {
-            *route = assertion == nil ? @"assertion-returned-nil" :
-                @"system-gesture-assertion-acquired";
-        }
-        if (details != NULL) {
-            *details = [snapshot copy];
-        }
-        return assertion;
-    } @catch (NSException *exception) {
-        self.assertionExceptionName = exception.name ?: @"";
-        snapshot[@"exceptionName"] = exception.name ?: @"";
-        snapshot[@"exceptionReason"] = exception.reason ?: @"";
-        if (route != NULL) {
-            *route = @"assertion-acquire-exception";
-        }
-        if (details != NULL) {
-            *details = [snapshot copy];
-        }
-        return nil;
-    }
-}
-
 - (BOOL)probeAssertionRuntimeContract {
     NSString *route = @"not-requested";
     NSDictionary<NSString *, id> *details = nil;
-    id assertion = [self acquireAssertionForReason:
+    id assertion = [self.assertionLease acquireForReason:
         @"MeiFlowMiniGestureContractProbe"
-                                           route:&route
-                                         details:&details];
+                                                   route:&route
+                                                 details:&details];
     BOOL acquired = assertion != nil;
     NSString *invalidateRoute = @"not-requested";
     BOOL invalidated = acquired &&
-        [self invalidateAssertionObject:assertion route:&invalidateRoute];
+        [self.assertionLease invalidateObject:assertion route:&invalidateRoute];
     self.assertionContractAvailable = acquired && invalidated;
     self.assertionRoute = self.assertionContractAvailable
         ? @"runtime-contract-probe-succeeded" : route;
@@ -426,17 +320,17 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 }
 
 - (void)invalidateSystemGestureDisableAssertion {
-    id assertion = self.systemGestureDisableAssertion;
+    id assertion = self.assertionLease.assertion;
     if (assertion == nil) {
         return;
     }
     NSString *route = @"not-requested";
-    BOOL invalidated = [self invalidateAssertionObject:assertion
-                                                  route:&route];
+    BOOL invalidated = [self.assertionLease invalidateObject:assertion
+                                                        route:&route];
     self.assertionRoute = route ?: @"";
     if (invalidated) {
-        self.assertionGeneration += 1;
-        self.systemGestureDisableAssertion = nil;
+        [self.assertionLease bumpGeneration];
+        [self.assertionLease clearHandle];
         return;
     }
     // Retain the only assertion handle so the already-scheduled watchdogs and
@@ -454,15 +348,15 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
 }
 
 - (BOOL)acquireSystemGestureDisableAssertion {
-    if (self.systemGestureDisableAssertion != nil) {
+    if (self.assertionLease.assertion != nil) {
         self.assertionRoute = @"existing-assertion-reused";
         return YES;
     }
     NSString *route = @"not-requested";
     NSDictionary<NSString *, id> *details = nil;
-    id assertion = [self acquireAssertionForReason:@"MeiFlowMiniGesture"
-                                             route:&route
-                                           details:&details];
+    id assertion = [self.assertionLease acquireForReason:@"MeiFlowMiniGesture"
+                                                    route:&route
+                                                  details:&details];
     self.assertionRoute = route ?: @"";
     if (assertion == nil) {
         self.assertionContractAvailable = NO;
@@ -472,9 +366,9 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         self.assertionProbeDetails = [probe copy];
         return NO;
     }
-    self.systemGestureDisableAssertion = assertion;
-    self.assertionGeneration += 1;
-    NSUInteger generation = self.assertionGeneration;
+    [self.assertionLease holdAssertion:assertion];
+    [self.assertionLease bumpGeneration];
+    NSUInteger generation = self.assertionLease.generation;
     [self scheduleAssertionWatchdogForAssertion:assertion
                                      generation:generation
                                           delay:
@@ -500,12 +394,9 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
                                          delay:(NSTimeInterval)delay
                                           hard:(BOOL)hard {
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
-                                 (int64_t)(delay * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
+    [self.assertionLease scheduleWatchdogAfter:delay generation:generation assertion:assertion block:^{
         __strong typeof(weakSelf) self = weakSelf;
-        if (self == nil || self.assertionGeneration != generation ||
-            self.systemGestureDisableAssertion != assertion) {
+        if (self == nil) {
             return;
         }
         if (!hard && [self hasLiveTouchContact]) {
@@ -526,7 +417,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
             @"recognizerState": @(self.state)
         }];
         [self cancelCurrentInteraction];
-    });
+    }];
 }
 
 - (BOOL)publishTargetIdentity:(NSString *)identity
@@ -977,7 +868,7 @@ static BOOL MFSystemMiniTargetIsValid(MFSystemMiniGestureTarget *target) {
         @"registration": self.registrationDetails ?: @{},
         @"assertionProbe": self.assertionProbeDetails ?: @{},
         @"assertionRoute": self.assertionRoute ?: @"",
-        @"assertionExceptionName": self.assertionExceptionName ?: @"",
+        @"assertionExceptionName": self.assertionLease.exceptionName ?: @"",
         @"assertionActive": @(self.assertionActive),
         @"publishedTargetIdentity": self.publishedTargetIdentity ?: @"",
         @"publishedTargetGeneration": @(self.publishedTargetGeneration),

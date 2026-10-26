@@ -1,5 +1,6 @@
 #import "MFSystemGestureABI.h"
 #import "MFFullscreenShrinkGestureRecognizer.h"
+#import "MFSystemGestureAssertion.h"
 
 #import <objc/message.h>
 #import <objc/runtime.h>
@@ -13,13 +14,12 @@ static CGFloat const MFFullscreenShrinkDefaultExcludedCornerRadius = 84.0;
 static NSTimeInterval const MFFullscreenShrinkAssertionSoftWatchdog = 2.5;
 static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
 
-#define MFFullscreenShrinkMethodTypes MFSystemGestureMethodTypes
-#define MFFullscreenShrinkObjectGetter MFSystemGestureObjectGetter
-#define MFFullscreenShrinkTwoObjectObjectMethod MFSystemGestureTwoObjectObjectMethod
-#define MFFullscreenShrinkVoidNoArgumentMethod MFSystemGestureVoidNoArgumentMethod
 
 
 @interface MFFullscreenShrinkGestureRecognizer ()
+// The system gesture disable assertion machinery shared by the three
+// recognizers (audit R10); this recognizer keeps the policy around it.
+@property (nonatomic, strong) MFSystemGestureAssertion *assertionLease;
 
 @property (nonatomic, copy, readwrite) NSString *latchedBundleIdentifier;
 @property (nonatomic, assign, readwrite) MFFullscreenShrinkTargetSide
@@ -35,8 +35,6 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
 @property (nonatomic, assign, readwrite) BOOL systemGestureAssertionDeferred;
 @property (nonatomic, assign) CGFloat bottomBandHeight;
 @property (nonatomic, assign) CGFloat excludedCornerRadius;
-@property (nonatomic, strong, nullable) id systemGestureDisableAssertion;
-@property (nonatomic, assign) NSUInteger assertionGeneration;
 @property (nonatomic, assign) CGPoint lastSamplePoint;
 @property (nonatomic, assign) NSTimeInterval lastSampleTimestamp;
 @property (nonatomic, assign) NSTimeInterval lastProgressLogTimestamp;
@@ -53,14 +51,17 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
 @property (nonatomic, copy) NSString *touchWindowSceneClass;
 @property (nonatomic, copy) NSString *coordinateConversionRoute;
 @property (nonatomic, copy) NSString *assertionRoute;
-@property (nonatomic, copy) NSString *assertionExceptionName;
-@property (nonatomic, copy) NSString *managerGetterTypes;
-@property (nonatomic, copy) NSString *assertionAcquireTypes;
-@property (nonatomic, copy) NSString *assertionInvalidateTypes;
 
 @end
 
 @implementation MFFullscreenShrinkGestureRecognizer
+
+- (MFSystemGestureAssertion *)assertionLease {
+    if (_assertionLease == nil) {
+        _assertionLease = [MFSystemGestureAssertion new];
+    }
+    return _assertionLease;
+}
 
 - (instancetype)initWithTarget:(id)target action:(SEL)action {
     return [self initWithTarget:target
@@ -86,10 +87,6 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
     _touchWindowSceneClass = @"";
     _coordinateConversionRoute = @"unavailable";
     _assertionRoute = @"not-requested";
-    _assertionExceptionName = @"";
-    _managerGetterTypes = @"";
-    _assertionAcquireTypes = @"";
-    _assertionInvalidateTypes = @"";
     self.delegate = self;
     self.cancelsTouchesInView = YES;
     self.delaysTouchesBegan = NO;
@@ -100,7 +97,7 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
 - (NSUInteger)intentSequence { return self.committedIntentCount; }
 
 - (BOOL)assertionActive {
-    return self.systemGestureDisableAssertion != nil;
+    return self.assertionLease.assertion != nil;
 }
 
 - (CGRect)currentMainDisplayBounds {
@@ -122,7 +119,7 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
             toCoordinateSpace:UIScreen.mainScreen.coordinateSpace];
     } @catch (NSException *exception) {
         self.coordinateConversionRoute=@"physical-display-conversion-failed";
-        self.assertionExceptionName=exception.name ?: @"";
+        self.assertionLease.exceptionName=exception.name ?: @"";
         return CGPointMake(NAN,NAN);
     }
 }
@@ -253,28 +250,15 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
 }
 
 - (void)invalidateSystemGestureDisableAssertion {
-    self.assertionGeneration += 1;
-    id assertion = self.systemGestureDisableAssertion;
-    if (assertion == nil) {
+    [self.assertionLease bumpGeneration];
+    if (self.assertionLease.assertion == nil) {
         return;
     }
-    Method invalidate = class_getInstanceMethod(
-        [assertion class], NSSelectorFromString(@"invalidate"));
-    self.assertionInvalidateTypes =
-        MFFullscreenShrinkMethodTypes(invalidate);
-    @try {
-        if (MFFullscreenShrinkVoidNoArgumentMethod(invalidate)) {
-            void (*sendVoid)(id, SEL) = (void *)objc_msgSend;
-            sendVoid(assertion, NSSelectorFromString(@"invalidate"));
-        } else {
-            self.assertionRoute =
-                @"assertion-invalidate-contract-unavailable";
-        }
-    } @catch (NSException *exception) {
-        self.assertionRoute = @"assertion-invalidate-exception";
-        self.assertionExceptionName = exception.name ?: @"";
+    NSString *route = nil;
+    if (![self.assertionLease invalidateWithRoute:&route]) {
+        self.assertionRoute = route;
     }
-    self.systemGestureDisableAssertion = nil;
+    [self.assertionLease clearHandle];
 }
 
 - (BOOL)hasLiveTouchContact {
@@ -289,13 +273,9 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
                                          delay:(NSTimeInterval)delay
                                           hard:(BOOL)hard {
     __weak typeof(self) weakSelf = self;
-    dispatch_after(dispatch_time(
-        DISPATCH_TIME_NOW,
-        (int64_t)(delay * NSEC_PER_SEC)
-    ), dispatch_get_main_queue(), ^{
+    [self.assertionLease scheduleWatchdogAfter:delay generation:generation assertion:assertion block:^{
         __strong typeof(weakSelf) self = weakSelf;
-        if (self == nil || self.assertionGeneration != generation ||
-            self.systemGestureDisableAssertion != assertion) {
+        if (self == nil) {
             return;
         }
         if (!hard && [self hasLiveTouchContact]) {
@@ -319,66 +299,37 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
             self.state == UIGestureRecognizerStateChanged) {
             self.state = UIGestureRecognizerStateCancelled;
         }
-    });
+    }];
 }
 
 - (void)acquireSystemGestureDisableAssertion {
-    if (self.systemGestureDisableAssertion != nil) {
+    if (self.assertionLease.assertion != nil) {
         self.assertionRoute = @"existing-assertion-reused";
         return;
     }
-    Class managerClass = NSClassFromString(@"SBSystemGestureManager");
-    Method getter = class_getClassMethod(
-        managerClass, NSSelectorFromString(@"mainDisplayManager"));
-    self.managerGetterTypes = MFFullscreenShrinkMethodTypes(getter);
-    if (!MFFullscreenShrinkObjectGetter(getter)) {
-        self.assertionRoute = @"manager-getter-contract-unavailable";
+    NSString *route = nil;
+    id assertion = [self.assertionLease acquireForReason:@"MeiFlowFullscreenShrinkGesture"
+                                                    route:&route
+                                                  details:NULL];
+    self.assertionRoute = assertion == nil
+        ? route
+        : @"system-gesture-assertion-acquired-after-intent";
+    if (assertion == nil) {
         return;
     }
-    @try {
-        id (*sendObject)(id, SEL) = (void *)objc_msgSend;
-        id manager = sendObject(
-            managerClass, NSSelectorFromString(@"mainDisplayManager"));
-        Method acquire = class_getInstanceMethod(
-            [manager class],
-            NSSelectorFromString(
-                @"acquireSystemGestureDisableAssertionForReason:exceptSystemGestureTypes:")
-        );
-        self.assertionAcquireTypes = MFFullscreenShrinkMethodTypes(acquire);
-        if (!MFFullscreenShrinkTwoObjectObjectMethod(acquire)) {
-            self.assertionRoute = @"assertion-acquire-contract-unavailable";
-            return;
-        }
-        id (*sendTwoObjects)(id, SEL, id, id) = (void *)objc_msgSend;
-        id assertion = sendTwoObjects(
-            manager,
-            NSSelectorFromString(
-                @"acquireSystemGestureDisableAssertionForReason:exceptSystemGestureTypes:"),
-            @"MeiFlowFullscreenShrinkGesture",
-            [NSSet set]
-        );
-        self.systemGestureDisableAssertion = assertion;
-        self.assertionRoute = assertion == nil
-            ? @"assertion-returned-nil"
-            : @"system-gesture-assertion-acquired-after-intent";
-        if (assertion != nil) {
-            self.assertionGeneration += 1;
-            NSUInteger generation = self.assertionGeneration;
-            [self scheduleAssertionWatchdogForAssertion:assertion
-                                             generation:generation
-                                                  delay:
-                MFFullscreenShrinkAssertionSoftWatchdog
-                                                   hard:NO];
-            [self scheduleAssertionWatchdogForAssertion:assertion
-                                             generation:generation
-                                                  delay:
-                MFFullscreenShrinkAssertionHardWatchdog
-                                                   hard:YES];
-        }
-    } @catch (NSException *exception) {
-        self.assertionRoute = @"assertion-acquire-exception";
-        self.assertionExceptionName = exception.name ?: @"";
-    }
+    [self.assertionLease holdAssertion:assertion];
+    [self.assertionLease bumpGeneration];
+    NSUInteger generation = self.assertionLease.generation;
+    [self scheduleAssertionWatchdogForAssertion:assertion
+                                     generation:generation
+                                          delay:
+        MFFullscreenShrinkAssertionSoftWatchdog
+                                           hard:NO];
+    [self scheduleAssertionWatchdogForAssertion:assertion
+                                     generation:generation
+                                          delay:
+        MFFullscreenShrinkAssertionHardWatchdog
+                                           hard:YES];
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
@@ -657,10 +608,10 @@ static NSTimeInterval const MFFullscreenShrinkAssertionHardWatchdog = 12.0;
         @"assertionActive": @(self.assertionActive),
         @"systemGestureAssertionDeferred": @(self.systemGestureAssertionDeferred),
         @"assertionRoute": self.assertionRoute ?: @"",
-        @"assertionExceptionName": self.assertionExceptionName ?: @"",
-        @"managerGetterTypes": self.managerGetterTypes ?: @"",
-        @"assertionAcquireTypes": self.assertionAcquireTypes ?: @"",
-        @"assertionInvalidateTypes": self.assertionInvalidateTypes ?: @"",
+        @"assertionExceptionName": self.assertionLease.exceptionName ?: @"",
+        @"managerGetterTypes": self.assertionLease.managerGetterTypes ?: @"",
+        @"assertionAcquireTypes": self.assertionLease.acquireTypes ?: @"",
+        @"assertionInvalidateTypes": self.assertionLease.invalidateTypes ?: @"",
         @"acceptedCandidateCount": @(self.acceptedCandidateCount),
         @"committedIntentCount": @(self.committedIntentCount),
         @"rejectedIntentCount": @(self.rejectedIntentCount),
