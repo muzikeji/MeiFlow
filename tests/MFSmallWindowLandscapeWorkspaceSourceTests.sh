@@ -7,8 +7,10 @@ MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherContro
 MF_PRESENTER_HEADER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.h"
 MF_PRESENTER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
 MF_DOCK="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockView.m"
-MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
+MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+OpenPipeline.inc"
 MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
+# Audit D1: the worker half of the lifecycle slice compiles into the bundle session.
+MF_BUNDLE_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+Lifecycle.inc"
 MF_MAPPER="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowDisplayCoordinateMapper.m"
 
 require() {
@@ -63,7 +65,7 @@ require "$MF_PRESENTER_HEADER" 'reconcileDisplayWorkspaceForReason:' \
     "Service-owned display events must have one idempotent Presenter entrypoint"
 require "$MF_LIFECYCLE" 'MFSceneStateDidChangeNotification' \
     "Stable App geometry evidence must trigger display workspace reconciliation"
-require "$MF_LIFECYCLE" '@"front-display-event"' \
+require "$MF_BUNDLE_LIFECYCLE" '@"front-display-event"' \
     "Front-display changes must make an immediate fail-closed reflow attempt"
 require "$MF_LIFECYCLE" '@"foreground-bridge-state"' \
     "Stable foreground geometry must confirm a deferred display reflow"

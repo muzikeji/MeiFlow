@@ -5,8 +5,8 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
 MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowSystemAdaptation.m"
-MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
-MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenFailure.inc"
+MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+OpenPipeline.inc"
+MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+OpenFailure.inc"
 MF_REPORTING="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
 
 fail() {

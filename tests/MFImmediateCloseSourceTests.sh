@@ -17,6 +17,9 @@ trap 'rm -f "$MF_SERVICE"' EXIT HUP INT TERM
 # Audit D14: the service text the pins read is the admission controller (the
 # Router slice), the service, and the internal header both share.
 sh "$MF_TEST_DIR/materialize_service_text.sh" > "$MF_SERVICE"
+# Audit D1: the worker close is the bundle session's override.
+MF_BUNDLE_SESSION=$(mktemp /private/tmp/mf-small-window-immediate-close-session.XXXXXX)
+sh "$MF_TEST_DIR/materialize_local_includes.sh" "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession.m" > "$MF_BUNDLE_SESSION"
 MF_SCENE_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
 MF_BACKGROUND_TRANSITION="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneSystemBackgroundTransition.m"
 
@@ -52,7 +55,7 @@ method_definition_region() {
     file=$1
     selector=$2
     awk -v selector="$selector" '
-        /@implementation MFSmallWindowService/ {
+        /@implementation MFSmallWindow(Service|BundleSession)/ {
             implementation = 1
         }
         implementation && /^- \(/ && index($0, selector) > 0 {
@@ -78,7 +81,7 @@ contains "$MF_SERVICE" '@"manualClosePolicy": @"immediate-scene-background"' \
 contains "$MF_PRESENTER" '@"manualClosePolicy": @"immediate-scene-background"' \
     "Presenter diagnostics must publish the immediate close policy"
 
-close_region=$(method_definition_region "$MF_SERVICE" \
+close_region=$(method_definition_region "$MF_BUNDLE_SESSION" \
     'closeActiveWindowWithReason:')
 for required in 'coordinator.state == MFSmallWindowStateLightweight' \
     'coordinator.state == MFSmallWindowStateMini' \

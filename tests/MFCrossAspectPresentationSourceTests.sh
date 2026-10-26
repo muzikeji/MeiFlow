@@ -7,6 +7,8 @@ MF_POLICY_H="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowOpenRoutePolicy.h"
 MF_PRESENTER_H="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.h"
 MF_PRESENTER_M="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
 MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
+# Audit D1: the worker half of the lifecycle slice compiles into the bundle session.
+MF_BUNDLE_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+Lifecycle.inc"
 MF_CONTRACTS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+RoleContracts.inc"
 MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
 
@@ -22,10 +24,10 @@ require() {
 require "$MF_POLICY_H" \
     'MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition' \
     "route policy must distinguish expected Bootstrap activation"
-require "$MF_LIFECYCLE" \
+require "$MF_BUNDLE_LIFECYCLE" \
     'MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(' \
     "Workspace observations must use the route-aware takeover policy"
-require "$MF_LIFECYCLE" \
+require "$MF_BUNDLE_LIFECYCLE" \
     'MFSmallWindowSurfaceTransferPhaseSourceReleased' \
     "Bootstrap takeover protection must resume after exact source release"
 require "$MF_PRESENTER_H" 'displayWorkspaceContractDiagnosticSnapshot' \

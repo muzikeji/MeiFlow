@@ -7,7 +7,7 @@
         return;
     }
     MFOpenTimelineMark(@"worker-open");
-    if (self.routerMode || bundleIdentifier.length == 0 ||
+    if (bundleIdentifier.length == 0 ||
         ![self.context matchesBundleIdentifier:bundleIdentifier]) {
         NSLog(@"[MeiFlow] small-window worker stage=bundle-context-rejected requested=%@ context=%@",
               bundleIdentifier ?: @"", self.context.bundleIdentifier ?: @"");
@@ -130,7 +130,7 @@
     identity = identity ?: @{};
     NSDictionary<NSString *, id> *lifecycle =
         MFApplicationSceneLifecycleSnapshot(targetScene) ?: @{};
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    MFSmallWindowService *root = self.rootService;
     id<MFHostedSceneSession> retainedSession =
         root.routingComponent.retainedBackgroundTasks[bundleIdentifier];
     id retainedScene = [retainedSession respondsToSelector:

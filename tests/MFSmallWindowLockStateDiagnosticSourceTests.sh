@@ -27,7 +27,7 @@ grep -Fq 'stateSemanticsApplied=1 behaviorMutated=0' "$MF_SOURCE" ||
     fail 'candidate 32 must label the verified lock-state semantics'
 # Audit D1: the lock-recovery slice is followed by the Reporting slice in the
 # service text (the surface-readiness slice moved to the bundle session).
-sed -n '/- (void)handleLockStateDiagnosticNotification/,/- (void)persistActiveReport/p' \
+sed -n '/- (void)handleLockStateDiagnosticNotification/,/- (void)requestRootActiveSessionIndexPersist/p' \
     "$MF_SOURCE" > "$MF_LOCK_REGION"
 grep -Fq 'surfaceBindingSnapshotForSession:' "$MF_LOCK_REGION" ||
     fail 'lockstate diagnostics must capture exact live-surface binding'

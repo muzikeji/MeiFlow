@@ -6,7 +6,7 @@ trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
 python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PY'
 from pathlib import Path
 import sys
-r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Service/MFSmallWindowService+Close.inc').read_text()
+r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Service/MFSmallWindowBundleSession+Close.inc').read_text()
 a=s.index('        MFScenePreservationResult *preservation =');b=s.index('        BOOL globalIdentityExact',a);part1=s[a:b]
 a=s.index('        BOOL systemBackgroundCommitted =');b=s.index('        NSDictionary<NSString *, id> *ownerEvidence',a);part2=s[a:b]
 head='''#import <Foundation/Foundation.h>

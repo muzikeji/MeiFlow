@@ -2,7 +2,7 @@
                      generation:(NSUInteger)generation
                      coordinator:(MFSmallWindowCoordinator *)coordinator {
     MFSmallWindowWorker *typedWorker = self.workerComponent;
-    if (self == nil || self.routerMode || typedWorker == nil) {
+    if (self == nil || typedWorker == nil) {
         return NO;
     }
     MFSmallWindowWorkerExecutionIdentityResult *localIdentity =

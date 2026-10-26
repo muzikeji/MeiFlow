@@ -24,7 +24,6 @@
 - (instancetype)initWithService:(MFSmallWindowService *)service router:(MFSmallWindowRouter *)router;
 @property (nonatomic, weak, readonly) MFSmallWindowService *service;
 @property (nonatomic, strong, readonly) MFSmallWindowRouter *routingComponent;
-@property (nonatomic, readonly) BOOL routerMode;
 
 // The admission state (audit D14, second step, 2026-10-26): what the Router
 // held for the Router slice. Other slices reach it as

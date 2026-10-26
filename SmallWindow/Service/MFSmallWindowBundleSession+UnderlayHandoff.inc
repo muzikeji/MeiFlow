@@ -854,7 +854,7 @@
         (void (^)(BOOL issued,
                   NSDictionary<NSString *, id> *details))completion {
     MFSmallWindowSessionContext *context = self.context;
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    MFSmallWindowService *root = self.rootService;
     if (root.admissionController.pendingLauncherIntent != nil || root.admissionController.pendingRoleRequest != nil ||
         root.admissionController.pendingOpenRequests.count > 0 || root.admissionController.pendingCloseRequests.count > 0) {
         if (completion != nil) {

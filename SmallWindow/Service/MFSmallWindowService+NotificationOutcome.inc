@@ -52,7 +52,7 @@
 }
 
 - (void)prepareForUserDockSelectionFromWorker:(MFSmallWindowService *)worker {
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    MFSmallWindowService *root = self.rootService;
     if (!NSThread.isMainThread || root == nil || worker == nil ||
         [root.routingComponent serviceFacadeForBundleIdentifier:worker.context.bundleIdentifier] != worker) return;
     MFSmallWindowSessionRecord *record = [root.routingComponent.sessionRegistry
@@ -67,7 +67,7 @@
 - (void)finishNotificationRequestWithIdentifier:(NSString *)identifier
                                         reason:(NSString *)reason
                                     superseded:(BOOL)superseded {
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    MFSmallWindowService *root = self.rootService;
     MFSmallWindowRequestOutcome *outcome = root.admissionController.activeNotificationOutcome;
     if (identifier.length == 0 ||
         ![outcome.requestIdentifier isEqualToString:identifier] ||

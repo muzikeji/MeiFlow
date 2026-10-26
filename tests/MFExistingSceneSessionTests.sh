@@ -7,7 +7,7 @@ python3 - "$MF_EXISTING_ROOT" "$MF_EXISTING_TMP/consumer.inc" <<'PY'
 from pathlib import Path
 import re,sys
 root=Path(sys.argv[1])
-source=(root/'SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc').read_text()
+source=(root/'SmallWindow/Service/MFSmallWindowBundleSession+OpenPipeline.inc').read_text()
 expression=re.search(r'exactSceneOnly:(openRoute\s*==.*?)\];',source,re.S).group(1)
 shell=(root/'SmallWindow/Presentation/MFSmallWindowShellPresenter.m').read_text()
 a=shell.index('    NSInteger nativeContentOrientation =')

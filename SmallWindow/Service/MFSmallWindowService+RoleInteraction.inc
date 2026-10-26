@@ -28,7 +28,7 @@
 }
 
 - (void)schedulePendingFloatingIntentDrain {
-    if (!self.routerMode || (self.admissionController.pendingRoleRequest == nil && self.admissionController.pendingOpenRequests.count == 0) ||
+    if (!self.isRootService || (self.admissionController.pendingRoleRequest == nil && self.admissionController.pendingOpenRequests.count == 0) ||
         self.admissionController.pendingFloatingIntentDrainScheduled) return;
     self.admissionController.pendingFloatingIntentDrainScheduled = YES;
     __weak typeof(self) weakSelf = self;
@@ -48,7 +48,7 @@
                            action:(MFSmallWindowRoleAction)action
                            replay:(BOOL)replay {
     NSAssert(NSThread.isMainThread, @"Role requests are main-thread-owned");
-    if (!self.routerMode || worker == nil ||
+    if (!self.isRootService || worker == nil ||
         [self.routingComponent serviceFacadeForBundleIdentifier:worker.context.bundleIdentifier] != worker) {
         return;
     }
@@ -165,7 +165,7 @@
 }
 
 - (NSArray<NSValue *> *)globalInputExclusionRectsForPresenter:(MFSmallWindowShellPresenter *)presenter {
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    MFSmallWindowService *root = self.rootService;
     NSMutableArray<NSValue *> *rects =
         [[root.routingComponent.launcherController globalManagementInputRects] mutableCopy] ?:
             [NSMutableArray array];

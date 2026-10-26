@@ -8,7 +8,7 @@ WH="$ROOT/SmallWindow/Service/MFSmallWindowWorker.h"
 WM="$ROOT/SmallWindow/Service/MFSmallWindowWorker.m"
 SERVICE="$ROOT/SmallWindow/Service/MFSmallWindowService.m"
 LIFECYCLE="$ROOT/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
-ROLE="$ROOT/SmallWindow/Service/MFSmallWindowService+RolePresentation.inc"
+ROLE="$ROOT/SmallWindow/Service/MFSmallWindowBundleSession+RolePresentation.inc"
 MAKE="$ROOT/Makefile"
 
 fail(){ echo "MFSmallWindowWorkerExecution source test failed: $1" >&2; exit 1; }

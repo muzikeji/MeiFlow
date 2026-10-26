@@ -6,12 +6,14 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_CONTEXT_H="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.h"
 MF_CONTEXT_M="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.m"
 MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m"
-MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
-MF_UNDERLAY="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+UnderlayHandoff.inc"
+MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+OpenPipeline.inc"
+MF_UNDERLAY="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+UnderlayHandoff.inc"
 MF_ROUTE="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c"
 MF_COLD="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowColdBootstrapPolicy.c"
 MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
 MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
+# Audit D1: the worker half of the lifecycle slice compiles into the bundle session.
+MF_BUNDLE_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+Lifecycle.inc"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_RUN="$MF_TEST_DIR/run.sh"
 
@@ -50,8 +52,8 @@ done
 require "$MF_CONTEXT_M" 'bootstrapUnderlayKind' \
     "context diagnostics must expose the underlay transaction"
 
-require "$MF_SERVICE" \
-    '#include "MFSmallWindowService+UnderlayHandoff.inc"' \
+require "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession.m" \
+    '#include "MFSmallWindowBundleSession+UnderlayHandoff.inc"' \
     "the service must compile the shared underlay slice"
 reject "$MF_SERVICE" 'beginHomeUnderlayDemotionForBundleIdentifier:' \
     "Home-only method naming must not own the 186 transaction"
@@ -106,13 +108,13 @@ require "$MF_READINESS" \
     "Atomic Reveal must synchronously revalidate the captured exact underlay"
 require "$MF_UNDERLAY" 'bootstrapUnderlayCompetingOwnerObserved' \
     "a transient third App owner must remain a sticky abort witness"
-require "$MF_LIFECYCLE" \
+require "$MF_BUNDLE_LIFECYCLE" \
     'bootstrapUnderlayCompetingOwnerObserved = YES' \
     "front-display changes must latch a third App before it can disappear"
-require "$MF_LIFECYCLE" \
+require "$MF_BUNDLE_LIFECYCLE" \
     'bootstrap-underlay-competing-owner-observed' \
     "the sticky competing owner must be observable"
-require "$MF_LIFECYCLE" \
+require "$MF_BUNDLE_LIFECYCLE" \
     'abortBootstrapUnderlayForBundleIdentifier:activeTarget' \
     "the first third-owner witness must cancel a queued target immediately"
 require "$MF_MAKEFILE" \

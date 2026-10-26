@@ -45,11 +45,8 @@ for include_name in \
     MFSmallWindowService+LockRecovery.inc \
     MFSmallWindowService+Reporting.inc \
     MFSmallWindowService+Lifecycle.inc \
-    MFSmallWindowService+OpenFailure.inc \
     MFSmallWindowService+ExternalHandoff.inc \
     MFSmallWindowService+RoleContracts.inc \
-    MFSmallWindowService+OpenPipeline.inc \
-    MFSmallWindowService+RolePresentation.inc \
     MFSmallWindowService+Close.inc; do
     require_include "$MF_SERVICE_ROOT" "$include_name"
 done
@@ -64,7 +61,14 @@ for include_name in \
     MFSmallWindowBundleSession+ColdBootstrapHandoff.inc \
     MFSmallWindowBundleSession+FullscreenHandoff.inc \
     MFSmallWindowBundleSession+HandoffNormalization.inc \
-    MFSmallWindowBundleSession+SurfaceReadiness.inc; do
+    MFSmallWindowBundleSession+SurfaceReadiness.inc \
+    MFSmallWindowBundleSession+Lifecycle.inc \
+    MFSmallWindowBundleSession+Reporting.inc \
+    MFSmallWindowBundleSession+OpenPipeline.inc \
+    MFSmallWindowBundleSession+OpenFailure.inc \
+    MFSmallWindowBundleSession+UnderlayHandoff.inc \
+    MFSmallWindowBundleSession+RolePresentation.inc \
+    MFSmallWindowBundleSession+Close.inc; do
     require_include "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession.m" "$include_name"
 done
 

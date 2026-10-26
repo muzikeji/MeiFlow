@@ -6,14 +6,10 @@
         });
         return;
     }
-    if (self.routerMode) {
-        if (bundleIdentifier.length == 0) return;
-        self.pendingRoleRequest = nil;
-        [self supersedePendingOpenContinuationsWithReason:@"newer-user-open"];
-        [self routeOpenBundleIdentifier:bundleIdentifier fromSource:source];
-    } else {
-        [self performOpenBundleIdentifier:bundleIdentifier fromSource:source];
-    }
+    if (bundleIdentifier.length == 0) return;
+    self.pendingRoleRequest = nil;
+    [self supersedePendingOpenContinuationsWithReason:@"newer-user-open"];
+    [self routeOpenBundleIdentifier:bundleIdentifier fromSource:source];
 }
 
 - (BOOL)openNotificationBundleIdentifierIfAdmissible:
@@ -66,7 +62,7 @@
         goal > MFSmallWindowRequestGoalConversationWindow) {
         return NO;
     }
-    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
+    typeof(self) root = self;
     NSString *normalized = [bundleIdentifier
         stringByTrimmingCharactersInSet:
             NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -139,7 +135,7 @@
 - (NSString *)launcherIntentDeferralReason {
     NSAssert(NSThread.isMainThread,
              @"Launcher intent state must be read on the main thread.");
-    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
+    typeof(self) root = self;
     if (root == nil) {
         return @"router-unavailable";
     }
@@ -168,7 +164,7 @@
             (NSString *)reason {
     NSAssert(NSThread.isMainThread,
              @"Launcher intent capture must run on the main thread.");
-    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
+    typeof(self) root = self;
     if (root == nil || bundleIdentifier.length == 0) {
         return;
     }
@@ -201,7 +197,7 @@
 - (void)drainPendingLauncherIntentForReason:(NSString *)reason {
     NSAssert(NSThread.isMainThread,
              @"Launcher intent drain must run on the main thread.");
-    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
+    typeof(self) root = self;
     if (root == nil) {
         return;
     }
@@ -325,7 +321,7 @@
 - (void)schedulePendingLauncherIntentDrainForReason:(NSString *)reason {
     NSAssert(NSThread.isMainThread,
              @"Launcher intent drain scheduling must run on the main thread.");
-    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
+    typeof(self) root = self;
     if (root == nil || root.pendingLauncherIntent == nil ||
         root.pendingLauncherIntentDrainScheduled) {
         return;
@@ -364,7 +360,7 @@
         });
         return;
     }
-    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
+    typeof(self) root = self;
     if (root == nil || bundleIdentifier.length == 0) {
         return;
     }
@@ -451,7 +447,7 @@
         });
         return;
     }
-    typeof(self) root = self.routerMode ? self : (typeof(self))self.router;
+    typeof(self) root = self;
     if (bundleIdentifier.length == 0) return;
     root.pendingRoleRequest = nil;
     [root supersedePendingOpenContinuationsWithReason:@"newer-fullscreen-shrink"];
@@ -476,7 +472,7 @@
 
 - (void)routeFullscreenShrinkBundleIdentifier:(NSString *)bundleIdentifier
                                    anchorSide:(MFSmallWindowMiniAnchorSide)side {
-    if (!self.routerMode || bundleIdentifier.length == 0) {
+    if (bundleIdentifier.length == 0) {
         return;
     }
     if (!MFSmallWindowPreferenceBool(@"SmallWindowEnabled", YES)) return;
@@ -917,7 +913,7 @@
         (NSString *)conversationIdentifier
                                          forWorker:
         (MFSmallWindowService *)worker {
-    if (!self.routerMode || worker == nil ||
+    if (worker == nil ||
         worker.context.notificationRequestIdentifier.length == 0) {
         return;
     }
@@ -986,7 +982,7 @@
         [self.routingComponent.sessionRegistry recordForBundleIdentifier:
             bundleIdentifier];
     NSError *contractError = nil;
-    BOOL sameIntent = self.routerMode && worker != nil &&
+    BOOL sameIntent = worker != nil &&
         [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == worker &&
         record.sessionContext == context &&
         context.notificationConversationActivationGeneration == generation &&
@@ -1655,9 +1651,6 @@
 - (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
                                 expectedGeneration:(NSUInteger)expectedGeneration
                                             reason:(NSString *)reason {
-    if (!self.routerMode) {
-        return;
-    }
     if ((self.transitionRequiresGeneration && expectedGeneration == 0) ||
         (expectedGeneration > 0 &&
          self.transitionGeneration != expectedGeneration)) {
@@ -1881,7 +1874,7 @@
 - (BOOL)enqueueLatestPendingOpenRequest:
         (NSDictionary<NSString *, id> *)request {
     NSString *bundleIdentifier = request[@"bundleIdentifier"];
-    if (!self.routerMode || ![bundleIdentifier isKindOfClass:NSString.class] ||
+    if (![bundleIdentifier isKindOfClass:NSString.class] ||
         bundleIdentifier.length == 0) return NO;
     // Internal replacement replay has no independent priority once a newer
     // target is admitted. The victim's already-issued close stays in flight.
@@ -1900,7 +1893,7 @@
 - (void)enqueueCloseForRecord:(MFSmallWindowSessionRecord *)record reason:(NSString *)reason {
     MFSmallWindowSessionContext *context = record.sessionContext;
     NSString *contextIdentifier = context.contextIdentifier;
-    if (!self.routerMode || record.bundleIdentifier.length == 0 ||
+    if (record.bundleIdentifier.length == 0 ||
         record.recordIdentifier.length == 0 || contextIdentifier.length == 0) return;
     for (NSDictionary *pending in self.pendingCloseRequests) {
         if ([pending[@"bundleIdentifier"] isEqualToString:record.bundleIdentifier] &&
@@ -1962,7 +1955,7 @@
         });
         return;
     }
-    if (!self.routerMode || worker == nil || worker.context == nil) {
+    if (worker == nil || worker.context == nil) {
         return;
     }
     NSString *bundleIdentifier = worker.context.bundleIdentifier;

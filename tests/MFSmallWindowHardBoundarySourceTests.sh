@@ -18,6 +18,9 @@ trap 'rm -f "$MF_SERVICE_SOURCE" "$MF_ENVIRONMENT_HEADER" "$MF_ENVIRONMENT_SOURC
 # Audit D14: the service text the pins read is the admission controller (the
 # Router slice), the service, and the internal header both share.
 sh "$MF_TEST_DIR/materialize_service_text.sh" > "$MF_SERVICE_SOURCE"
+# Audit D1: the worker close is the bundle session's override of closeActiveWindowWithReason:.
+MF_BUNDLE_SESSION_SOURCE=$(mktemp /private/tmp/mf-small-window-hard-boundary-session.XXXXXX)
+sh "$MF_TEST_DIR/materialize_local_includes.sh" "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession.m" > "$MF_BUNDLE_SESSION_SOURCE"
 MF_SERVICE_SUPPORT_SOURCE="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowServiceSupport.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_COORDINATOR_SOURCE="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowCoordinator.m"
@@ -1837,7 +1840,7 @@ assert_method_excludes "$MF_SERVICE_SOURCE" \
     "beginKeepAliveCloseForCoordinator:" \
     "pollKeepAliveCloseForSession:" \
     "Keepalive close must not delegate completion to a recurring owner poll"
-assert_method_region_excludes "$MF_SERVICE_SOURCE" \
+assert_method_region_excludes "$MF_BUNDLE_SESSION_SOURCE" \
     "closeActiveWindowWithReason:" \
     "self.context.ownerResolutionInFlight = NO;" \
     "MFSmallWindowCoordinator *coordinator = self.context.coordinator;" \
@@ -1922,23 +1925,23 @@ assert_method_sequence "$MF_COORDINATOR_SOURCE" \
 # Keepalive selection is owned by the actual floating state and SurfaceLease,
 # not by a whitelist of close reasons.  Router reasons may choose which record
 # to close, but may not choose whether that record's App task survives.
-assert_method_sequence "$MF_SERVICE_SOURCE" "closeActiveWindowWithReason:" \
+assert_method_sequence "$MF_BUNDLE_SESSION_SOURCE" "closeActiveWindowWithReason:" \
     "BOOL floatingPresentationState =" \
     "BOOL keepApplicationTask =" \
     "coordinator.activeSession != nil" \
     "MFSmallWindowSurfaceLeaseIsValid(" \
     "Keepalive selection must start from floating state and a valid lease"
-assert_method_sequence "$MF_SERVICE_SOURCE" "closeActiveWindowWithReason:" \
+assert_method_sequence "$MF_BUNDLE_SESSION_SOURCE" "closeActiveWindowWithReason:" \
     "BOOL keepApplicationTask =" \
     "MFSmallWindowSurfaceTransferPhaseIdle" \
     "MFSmallWindowSurfaceOwnerMeiFlowFloating" \
     "if (keepApplicationTask)" \
     "Keepalive selection must require the exact idle Floating lease"
-assert_method_region_excludes "$MF_SERVICE_SOURCE" \
+assert_method_region_excludes "$MF_BUNDLE_SESSION_SOURCE" \
     "closeActiveWindowWithReason:" "BOOL keepApplicationTask =" \
     "if (keepApplicationTask)" '[reason isEqualToString:' \
     "Keepalive policy must not depend on a reason whitelist"
-assert_method_sequence "$MF_SERVICE_SOURCE" "closeActiveWindowWithReason:" \
+assert_method_sequence "$MF_BUNDLE_SESSION_SOURCE" "closeActiveWindowWithReason:" \
     "if (keepApplicationTask)" \
     "id<MFHostedSceneSession> session = coordinator.activeSession;" \
     "[self beginKeepAliveCloseForCoordinator:coordinator" \

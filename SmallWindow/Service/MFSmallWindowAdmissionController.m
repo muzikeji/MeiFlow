@@ -73,10 +73,6 @@
     return self;
 }
 
-- (BOOL)routerMode {
-    return YES;
-}
-
 - (MFSmallWindowRouter *)routerComponent {
     return self.routingComponent;
 }
@@ -123,11 +119,6 @@
 
 - (void)reconcileKeyboardExternalizationStateForReason:(NSString *)reason {
     [self.service reconcileKeyboardExternalizationStateForReason:reason];
-}
-
-- (void)performOpenBundleIdentifier:(NSString *)bundleIdentifier
-                         fromSource:(MFSmallWindowRequestSource)source {
-    [self.service performOpenBundleIdentifier:bundleIdentifier fromSource:source];
 }
 
 - (void)commitNotificationRequestForWorker:(MFSmallWindowService *)worker {

@@ -17,7 +17,7 @@ a=router.index('- (void)routeOpenBundleIdentifier:',a+1)
 a=router.index('    if (bundleIdentifier.length == 0)',a);b=router.index('    NSString *frontmostBundleIdentifier =',a)
 role=(r/'SmallWindow/Service/MFSmallWindowService+RoleInteraction.inc').read_text()
 policies=method('- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:')+'\n'+method('- (NSString *)launcherIntentDeferralReason')+'\n'+role[:role.index('// Global intents.')]+'\n'+supersede+'\n'+method('- (BOOL)enqueueLatestPendingOpenRequest:')+'\n'+method('- (void)drainPendingRouterRequest')
-openpipe=(r/'SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc').read_text();ca=openpipe.index('    presenter.restoreRequestHandler =');cb=openpipe.index('    presenter.restoreMinimizedRequestHandler =',ca)
+openpipe=(r/'SmallWindow/Service/MFSmallWindowBundleSession+OpenPipeline.inc').read_text();ca=openpipe.index('    presenter.restoreRequestHandler =');cb=openpipe.index('    presenter.restoreMinimizedRequestHandler =',ca)
 controller=(r/'Notification/MFNotificationSmallWindowController.m').read_text();ba=controller.index('- (BOOL)handleBannerTransitionForRequestPresenter:');bb=controller.index('\n@end',ba)
 replacements={'QUEUE_POLICIES':policies,'OPEN_ADMISSION':router[a:b],'SUPERSEDE':supersede+'\n'+method('- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:'),'PUBLIC_OPEN':method('- (void)openBundleIdentifier:'),'RESTORE_CALLBACK':openpipe[ca:cb],'OUTCOME_HELPERS':(r/'SmallWindow/Service/MFSmallWindowService+NotificationOutcome.inc').read_text(),'BANNER_ADMISSION':controller[ba:bb]}
 for name in ['MFSmallWindowPendingIntentTests','MFSmallWindowRestoreIntentTests','MFNotificationRequestDedupTests']:

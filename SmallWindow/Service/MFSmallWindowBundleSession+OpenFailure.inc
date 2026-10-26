@@ -30,7 +30,7 @@
     MFSmallWindowSessionContext *context = self.context;
     [context cancelPendingWorkspaceRestorationWithReason:
         @"restoration-replaced"];
-    MFSmallWindowService *root = self.routerMode ? self : self.router;
+    MFSmallWindowService *root = self.rootService;
     if (root.admissionController.pendingLauncherIntent != nil || root.admissionController.pendingRoleRequest != nil ||
         root.admissionController.pendingOpenRequests.count > 0 || root.admissionController.pendingCloseRequests.count > 0) {
         // New role, close, or open intent may arrive while presenter release is still

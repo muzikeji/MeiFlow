@@ -77,10 +77,18 @@
 
 @implementation MFSmallWindowBundleSession
 
-// A worker by construction: the root checks in the inherited slices take
-// the worker branch, the root-only methods on the base are never reached here.
-- (BOOL)routerMode {
+// The role is the class (audit D1, second step): a bundle session is never
+// the root; its root is the Router's service, its Router is the root's.
+- (BOOL)isRootService {
     return NO;
+}
+
+- (MFSmallWindowService *)rootService {
+    return self.router;
+}
+
+- (MFSmallWindowRouter *)routingComponent {
+    return self.router.routerComponent;
 }
 
 #include "MFSmallWindowBundleSession+BootstrapHandoff.inc"
@@ -89,5 +97,12 @@
 #include "MFSmallWindowBundleSession+FullscreenHandoff.inc"
 #include "MFSmallWindowBundleSession+HandoffNormalization.inc"
 #include "MFSmallWindowBundleSession+SurfaceReadiness.inc"
+#include "MFSmallWindowBundleSession+Lifecycle.inc"
+#include "MFSmallWindowBundleSession+Reporting.inc"
+#include "MFSmallWindowBundleSession+OpenPipeline.inc"
+#include "MFSmallWindowBundleSession+OpenFailure.inc"
+#include "MFSmallWindowBundleSession+UnderlayHandoff.inc"
+#include "MFSmallWindowBundleSession+RolePresentation.inc"
+#include "MFSmallWindowBundleSession+Close.inc"
 
 @end

@@ -9,7 +9,7 @@ import sys,re
 r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Service/MFSmallWindowService+Router.inc').read_text()
 a=s.index('- (void)drainPendingRouterRequest');s=s[a:];a=s.index('notificationRequestIdentifier:');s=s[a+len('notificationRequestIdentifier:'):];end=s.index('];')
 expression=s[:end].split('operationRequestIdentifier:')[0].strip()
-opening=(r/'SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc').read_text();a=opening.index('MFSmallWindowRequest *request = [[MFSmallWindowRequest alloc]');b=opening.index('[coordinator openRequest:',a)
+opening=(r/'SmallWindow/Service/MFSmallWindowBundleSession+OpenPipeline.inc').read_text();a=opening.index('MFSmallWindowRequest *request = [[MFSmallWindowRequest alloc]');b=opening.index('[coordinator openRequest:',a)
 construction=opening[a:b]
 head='''#import <Foundation/Foundation.h>
 #import "MFSmallWindowRequest.h"

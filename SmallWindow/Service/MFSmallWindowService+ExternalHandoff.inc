@@ -6,7 +6,7 @@
         });
         return;
     }
-    if (!self.routerMode ||
+    if (!self.isRootService ||
         ![observation isKindOfClass:NSDictionary.class]) {
         return;
     }
@@ -342,7 +342,7 @@
         (MFSmallWindowService *)worker
                                      observation:
         (NSDictionary<NSString *, id> *)observation {
-    if (!self.routerMode || worker == nil || worker.context == nil) {
+    if (!self.isRootService || worker == nil || worker.context == nil) {
         return;
     }
     MFSmallWindowSessionContext *context = worker.context;

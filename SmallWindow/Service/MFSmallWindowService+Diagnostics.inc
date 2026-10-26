@@ -63,7 +63,7 @@
 
 - (void)reconcileCameraAccessScope {
     if(!NSThread.isMainThread) {dispatch_async(dispatch_get_main_queue(),^{[self reconcileCameraAccessScope];});return;}
-    MFSmallWindowService *root=self.routerMode?self:self.router;
+    MFSmallWindowService *root=self.rootService;
     if(!root)return;
     BOOL enabled=MFSmallWindowPreferenceBool(@"SmallWindowEnabled",YES) &&
         MFResolveSystemLockState(NULL)==MFSystemLockStateResolutionUnlocked && !root.routingComponent.switcherVisualOcclusionActive;

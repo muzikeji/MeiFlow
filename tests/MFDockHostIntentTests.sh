@@ -20,7 +20,7 @@ ownership='\n'.join(notification_method(name) for name in ['- (void)prepareForUs
 shell=(r/'SmallWindow/Presentation/MFSmallWindowShellPresenter.m').read_text()
 ca=shell.index('- (void)presentQuickSessionBlacklistConfirmationForHandle:');cb=shell.index('\n- (',ca+2)
 sa=shell.index('- (void)prepareForUserConversationSelection {');sb=shell.index('\n- (',sa+2)
-pipeline=(r/'SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc').read_text()
+pipeline=(r/'SmallWindow/Service/MFSmallWindowBundleSession+OpenPipeline.inc').read_text()
 pa=pipeline.index('    presenter.interactionEventHandler =');pb=pipeline.index('    presenter.quickSessionDockVisibilityHandler',pa)
 external=(r/'SmallWindow/Service/MFSmallWindowService+ExternalHandoff.inc').read_text();ea=external.index('    BOOL routerWasIdle =',external.index('- (void)beginExternalPresenterTakeoverForWorker:'));eb=external.index('    context.surfaceLeaseGeneration += 1;',ea)
 destroy=(r/'SmallWindow/Service/MFSmallWindowService+RoleContracts.inc').read_text();claim=destroy.index('    record.transitionInFlight = YES;',destroy.index('- (void)invalidateWorkerForDestroyedScene:'));claimEnd=destroy.index('    NSIndexSet *pendingDestroyedIndexes',claim);da=destroy.index('    // This exact Scene no longer exists.',claimEnd);db=destroy.index('    context.surfaceReadinessGeneration += 1;',da)

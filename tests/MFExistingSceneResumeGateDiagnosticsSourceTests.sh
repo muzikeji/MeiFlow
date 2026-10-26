@@ -8,7 +8,7 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFExistingSceneSessionProvider.m"
 MF_PROVIDER_H="$MF_PROJECT_DIR/SmallWindow/Scene/MFExistingSceneSessionProvider.h"
-MF_PIPELINE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
+MF_PIPELINE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+OpenPipeline.inc"
 fail() { echo "existing-scene resume gate diagnostics source test failed: $1" >&2; exit 1; }
 require() { grep -Fq -- "$2" "$1" || fail "$3"; }
 require "$MF_PROVIDER_H" 'resumeGateDiagnosticsForScene:(id)scene handle:(id)handle clientProcess:(id)process;' 'the provider does not expose the gate diagnostics'

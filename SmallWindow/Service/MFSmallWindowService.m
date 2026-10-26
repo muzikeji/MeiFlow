@@ -97,16 +97,15 @@ static NSTimeInterval const
 
 @implementation MFSmallWindowService
 
-- (BOOL)isRouterFacade {
-    return self.router == nil || self.workerComponent == nil;
-}
-
-- (BOOL)routerMode {
-    return [self isRouterFacade];
+// The role is the class (audit D1, second step): the root service is this
+// class, a bundle's worker is MFSmallWindowBundleSession, which overrides the
+// three resolvers below. No instance flag remains.
+- (BOOL)isRootService {
+    return YES;
 }
 
 - (MFSmallWindowRouter *)routingComponent {
-    return [self isRouterFacade] ? self.routerComponent : self.router.routerComponent;
+    return self.routerComponent;
 }
 
 - (void)router:(MFSmallWindowRouter *)router
@@ -142,22 +141,6 @@ static NSTimeInterval const
 
 - (MFIOS17SceneSessionProvider *)sessionProvider {
     return self.workerComponent.sessionProvider;
-}
-
-// Bundle-local report/presenter mutations cross the typed Worker execution
-// boundary. The root façade keeps a direct fallback only for its own startup
-// bookkeeping; a worker façade never mutates Context/Presenter directly.
-- (void)recordReportEvent:(NSString *)event
-                  details:(NSDictionary<NSString *, id> *)details
-                 terminal:(BOOL)terminal {
-    MFSmallWindowWorker *worker = self.workerComponent;
-    if (worker != nil && worker.execution != nil) {
-        [worker.execution recordReportEvent:event
-                                    details:details
-                                   terminal:terminal];
-        return;
-    }
-    [self recordReportEventDirect:event details:details terminal:terminal];
 }
 
 - (void)replacePresenter:(MFSmallWindowShellPresenter *)presenter
@@ -201,7 +184,6 @@ static NSTimeInterval const
 #include "MFSmallWindowService+Reporting.inc"
 #include "MFSmallWindowService+Diagnostics.inc"
 #include "MFSmallWindowService+Lifecycle.inc"
-#include "MFSmallWindowService+OpenFailure.inc"
 #include "MFSmallWindowService+NotificationOutcome.inc"
 // Audit D14: the Router slice lives in MFSmallWindowAdmissionController. The
 // public entry points and the slice selectors other slices call stay here as
@@ -211,12 +193,12 @@ static NSTimeInterval const
 }
 
 - (MFSmallWindowService *)rootService {
-    return self.routerMode ? self : self.router;
+    return self;
 }
 
 - (void)openBundleIdentifier:(NSString *)bundleIdentifier
                   fromSource:(MFSmallWindowRequestSource)source {
-    if (!self.routerMode) {
+    if (!self.isRootService) {
         [self performOpenBundleIdentifier:bundleIdentifier fromSource:source];
         return;
     }
@@ -312,7 +294,7 @@ static NSTimeInterval const
 
 - (void)routeFullscreenShrinkBundleIdentifier:(NSString *)bundleIdentifier
                                    anchorSide:(MFSmallWindowMiniAnchorSide)side {
-    if (!self.routerMode) return;
+    if (!self.isRootService) return;
     [self.admissionController routeFullscreenShrinkBundleIdentifier:bundleIdentifier anchorSide:side];
 }
 
@@ -332,7 +314,7 @@ static NSTimeInterval const
         (NSString *)conversationIdentifier
                                          forWorker:
         (MFSmallWindowService *)worker {
-    if (!self.routerMode) return;
+    if (!self.isRootService) return;
     [self.admissionController stageNotificationConversationIdentifier:conversationIdentifier forWorker:worker];
 }
 
@@ -388,7 +370,7 @@ static NSTimeInterval const
 - (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
                                 expectedGeneration:(NSUInteger)expectedGeneration
                                             reason:(NSString *)reason {
-    if (!self.routerMode) return;
+    if (!self.isRootService) return;
     [self.admissionController finishRouterTransitionForBundleIdentifier:bundleIdentifier expectedGeneration:expectedGeneration reason:reason];
 }
 
@@ -402,12 +384,12 @@ static NSTimeInterval const
 
 - (BOOL)enqueueLatestPendingOpenRequest:
         (NSDictionary<NSString *, id> *)request {
-    if (!self.routerMode) return NO;
+    if (!self.isRootService) return NO;
     return [self.admissionController enqueueLatestPendingOpenRequest:request];
 }
 
 - (void)enqueueCloseForRecord:(MFSmallWindowSessionRecord *)record reason:(NSString *)reason {
-    if (!self.routerMode) return;
+    if (!self.isRootService) return;
     [self.admissionController enqueueCloseForRecord:record reason:reason];
 }
 
@@ -417,17 +399,14 @@ static NSTimeInterval const
 
 - (void)requestCloseWorker:(MFSmallWindowService *)worker
                      reason:(NSString *)reason {
-    if (!self.routerMode) return;
+    if (!self.isRootService) return;
     [self.admissionController requestCloseWorker:worker reason:reason];
 }
 
 #include "MFSmallWindowService+NativeApplication.inc"
 #include "MFSmallWindowService+ExternalHandoff.inc"
 #include "MFSmallWindowService+RoleContracts.inc"
-#include "MFSmallWindowService+UnderlayHandoff.inc"
-#include "MFSmallWindowService+OpenPipeline.inc"
 #include "MFSmallWindowService+RoleInteraction.inc"
-#include "MFSmallWindowService+RolePresentation.inc"
 #include "MFSmallWindowService+Close.inc"
 #pragma clang diagnostic pop
 @end

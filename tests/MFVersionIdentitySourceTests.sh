@@ -13,7 +13,7 @@ for path in list(r.glob('Runtime/**/*')) + list(r.glob('SmallWindow/**/*')) + li
         list(r.glob('Barrage/*')) + list(r.glob('prefs/*.m')) + [r / 'Tweak.xm']:
     if path.suffix in {'.m', '.h', '.inc', '.xm'}:
         assert 'MFMeiFlowVersion' not in path.read_text(), f'{path} uses the retired hand-written version'
-reporting = (r / 'SmallWindow/Service/MFSmallWindowService+Reporting.inc').read_text()
+reporting = (r / 'SmallWindow/Service/MFSmallWindowService+Reporting.inc').read_text() + (r / 'SmallWindow/Service/MFSmallWindowBundleSession+Reporting.inc').read_text()
 assert reporting.count('@"packageVersion": MFCandidatePackageVersion,') == 2
 provider = (r / 'SmallWindow/Scene/MFIOS17SceneSessionProvider.m').read_text()
 assert '@"packageVersion": MFCandidatePackageVersion,' in provider

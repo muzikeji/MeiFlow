@@ -9,7 +9,7 @@
         });
         return;
     }
-    if (!self.routerMode || worker == nil || worker.context == nil) {
+    if (!self.isRootService || worker == nil || worker.context == nil) {
         return;
     }
     MFSmallWindowSessionContext *context = worker.context;
@@ -321,7 +321,7 @@
             exactStructuralBinding :
             (liveSurfaceBindingValid ||
              authoritativeSurfaceLossAccepted));
-    BOOL objectStable = self.routerMode && worker != nil && context != nil &&
+    BOOL objectStable = self.isRootService && worker != nil && context != nil &&
         record != nil && record.sessionContext == context &&
         [self.routingComponent serviceFacadeForBundleIdentifier:context.bundleIdentifier] == worker &&
         record.coordinator == coordinator && record.presenter == presenter &&
@@ -402,7 +402,7 @@
 - (void)retireWorkspaceFullRecordToBackgroundTask:
             (MFSmallWindowSessionRecord *)record
                                              reason:(NSString *)reason {
-    if (!self.routerMode || record == nil || record.isTransitionInFlight ||
+    if (!self.isRootService || record == nil || record.isTransitionInFlight ||
         record.presentation != MFSmallWindowSessionPresentationNone ||
         !record.workspaceFullRetained) {
         return;
@@ -468,7 +468,7 @@
             (MFFrontmostApplicationResolutionState)resolutionState
                                                             reason:
             (NSString *)reason {
-    if (!self.routerMode ||
+    if (!self.isRootService ||
         resolutionState == MFFrontmostApplicationResolutionStateUnresolved) {
         return;
     }
@@ -496,7 +496,7 @@
             (NSString *)bundleIdentifier
                                                      reason:
             (NSString *)reason {
-    if (!self.routerMode) {
+    if (!self.isRootService) {
         return;
     }
     for (MFSmallWindowSessionRecord *record in
@@ -549,7 +549,7 @@
         retainedSession == indexedSession &&
         retainedSession.phase == MFHostedSceneSessionPhaseBackgrounded &&
         [retainedSession.bundleIdentifier isEqualToString:bundleIdentifier];
-    BOOL objectStable = self.routerMode && worker != nil && context != nil &&
+    BOOL objectStable = self.isRootService && worker != nil && context != nil &&
         record != nil && record.sessionContext == context &&
         [self.routingComponent serviceFacadeForBundleIdentifier:bundleIdentifier] == worker &&
         context.coordinator == nil && context.presenter == nil &&
@@ -617,7 +617,7 @@
 
 - (BOOL)synchronizeRecordForWorker:(MFSmallWindowService *)worker
                         presentation:(MFSmallWindowSessionPresentation)presentation {
-    if (!self.routerMode || worker == nil || worker.context == nil) {
+    if (!self.isRootService || worker == nil || worker.context == nil) {
         return NO;
     }
     MFSmallWindowSessionRecord *record =
@@ -713,7 +713,7 @@
 
 - (BOOL)prepareTargetForFullscreenWorker:(MFSmallWindowService *)worker
                                       error:(NSError **)error {
-    if (!self.routerMode || worker == nil ||
+    if (!self.isRootService || worker == nil ||
         self.admissionController.transitionInFlight) {
         if (error != NULL) {
             *error = [NSError errorWithDomain:MFSmallWindowSessionRegistryErrorDomain
@@ -776,7 +776,7 @@
 
 - (void)cancelPreparedFullscreenForWorker:(MFSmallWindowService *)worker
                                     reason:(NSString *)reason {
-    if (!self.routerMode || worker == nil) {
+    if (!self.isRootService || worker == nil) {
         return;
     }
     MFSmallWindowSessionRecord *target =
@@ -859,7 +859,7 @@
 }
 
 - (BOOL)workerDidCommitFloatingPresentation:(MFSmallWindowService *)worker {
-    if (!self.routerMode || worker == nil) {
+    if (!self.isRootService || worker == nil) {
         return NO;
     }
     MFSmallWindowSessionRecord *record =
@@ -1047,7 +1047,7 @@
 
 - (void)worker:(MFSmallWindowService *)worker
     didReachTerminalEvent:(NSString *)event {
-    if (!self.routerMode || worker == nil || event.length == 0) {
+    if (!self.isRootService || worker == nil || event.length == 0) {
         return;
     }
     NSString *bundleIdentifier = worker.context.bundleIdentifier;

@@ -4,16 +4,16 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m"
-MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
+MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+OpenPipeline.inc"
 MF_BOOTSTRAP="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+BootstrapHandoff.inc"
-MF_UNDERLAY="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+UnderlayHandoff.inc"
+MF_UNDERLAY="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+UnderlayHandoff.inc"
 MF_WORKSPACE_LAUNCH="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+BootstrapWorkspaceLaunch.inc"
 MF_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.h"
 MF_POLICY="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c"
 MF_REGISTRY_H="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneSurfaceHandoffRegistry.h"
 MF_REGISTRY_M="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneSurfaceHandoffRegistry.m"
 MF_OWNER="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffController.m"
-MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenFailure.inc"
+MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+OpenFailure.inc"
 MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
 
 fail() {

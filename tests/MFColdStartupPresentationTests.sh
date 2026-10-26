@@ -7,7 +7,7 @@ python3 - "$MF_VISUAL_ROOT" "$MF_VISUAL_TMP/test.m" <<'PYTEST'
 from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:])
-s=(r/'SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc').read_text()
+s=(r/'SmallWindow/Service/MFSmallWindowBundleSession+OpenPipeline.inc').read_text()
 a=s.index('    self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;')
 b=s.index('    id<MFSceneSessionProviding> openingProvider = nil;',a)
 visual=s[a:b]+'    return presenter;\n'

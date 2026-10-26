@@ -10,9 +10,11 @@ r,out=map(Path,sys.argv[1:]);router=(r/'SmallWindow/Service/MFSmallWindowService
 def method(selector):
  a=router.index(selector);b=router.find('\n- (',a+2);return router[a:b if b>=0 else len(router)]
 a=router.index('     notificationRequestIdentifier:(NSString *)requestIdentifier {',router.index('- (void)routeOpenBundleIdentifier:'));a=router.index('    if (bundleIdentifier.length',a);b=router.index('    NSString *frontmostBundleIdentifier =',a)
-close=(r/'SmallWindow/Service/MFSmallWindowService+Close.inc').read_text();ca=close.index('- (void)closeActiveWindowWithReason:');ca=close.index('    if (![NSThread isMainThread])',ca);cb=close.index('    [self finishNotificationRequestWithIdentifier:',ca)
+# Audit D1: the root close is the base slice's method, the worker close overrides it; the stub keeps both behind its routerMode flag.
+close=(r/'SmallWindow/Service/MFSmallWindowService+Close.inc').read_text();ca=close.index('- (void)closeActiveWindowWithReason:');ha=close.index('    if (![NSThread isMainThread])',ca);hb=close.index('        return;\n    }\n',ha)+len('        return;\n    }\n');rb=close.index('\n}\n',hb);rootBody=close[hb:rb+1]
+admission=close[ha:hb]+'    if (self.routerMode) {\n'+''.join(('    '+l if l else l)+'\n' for l in rootBody.rstrip('\n').split('\n'))+'        return;\n    }\n'
 methods='\n'.join(method(s) for s in ['- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:', '- (void)supersedePendingOpenContinuationsWithReason:','- (void)requestCloseWorker:','- (void)enqueueCloseForRecord:','- (BOOL)beginNextPendingRouterClose','- (void)drainPendingRouterRequest','- (BOOL)enqueueLatestPendingOpenRequest:'])
-s=(r/'tests/MFSmallWindowCloseIntentTests.m.in').read_text().replace('/* OPEN_ADMISSION */',router[a:b]).replace('/* CLOSE_ADMISSION */',close[ca:cb]).replace('/* ROUTER_METHODS */',methods);ctx=(r/'SmallWindow/Core/MFSmallWindowSessionContext.m').read_text();a=ctx.index('- (void)cancelPendingWorkspaceRestorationWithReason:');b=ctx.index('\n- (',a+2)
+s=(r/'tests/MFSmallWindowCloseIntentTests.m.in').read_text().replace('/* OPEN_ADMISSION */',router[a:b]).replace('/* CLOSE_ADMISSION */',admission).replace('/* ROUTER_METHODS */',methods);ctx=(r/'SmallWindow/Core/MFSmallWindowSessionContext.m').read_text();a=ctx.index('- (void)cancelPendingWorkspaceRestorationWithReason:');b=ctx.index('\n- (',a+2)
 out.write_text(s.replace('/* CONTEXT_CANCELLATION */',ctx[a:b]))
 PY
 cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -Wno-unused-function -framework Foundation \

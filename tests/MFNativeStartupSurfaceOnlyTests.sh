@@ -11,7 +11,7 @@ assert 'MFStartupPlaceholderController.m' not in make
 production='\n'.join(p.read_text() for p in (r/'SmallWindow').rglob('*') if p.suffix in {'.m','.h','.inc'})
 for retired in ['startupPlaceholderController','showStartupPlaceholderForBundleIdentifier:','reconcileStartupPlaceholderForBundleIdentifier:','hideStartupPlaceholder','MFStartupPlaceholderProvider','MFStartupPlaceholderController']:
     assert retired not in production, retired
-opening=(r/'SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc').read_text()
+opening=(r/'SmallWindow/Service/MFSmallWindowBundleSession+OpenPipeline.inc').read_text()
 readiness=(r/'SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc').read_text()
 assert 'initForNativeColdStart' in opening
 assert 'presenter.defersInitialRevealUntilClientLayer = YES;' in opening

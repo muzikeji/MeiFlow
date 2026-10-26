@@ -10,6 +10,8 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
+# Audit D1: the worker half of the lifecycle slice compiles into the bundle session.
+MF_BUNDLE_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+Lifecycle.inc"
 fail() { echo "landscape home-return close source test failed: $1" >&2; exit 1; }
 require() { grep -Fq -- "$2" "$1" || fail "$3"; }
 # D20: the front-display policy is the method the composition root hands the
@@ -38,15 +40,15 @@ reconcile_line=$(echo "$observer" | grep -n 'handleFrontDisplayDidChange:frontDi
 # turns portrait the shell leaves the landscape workspace and tells the worker,
 # which closes at once if the frontmost is already the home screen or another
 # App; a game rotating itself (frontmost unchanged) keeps the window.
-MF_OPEN_PIPELINE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
+MF_OPEN_PIPELINE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+OpenPipeline.inc"
 require "$MF_PRESENTER_H" 'landscapeWorkspaceExitHandler)(NSString *reason);' 'the shell presenter has no landscape workspace exit handler'
 require "$MF_PRESENTER_M" 'BOOL exitedLandscapeWorkspace = self.landscapeWorkspaceActive;' 'the shell does not remember that it was in the landscape workspace before dropping the flag'
 require "$MF_PRESENTER_M" 'if (exitedLandscapeWorkspace && self.landscapeWorkspaceExitHandler != nil) {' 'the shell does not report leaving the landscape workspace'
 require "$MF_OPEN_PIPELINE" 'presenter.landscapeWorkspaceExitHandler = ^(NSString *exitReason) {' 'the worker does not wire the landscape workspace exit handler'
-require "$MF_LIFECYCLE" '- (void)handleLandscapeWorkspaceExitForReason:(NSString *)reason {' 'the worker has no landscape workspace exit handler'
-require "$MF_LIFECYCLE" '@"landscape-workspace-exited"' 'the landscape workspace exit is not recorded for diagnosis'
-require "$MF_LIFECYCLE" '![frontmostBundleIdentifier isEqualToString:hostBundleIdentifier]' 'a game rotating itself would close the window (host bundle not compared)'
-exit_method=$(awk '/^- \(void\)handleLandscapeWorkspaceExitForReason:/{p=1} p{print} p&&/^}/{exit}' "$MF_LIFECYCLE")
+require "$MF_BUNDLE_LIFECYCLE" '- (void)handleLandscapeWorkspaceExitForReason:(NSString *)reason {' 'the worker has no landscape workspace exit handler'
+require "$MF_BUNDLE_LIFECYCLE" '@"landscape-workspace-exited"' 'the landscape workspace exit is not recorded for diagnosis'
+require "$MF_BUNDLE_LIFECYCLE" '![frontmostBundleIdentifier isEqualToString:hostBundleIdentifier]' 'a game rotating itself would close the window (host bundle not compared)'
+exit_method=$(awk '/^- \(void\)handleLandscapeWorkspaceExitForReason:/{p=1} p{print} p&&/^}/{exit}' "$MF_BUNDLE_LIFECYCLE")
 echo "$exit_method" | grep -Fq 'MFFrontmostApplicationResolutionStateHome' || fail 'the exit handler does not treat the home screen as leaving the host'
 echo "$exit_method" | grep -Fq 'MFSystemLockStateResolutionUnlocked' || fail 'the exit handler does not exclude the lock screen'
 echo "$exit_method" | grep -Fq 'reason:@"landscape-host-left-to-home"' || fail 'the exit handler does not close with the home-return reason'
