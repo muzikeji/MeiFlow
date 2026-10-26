@@ -29,8 +29,6 @@
                                        attempt:(NSUInteger)attempt;
 - (void)setLauncherAppSelectionExpandedForWorkers:(BOOL)expanded;
 - (BOOL)beginFullscreenShrinkTakeoverForGesture:(MFFullscreenShrinkGestureRecognizer *)gesture;
-- (void)sampleFullscreenShrinkCandidateForGesture:(MFFullscreenShrinkGestureRecognizer *)gesture;
-- (void)handleFullscreenShrinkProgressForGesture:(MFFullscreenShrinkGestureRecognizer *)gesture;
 - (void)recordLauncherInteractionEvent:(NSString *)event details:(NSDictionary<NSString *, id> *)details;
 
 @end

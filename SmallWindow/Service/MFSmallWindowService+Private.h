@@ -6,6 +6,7 @@
 #import "MFSmallWindowRouter.h"
 #import "MFSmallWindowWorker.h"
 #import "MFSmallWindowAdmissionController.h"
+#import "MFFullscreenShrinkTransition.h"
 
 // The extension carries the slices' declarations as the implementation file
 // held them: a few `nullable` marks, the rest unaudited, which a header may
@@ -34,7 +35,7 @@
 
 @end
 
-@interface MFSmallWindowService () <MFSmallWindowRouterWorkerDelegate>
+@interface MFSmallWindowService () <MFSmallWindowRouterWorkerDelegate, MFFullscreenShrinkTransitionDelegate>
 - (void)reconcileContentLayoutForWorker:(MFSmallWindowService *)worker state:(nullable NSDictionary *)state;
 - (BOOL)isRouterFacade;
 - (BOOL)routerMode;

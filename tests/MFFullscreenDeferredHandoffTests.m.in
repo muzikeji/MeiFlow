@@ -79,15 +79,21 @@ static void MFFullscreenShrinkFixedFingerSample(MFFullscreenShrinkGestureRecogni
 @property NSDictionary *pendingRoleRequest;
 @property NSString *pendingInitialMiniBundleIdentifier,*pendingInteractiveReplacementBundleIdentifier;
 @property MFSmallWindowMiniAnchorSide pendingInitialMiniAnchorSide;
-@property MFSmallWindowInteractiveShrink *interactiveShrink,*acceptedInteraction;
-@property(weak) MFFullscreenShrinkGestureRecognizer *lastFullscreenShrinkRecognizer;
-@property NSUInteger lastFullscreenShrinkIntentSequence,opens,miniOpens;
+@property MFSmallWindowInteractiveShrink *interaction,*acceptedInteraction;
+@property(weak) MFFullscreenShrinkGestureRecognizer *lastRecognizer;
+@property NSUInteger lastIntentSequence,opens,miniOpens;
 @end
 MF_ROUTER_STATE_STUB(Service)
+@interface Service (ShrinkTransitionDelegate)
+- (id)delegate;
+- (void)fullscreenShrinkTransition:(id)transition beginShrinkOfBundleIdentifier:(NSString *)bundle toMiniAnchorSide:(NSInteger)side;
+@end
 @implementation Service
+- (id)delegate{return self;}
+- (void)fullscreenShrinkTransition:(id)transition beginShrinkOfBundleIdentifier:(NSString *)bundle toMiniAnchorSide:(NSInteger)side{(void)transition;[self shrinkFullscreenBundleIdentifier:bundle toMiniAnchorSide:side];}
 - (NSString*)floatingIntentDeferralReason{return self.blocked?@"system-overlay":@"";}
 - (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request{[self.pendingOpenRequests removeAllObjects];[self.pendingOpenRequests addObject:request];return YES;}
-- (void)routeOpenBundleIdentifier:(NSString*)bundle fromSource:(NSUInteger)s{(void)bundle;(void)s;self.opens++;if([self.pendingInitialMiniBundleIdentifier isEqual:bundle])self.miniOpens++;self.acceptedInteraction=self.interactiveShrink;}
+- (void)routeOpenBundleIdentifier:(NSString*)bundle fromSource:(NSUInteger)s{(void)bundle;(void)s;self.opens++;if([self.pendingInitialMiniBundleIdentifier isEqual:bundle])self.miniOpens++;self.acceptedInteraction=self.interaction;}
 - (void)routeOpenBundleIdentifier:(NSString*)b fromSource:(NSUInteger)s conversationIdentifier:(NSString*)c notificationRequestIdentifier:(NSString*)n{(void)c;(void)n;[self routeOpenBundleIdentifier:b fromSource:s];}
 - (void)routeOpenBundleIdentifier:(NSString*)b fromSource:(NSUInteger)s conversationIdentifier:(NSString*)c notificationRequestIdentifier:(NSString*)n operationRequestIdentifier:(NSString*)o{(void)c;(void)n;(void)o;[self routeOpenBundleIdentifier:b fromSource:s];}
 - (void)shrinkFullscreenBundleIdentifier:(NSString*)bundle toMiniAnchorSide:(NSInteger)side{[self routeFullscreenShrinkBundleIdentifier:bundle anchorSide:side];}
@@ -116,7 +122,7 @@ int main(int argc,const char**argv){@autoreleasepool{
   committed=[MFSmallWindowInteractiveShrink new];committed.grabActive=YES;
   MFFullscreenShrinkTakeover*t=[MFFullscreenShrinkTakeover sharedTakeover];t.committed=committed;t.recognizer=g;t.sequence=1;
  }
- [s deliver:g];assert(s.pendingOpenRequests.count==1&&s.opens==0);MFSmallWindowInteractiveShrink *original=s.interactiveShrink;
+ [s deliver:g];assert(s.pendingOpenRequests.count==1&&s.opens==0);MFSmallWindowInteractiveShrink *original=s.interaction;
  // The queued request names the shrink as its source; nothing else marks it.
  assert([s.pendingOpenRequests.firstObject[@"source"] isEqual:@(MFSmallWindowRequestSourceFullscreenShrink)]&&
         s.pendingOpenRequests.firstObject[@"routeKind"]==nil&&"a queued shrink carries its own source");
@@ -125,14 +131,14 @@ int main(int argc,const char**argv){@autoreleasepool{
  // opens the ordinary way when drained.
  assert([MFFullscreenShrinkTakeover sharedTakeover].cancels==1&&"a deferred shrink releases SpringBoard's gesture at once");
  if(committed)assert(original==committed&&[original.bundleIdentifier isEqual:@"A"]&&original.grabUpdates==1&&"the commit-time takeover interaction is the one routed");
- g.state=UIGestureRecognizerStateEnded;[s deliver:g];assert(original.ended&&s.interactiveShrink==nil);
+ g.state=UIGestureRecognizerStateEnded;[s deliver:g];assert(original.ended&&s.interaction==nil);
  if(committed)assert(committed.grabReleased&&committed.grabUpdates==2);
  s.blocked=NO;
  if([mode isEqual:@"replacement"]){
-  [s.pendingOpenRequests removeAllObjects];s.pendingInitialMiniBundleIdentifier=@"A";s.pendingInitialMiniAnchorSide=MFSmallWindowMiniAnchorSideRight;s.interactiveShrink=original;
+  [s.pendingOpenRequests removeAllObjects];s.pendingInitialMiniBundleIdentifier=@"A";s.pendingInitialMiniAnchorSide=MFSmallWindowMiniAnchorSideRight;s.interaction=original;
   [s captureReplacementForBundle:@"A"];
   // Successful victim cleanup clears these transient Root fields before drain.
-  s.pendingInitialMiniBundleIdentifier=nil;s.interactiveShrink=nil;
+  s.pendingInitialMiniBundleIdentifier=nil;s.interaction=nil;
   [s drainPendingRouterRequest];
   assert(s.miniOpens==1&&s.acceptedInteraction==original&&s.acceptedInteraction.ended&&s.pendingInitialMiniAnchorSide==MFSmallWindowMiniAnchorSideRight);
   puts("PASS deferred fullscreen handoff replacement preserves Mini and gesture");return 0;
@@ -142,7 +148,7 @@ int main(int argc,const char**argv){@autoreleasepool{
  else if([mode isEqual:@"unresolved-source"])frontmostState=MFFrontmostApplicationResolutionStateUnresolved;
  else if([mode isEqual:@"home-source"]){frontmostState=MFFrontmostApplicationResolutionStateSpringBoard;frontmost=@"com.apple.springboard";}
  [s drainPendingRouterRequest];
- if([mode isEqual:@"released-handoff"]||[mode isEqual:@"takeover-interaction"]){assert(s.opens==1&&s.acceptedInteraction==original&&s.acceptedInteraction.ended);assert(s.interactiveShrink==nil);}
+ if([mode isEqual:@"released-handoff"]||[mode isEqual:@"takeover-interaction"]){assert(s.opens==1&&s.acceptedInteraction==original&&s.acceptedInteraction.ended);assert(s.interaction==nil);}
  else assert(s.opens==0&&s.pendingInitialMiniBundleIdentifier==nil&&s.pendingOpenRequests.count==0&&
   [MFFullscreenShrinkTakeover sharedTakeover].cancels==2&&"a dropped shrink returns SpringBoard's card at once");
  printf("PASS deferred fullscreen handoff %s\n",argv[1]);

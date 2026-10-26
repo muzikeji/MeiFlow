@@ -66,7 +66,7 @@ typedef NSInteger MFSmallWindowMiniAnchorSide;
 @implementation Registry @end
 @interface MFSmallWindowService : NSObject
 @property(nonatomic,assign) BOOL routerMode;
-@property(nonatomic,strong) MFSmallWindowInteractiveShrink *interactiveShrink;
+@property(nonatomic,strong) MFSmallWindowInteractiveShrink *interaction;
 @property(nonatomic,assign) BOOL routerTransitionInFlight;
 @property(nonatomic,strong) Registry *sessionRegistry;
 @property(nonatomic,strong) NSMutableDictionary<NSString *, MFSmallWindowService *> *workersByBundle;

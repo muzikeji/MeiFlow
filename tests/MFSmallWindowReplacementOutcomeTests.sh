@@ -75,7 +75,7 @@ source = source.replace('@implementation MFSmallWindowSessionRegistry', '''@impl
     (void)error; record.presentation = p; return YES;
 }''')
 source = source.replace('@interface MFSmallWindowService : NSObject', '''@interface MFSmallWindowService : NSObject
-@property(nonatomic,strong) MFSmallWindowInteractiveShrink *interactiveShrink;
+@property(nonatomic,strong) MFSmallWindowInteractiveShrink *interaction;
 @property MFSmallWindowMiniAnchorSide pendingInitialMiniAnchorSide;
 @property(nonatomic,strong) NSMutableDictionary *retainedBackgroundTasks;
 @property(nonatomic,strong) Launcher *launcherController;

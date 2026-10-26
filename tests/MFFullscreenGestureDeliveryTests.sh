@@ -7,8 +7,8 @@ python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PY'
 from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Service/MFSmallWindowService+Lifecycle.inc').read_text()
-fs=(r/'SmallWindow/Service/MFSmallWindowService+FullscreenHandoff.inc').read_text()
-a=fs.index('- (void)handleFullscreenShrinkProgressForGesture:(MFFullscreenShrinkGestureRecognizer *)gesture {');a=fs.index('{',a)+1;b=fs.index('\n}\n',a)
+fs=(r/'SmallWindow/Service/MFFullscreenShrinkTransition.m').read_text()
+a=fs.index('- (void)handleProgressForGesture:(MFFullscreenShrinkGestureRecognizer *)gesture {');a=fs.index('{',a)+1;b=fs.index('\n}\n',a)
 block='^(MFFullscreenShrinkGestureRecognizer *gesture) {\n    __strong typeof(weakSelf) self = weakSelf;'+fs[a:b]+'\n}'
 out.write_text((r/'tests/MFFullscreenGestureDeliveryTests.m.in').read_text().replace('/* BLOCK */',block))
 PY

@@ -3,6 +3,7 @@
 #import "MFSmallWindowService+NotificationOpening.h"
 #import "Notification/MFNotificationSmallWindowController.h"
 #import "MFSmallWindowRouter.h"
+#import "MFFullscreenShrinkTransition.h"
 #import "MFSmallWindowLauncherController.h"
 #import "MFSmallWindowEnvironment.h"
 #import "MFSceneTaskLifecycleBridge.h"
@@ -133,10 +134,10 @@
         return [weakService beginFullscreenShrinkTakeoverForGesture:gesture];
     };
     launcher.fullscreenShrinkCandidateSampleHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
-        [weakService sampleFullscreenShrinkCandidateForGesture:gesture];
+        [weakService.routingComponent.fullscreenShrinkTransition sampleCandidateForGesture:gesture];
     };
     launcher.fullscreenShrinkProgressHandler = ^(MFFullscreenShrinkGestureRecognizer *gesture) {
-        [weakService handleFullscreenShrinkProgressForGesture:gesture];
+        [weakService.routingComponent.fullscreenShrinkTransition handleProgressForGesture:gesture];
     };
     launcher.interactionEventHandler = ^(
         NSString *event,

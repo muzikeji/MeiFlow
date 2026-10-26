@@ -68,7 +68,7 @@ static NSUInteger transportCancellationCalls;
 @end
 @implementation MFSmallWindowInteractiveShrink @end
 @interface MFSmallWindowService : NSObject
-@property(strong) MFSmallWindowInteractiveShrink *interactiveShrink;
+@property(strong) MFSmallWindowInteractiveShrink *interaction;
 @property NSInteger pendingInitialMiniAnchorSide;
 @property(copy) NSString *pendingInitialMiniBundleIdentifier;
 @property(strong) Registry *sessionRegistry;

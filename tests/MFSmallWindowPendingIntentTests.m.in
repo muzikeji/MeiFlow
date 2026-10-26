@@ -41,7 +41,7 @@ typedef NSInteger MFSmallWindowMiniAnchorSide;
 @implementation MFSmallWindowInteractiveShrink @end
 @interface MFSmallWindowService:NSObject
 @property(weak) MFSmallWindowService *router;
-@property(strong) MFSmallWindowInteractiveShrink *interactiveShrink;
+@property(strong) MFSmallWindowInteractiveShrink *interaction;
 @property MFSmallWindowMiniAnchorSide pendingInitialMiniAnchorSide;
 @property(copy) NSString *pendingInitialMiniBundleIdentifier;
 @property BOOL lockStateRecoveryInFlight,lockStateRecoveryWitnessArmed,pendingFloatingIntentDrainScheduled;

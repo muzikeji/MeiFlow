@@ -20,6 +20,7 @@
         service.routerComponent =
             [[MFSmallWindowRouter alloc] initWithMaximumFloatingSessionCount:3];
         service.routerComponent.delegate = service;
+        service.routerComponent.fullscreenShrinkTransition.delegate = service;
         service.routerComponent.admissionController =
             [[MFSmallWindowAdmissionController alloc] initWithService:service router:service.routerComponent];
         service.routingComponent.launcherController = [MFSmallWindowLauncherController new];
@@ -283,21 +284,6 @@
               @"switcher-window-hidden-negative-evidence"
                                              occluded:occluded
                                                  level:priorLevel];
-}
-
-// The shrink gesture samples in display space; poses live in the fixed space.
-static void MFFullscreenShrinkFixedFingerSample(
-    MFFullscreenShrinkGestureRecognizer *gesture,
-    CGPoint *fingerOut,
-    CGPoint *velocityOut
-) {
-    id<UICoordinateSpace> display = UIScreen.mainScreen.coordinateSpace;
-    id<UICoordinateSpace> fixed = UIScreen.mainScreen.fixedCoordinateSpace;
-    CGPoint finger = [display convertPoint:gesture.displayPoint toCoordinateSpace:fixed];
-    CGPoint origin = [display convertPoint:CGPointZero toCoordinateSpace:fixed];
-    CGPoint tip = [display convertPoint:gesture.displayVelocity toCoordinateSpace:fixed];
-    if (fingerOut != NULL) *fingerOut = finger;
-    if (velocityOut != NULL) *velocityOut = CGPointMake(tip.x - origin.x, tip.y - origin.y);
 }
 
 // Runs before the shrink intent cancels SpringBoard's Home gesture: freeze the

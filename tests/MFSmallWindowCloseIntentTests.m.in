@@ -56,7 +56,7 @@ typedef Context MFSmallWindowSessionContext;
 @end
 @implementation MFSmallWindowInteractiveShrink @end
 @interface MFSmallWindowService:NSObject
-@property(strong) MFSmallWindowInteractiveShrink *interactiveShrink;
+@property(strong) MFSmallWindowInteractiveShrink *interaction;
 @property MFSmallWindowMiniAnchorSide pendingInitialMiniAnchorSide;
 @property(copy) NSString *pendingInitialMiniBundleIdentifier;
 @property BOOL routerMode,routerTransitionInFlight,routerTransitionRequiresGeneration;

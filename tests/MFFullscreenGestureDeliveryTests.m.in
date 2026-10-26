@@ -57,16 +57,22 @@ enum {MFFullscreenShrinkTargetSideLeft,MFSmallWindowMiniAnchorSideLeft,MFSmallWi
 @end
 static void MFFullscreenShrinkFixedFingerSample(MFFullscreenShrinkGestureRecognizer *g,CGPoint *f,CGPoint *v){(void)g;if(f)*f=CGPointZero;if(v)*v=CGPointZero;}
 @interface Service:NSObject
-@property MFSmallWindowInteractiveShrink *interactiveShrink,*acceptedInteraction;
+@property MFSmallWindowInteractiveShrink *interaction,*acceptedInteraction;
 @property BOOL blocked;
-@property(weak) MFFullscreenShrinkGestureRecognizer *lastFullscreenShrinkRecognizer;
-@property NSUInteger lastFullscreenShrinkIntentSequence;
+@property(weak) MFFullscreenShrinkGestureRecognizer *lastRecognizer;
+@property NSUInteger lastIntentSequence;
 @property NSUInteger requests;
 @end
 MF_ROUTER_STATE_STUB(Service)
+@interface Service (ShrinkTransitionDelegate)
+- (id)delegate;
+- (void)fullscreenShrinkTransition:(id)transition beginShrinkOfBundleIdentifier:(NSString *)bundle toMiniAnchorSide:(NSInteger)side;
+@end
 @implementation Service
+- (id)delegate{return self;}
+- (void)fullscreenShrinkTransition:(id)transition beginShrinkOfBundleIdentifier:(NSString *)bundle toMiniAnchorSide:(NSInteger)side{(void)transition;[self shrinkFullscreenBundleIdentifier:bundle toMiniAnchorSide:side];}
 - (NSString *)floatingIntentDeferralReason{return self.blocked?@"transient-owner":@"";}
-- (void)shrinkFullscreenBundleIdentifier:(NSString *)bundle toMiniAnchorSide:(NSUInteger)side{(void)bundle;(void)side;self.requests++;self.acceptedInteraction=self.interactiveShrink;}
+- (void)shrinkFullscreenBundleIdentifier:(NSString *)bundle toMiniAnchorSide:(NSUInteger)side{(void)bundle;(void)side;self.requests++;self.acceptedInteraction=self.interaction;}
 - (void)deliver:(MFFullscreenShrinkGestureRecognizer *)gesture {
  __weak typeof(self) weakSelf=self;
  void(^handler)(MFFullscreenShrinkGestureRecognizer *)=/* BLOCK */;
@@ -78,6 +84,6 @@ int main(int argc,const char**argv){@autoreleasepool{
  g.state=[mode isEqual:@"ended"]?UIGestureRecognizerStateEnded:[mode isEqual:@"cancelled"]?UIGestureRecognizerStateCancelled:UIGestureRecognizerStateBegan;
  s.blocked=[mode isEqual:@"deferred"];[s deliver:g];
  if([mode isEqual:@"cancelled"])assert(s.requests==0);
- else{assert(s.requests==1);if([mode isEqual:@"ended"]){assert(s.acceptedInteraction.ended&&s.interactiveShrink==nil);[s deliver:g];assert(s.requests==1);g.intentSequence=2;[s deliver:g];assert(s.requests==2);}}
+ else{assert(s.requests==1);if([mode isEqual:@"ended"]){assert(s.acceptedInteraction.ended&&s.interaction==nil);[s deliver:g];assert(s.requests==1);g.intentSequence=2;[s deliver:g];assert(s.requests==2);}}
  printf("PASS fullscreen delivery %s\n",argv[1]);
 }}

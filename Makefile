@@ -220,6 +220,7 @@ MF_SMALL_WINDOW_SERVICE_FILES = \
 	SmallWindow/Service/MFLandscapeHorizontalResetRequest.m \
 	SmallWindow/Service/MFSmallWindowComposition.m \
 	SmallWindow/Service/MFSmallWindowAdmissionController.m \
+	SmallWindow/Service/MFFullscreenShrinkTransition.m \
 	SmallWindow/Service/MFSmallWindowService+NotificationOpening.m \
 	SmallWindow/Service/MFSmallWindowService.m
 

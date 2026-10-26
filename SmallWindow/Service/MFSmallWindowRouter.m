@@ -2,6 +2,7 @@
 
 #import "MFSmallWindowWorker.h"
 #import "MFSmallWindowAdmissionController.h"
+#import "MFFullscreenShrinkTransition.h"
 
 // Delegate notifications implement MFSmallWindowRouterWorkerDelegate and
 // remain main-thread-only, matching the existing Service transaction owner.
@@ -14,6 +15,7 @@ NS_ASSUME_NONNULL_BEGIN
     self = [super init];
     if (self != nil) {
         _workersByBundle = [NSMutableDictionary dictionary];
+        _fullscreenShrinkTransition = [MFFullscreenShrinkTransition new];
         _sessionRegistry = [[MFSmallWindowSessionRegistry alloc]
             initWithMaximumFloatingSessionCount:maximumCount];
         _retainedBackgroundTasks = [NSMutableDictionary dictionary];

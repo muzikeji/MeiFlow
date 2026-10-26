@@ -13,8 +13,8 @@ for sel in ['- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestFor
 a=s.index('        self.pendingInteractiveReplacementBundleIdentifier =',s.index('- (void)routeOpenBundleIdentifier:'))
 b=s.index('        victim.context.transitionInFlight = YES;',a)
 replacement=s[a:b]
-fullscreen=(root/'SmallWindow/Service/MFSmallWindowService+FullscreenHandoff.inc').read_text()
-a=fullscreen.index('- (void)handleFullscreenShrinkProgressForGesture:(MFFullscreenShrinkGestureRecognizer *)gesture {');a=fullscreen.index('{',a)+1
+fullscreen=(root/'SmallWindow/Service/MFFullscreenShrinkTransition.m').read_text()
+a=fullscreen.index('- (void)handleProgressForGesture:(MFFullscreenShrinkGestureRecognizer *)gesture {');a=fullscreen.index('{',a)+1
 b=fullscreen.index('\n}\n',a)
 block='^(MFFullscreenShrinkGestureRecognizer *gesture) {\n    __strong typeof(weakSelf) self = weakSelf;'+fullscreen[a:b]+'\n}'
 out.write_text((root/'tests/MFFullscreenDeferredHandoffTests.m.in').read_text().replace('/* METHODS */','\n'.join(methods)).replace('/* BLOCK */',block).replace('/* REPLACEMENT */',replacement))

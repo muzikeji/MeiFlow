@@ -466,10 +466,10 @@
         @"source": @(MFSmallWindowRequestSourceFullscreenShrink),
         @"anchorSide": @(side)
     } mutableCopy];
-    if ([self.routingComponent.interactiveShrink.bundleIdentifier isEqualToString:bundleIdentifier]) {
+    if ([self.routingComponent.fullscreenShrinkTransition.interaction.bundleIdentifier isEqualToString:bundleIdentifier]) {
         // Finger release clears the Root's live gesture reference. The
         // queued request must retain its own progress and terminal state.
-        request[@"interactiveShrink"] = self.routingComponent.interactiveShrink;
+        request[@"interactiveShrink"] = self.routingComponent.fullscreenShrinkTransition.interaction;
     }
     return [request copy];
 }
@@ -1386,7 +1386,7 @@
             record.workspaceFullRetained) {
             if ([self.pendingInitialMiniBundleIdentifier
                     isEqualToString:bundleIdentifier]) {
-                worker.context.interactiveShrink = self.routingComponent.interactiveShrink;
+                worker.context.interactiveShrink = self.routingComponent.fullscreenShrinkTransition.interaction;
                 worker.context.pendingInitialPresentation =
                     MFSmallWindowInitialPresentationMini;
                 worker.context.pendingMiniAnchorSide =
@@ -1639,8 +1639,8 @@
     worker.context.notificationRequestIdentifier = requestIdentifier;
     [self stageNotificationConversationIdentifier:conversationIdentifier
                                          forWorker:worker];
-    if ([self.routingComponent.interactiveShrink.bundleIdentifier isEqualToString:bundleIdentifier]) {
-        worker.context.interactiveShrink = self.routingComponent.interactiveShrink;
+    if ([self.routingComponent.fullscreenShrinkTransition.interaction.bundleIdentifier isEqualToString:bundleIdentifier]) {
+        worker.context.interactiveShrink = self.routingComponent.fullscreenShrinkTransition.interaction;
     }
     [worker performOpenBundleIdentifier:bundleIdentifier fromSource:source];
 }
@@ -1855,18 +1855,18 @@
         [request[@"conversationIdentifier"] isKindOfClass:NSString.class] ?
             request[@"conversationIdentifier"] : nil;
     if (source == MFSmallWindowRequestSourceFullscreenShrink) {
-        MFSmallWindowInteractiveShrink *previousInteraction = self.routingComponent.interactiveShrink;
+        MFSmallWindowInteractiveShrink *previousInteraction = self.routingComponent.fullscreenShrinkTransition.interaction;
         MFSmallWindowInteractiveShrink *queuedInteraction =
             [request[@"interactiveShrink"] isKindOfClass:MFSmallWindowInteractiveShrink.class]
                 ? request[@"interactiveShrink"] : nil;
         if (![queuedInteraction.bundleIdentifier isEqualToString:bundleIdentifier]) {
             queuedInteraction = nil;
         }
-        self.routingComponent.interactiveShrink = queuedInteraction;
+        self.routingComponent.fullscreenShrinkTransition.interaction = queuedInteraction;
         [self routeFullscreenShrinkBundleIdentifier:bundleIdentifier
                                          anchorSide:
             (MFSmallWindowMiniAnchorSide)[request[@"anchorSide"] integerValue]];
-        if (self.routingComponent.interactiveShrink == queuedInteraction) self.routingComponent.interactiveShrink = previousInteraction;
+        if (self.routingComponent.fullscreenShrinkTransition.interaction == queuedInteraction) self.routingComponent.fullscreenShrinkTransition.interaction = previousInteraction;
         return;
     }
     [self routeOpenBundleIdentifier:bundleIdentifier

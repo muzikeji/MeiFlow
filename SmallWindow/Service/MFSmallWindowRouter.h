@@ -6,6 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @class MFSmallWindowRouter;
 @class MFSmallWindowAdmissionController;
+@class MFFullscreenShrinkTransition;
 @class MFSmallWindowWorker;
 @class MFSmallWindowLauncherController;
 @class MFSmallWindowReportStore;
@@ -68,9 +69,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^notificationOutcomeHandler)(NSDictionary<NSString *, id> *snapshot);
 @property (nonatomic, assign) unsigned long long keyboardExternalizationGeneration;
 @property (nonatomic, copy) NSString *keyboardExternalizationFingerprint;
-@property (nonatomic, strong, nullable) MFSmallWindowInteractiveShrink *interactiveShrink;
-@property (nonatomic, weak, nullable) MFFullscreenShrinkGestureRecognizer *lastFullscreenShrinkRecognizer;
-@property (nonatomic, assign) NSUInteger lastFullscreenShrinkIntentSequence;
+/// The Full -> Mini transition in flight (audit D9): interaction, recognizer
+/// intent, candidate sampling and progress; its delegate is the root service.
+@property (nonatomic, strong, readonly) MFFullscreenShrinkTransition *fullscreenShrinkTransition;
 @property (nonatomic, weak, nullable) UIWindow *visibleSwitcherWindow;
 @property (nonatomic, assign) BOOL switcherVisualOcclusionActive;
 @property (nonatomic, assign) NSUInteger lockStateDiagnosticSequence;
