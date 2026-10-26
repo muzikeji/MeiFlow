@@ -57,9 +57,10 @@ MeiFlow 免费提供，源码公开。两台真机、两代系统的适配与每
 | 目录 | 职责 |
 | --- | --- |
 | `Tweak.xm` | 唯一 `%ctor`：按进程分派各模块并做跨模块接线；hook 只转交给各模块（如 `BBServer` → `Barrage/MFBarrageSpringBoardPipeline`） |
-| `Runtime/` | 全局 IPC、版本门槛、重置、键盘客户端、相机资格、外部 App 路由 |
-| `SmallWindow/` | 小窗：Service / Core / Scene / Presentation / Geometry / Interaction |
-| `QuickReply/` | 三平台会话清单、传输、Dock、通知身份 |
+| `Runtime/` | 全局 IPC、版本门槛、重置、键盘客户端、相机资格、外部 App 路由、偏好读写、锁屏观察、私有 ABI 共用物 |
+| `SmallWindow/` | 小窗：Service / Core / Scene / Presentation / Geometry / Interaction / System |
+| `QuickReply/` | 三平台会话清单、传输、Dock、通知身份（按进程分 Shared / SpringBoard / WeChat / App / Extension） |
+| `Notification/` | 通知下拉与弹幕点按到小窗的入口、会话查找、横幅收起 |
 | `Barrage/` | 通知弹幕 |
 | `prefs/` | 设置页 |
 | `Diagnostics/` | 诊断服务 |

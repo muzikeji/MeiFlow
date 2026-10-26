@@ -1,6 +1,6 @@
 # MeiFlow 实际架构（按代码核对）
 
-核对日期：2026-10-22。基线：`main` = `2a4a485`（`control` = `1.0.4-003`，2026-10-21 审查阶段 2、用户裁决项与 D13 / D16 搬动之后）、`Makefile`、`prefs/Makefile`、`Diagnostics/Makefile`、`layout/`、`Tweak.xm` 的 `%ctor`。本文只写代码里能找到的事实；问题、重复与建议统一放在 [2026-10-21 审查](AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md)，待办在 [DEVELOPMENT](DEVELOPMENT.md)。
+核对日期：2026-10-26。基线：`main` = `e69a19a`（`control` = `1.0.4-004`，2026-10-21 审查阶段 3 / 4 批次之后）、`Makefile`、`prefs/Makefile`、`Diagnostics/Makefile`、`layout/`、`Tweak.xm` 的 `%ctor`。本文只写代码里能找到的事实；问题、重复与建议统一放在 [2026-10-21 审查](AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md)，待办在 [DEVELOPMENT](DEVELOPMENT.md)。
 
 > 引用一律用“文件 + 函数 / 方法名”，不写行号。数量能用 [BASELINE](BASELINE.md) 中的命令复算。
 
@@ -71,16 +71,18 @@
 | 目录（主 dylib 编译单元 / 行数） | 实际职责 |
 | --- | --- |
 | `Tweak.xm`（1 / 373） | 进程分派与跨模块接线（弹幕资格 provider、弹幕点按 → 通知开窗控制器）；各 `%hook` 只转交给模块，`BBServer publishBulletin` 交给 `MFBarrageSpringBoardPipeline` |
-| `Runtime/`（18 / 4,384，含 `MFFactoryReset`） | 全局 IPC `MFInterprocessBridgeCore` 及窄封装（Scene / Keyboard bridge）、版本门槛、恢复出厂、App 开关快照 `MFAppClientFlags`、键盘客户端、相机资格、原生跨 App 打开路由（入口类名为 `MFExternalApplicationRouter`）、App 内生命周期诊断、横屏悬浮球图片存储 `MFLauncherOrbImageStore`、App → SpringBoard 的 Scene / 几何 / 内容布局上报 `MFAppSceneStatePublisher`（2026-10-22 审查 D16 从 Barrage 搬来，只依赖 Runtime）、“更多”面板“功能”直达的目录与请求名 `MFSmallWindowFunctionCatalog`（SpringBoard 与 QQ 进程共用，2026-10-22 审查 D13 从 SmallWindow/Interaction 搬来，类名未改）；头文件 `MFConstants.h`（跨进程标识）、`MFSandboxProfile.h`（libSandy 加载）、`MFVerboseLogging.h`（详细日志门）、`MFSceneHostSelection.h`、`MFContentLayout.h`、`MFLiveObjects.h`（按窗对象存活计数的声明与 `MF_LIVE_OBJECTS_TRACK` 宏，439；函数体在 `MFLiveObjects.m`，只在详细日志打开时记录，审查 D21 已做；仍被 SmallWindow 20 个文件 import）、`MFPrivateABI.h`（类型校验取值函数与 `MSHookMessageEx` 原型的唯一实现，2026-10-22 审查 D17 / R22 / R3 第一步；被 24 个文件 import，各文件的取值函数只剩写明返回类型编码的一行包装） |
+| `Runtime/`（21 / 4,613，含 `MFFactoryReset`） | 全局 IPC `MFInterprocessBridgeCore`（2026-10-26 审查 D4 第一步：8 条消息各一个 handler、按族相邻、注册表分派）及窄封装（Scene / Keyboard bridge）、偏好的唯一读写与唯一 `preferences.changed` 观察 `MFPreferences`（2026-10-26 审查 D18）、锁屏状态的唯一观察 `MFSystemLockState`（2026-10-26 审查 R28 从 SmallWindow/Service 搬来，发 `MFSystemLockStateDidChangeNotification`）、版本门槛、恢复出厂、App 开关快照 `MFAppClientFlags`、键盘客户端、相机资格、原生跨 App 打开路由（入口类名为 `MFExternalApplicationRouter`）、App 内生命周期诊断、横屏悬浮球图片存储 `MFLauncherOrbImageStore`、App → SpringBoard 的 Scene / 几何 / 内容布局上报 `MFAppSceneStatePublisher`（2026-10-22 审查 D16 从 Barrage 搬来，只依赖 Runtime）、“更多”面板“功能”直达的目录与请求名 `MFSmallWindowFunctionCatalog`（SpringBoard 与 QQ 进程共用，2026-10-22 审查 D13 从 SmallWindow/Interaction 搬来，类名未改）；头文件 `MFConstants.h`（跨进程标识）、`MFSandboxProfile.h`（libSandy 加载）、`MFVerboseLogging.h`（详细日志门）、`MFSceneHostSelection.h`、`MFContentLayout.h`、`MFLiveObjects.h`（按窗对象存活计数的声明与 `MF_LIVE_OBJECTS_TRACK` 宏，439；函数体在 `MFLiveObjects.m`，只在详细日志打开时记录，审查 D21 已做；仍被 SmallWindow 20 个文件 import）、`MFPrivateABI.h`（类型校验的取值 / 赋值函数、方法与 ivar 清单、IMP 剥离与所在镜像、`MFPrivateABIInstallHook` 的唯一实现，2026-10-22 审查 D17 / R22 / R3 第一步，2026-10-26 D17 第二步与 R14 / R16；hook 安装记录在 `MFPrivateABI.m`，38 处安装 / 14 个单元；被 31 个文件 import，各文件的取值函数只剩写明返回类型编码的一行包装） |
 | `Runtime/Diagnostics/` | 诊断路径、会话存储、归档、日志源；主 dylib 只编 `MFDiagnosticIdentityReporter` |
-| `Barrage/`（10 / 1,661） | 弹幕：SpringBoard 管线 `MFBarrageSpringBoardPipeline`（section 预览私有 ABI、过滤、合成、洪峰准入与汇总发布、点按回查）、偏好缓存、合成、洪峰合并、事件桥、App 端客户端与绘制（与弹幕无关的 `MFAppSceneStatePublisher` 2026-10-22 搬到 Runtime，审查 D16） |
-| `QuickReply/`（57 / 21,184，另 10 个 `.inc` 5,649 行） | 三平台会话清单、头像、未读、原生导航；SpringBoard 端传输与 Dock（只在内存，429 起不持久化任何会话）；通知身份信封与挑战；另含与会话无关的 `MFAppShortcutPerformer`（QQ 进程里执行“更多”面板的“收付款”快捷操作） |
-| `SmallWindow/Core`（16 / 3,823） | Coordinator 状态机、SessionRegistry、SessionContext、OpenTransaction、SurfaceLease、请求与来源、开窗路线与 bootstrap 纯 C 策略、`MFOpenTimeline`（开窗主线程时间线，只写日志） |
+| `Barrage/`（10 / 1,654） | 弹幕：SpringBoard 管线 `MFBarrageSpringBoardPipeline`（section 预览私有 ABI、过滤、合成、洪峰准入与汇总发布、点按回查）、偏好缓存、合成、洪峰合并、事件桥、App 端客户端与绘制（与弹幕无关的 `MFAppSceneStatePublisher` 2026-10-22 搬到 Runtime，审查 D16） |
+| `QuickReply/`（57 / 20,894，另 10 个 `.inc` 5,649 行；2026-10-26 审查 D15 起按进程分目录：`Shared` 14 / 6,062、`SpringBoard` 7 / 1,887、`WeChat` 15 / 5,409、`App` 19 / 6,264（QQ / 抖音运行时）、`Extension` 2 / 1,272，进程目录只 import 自己与 `Shared`） | 三平台会话清单、头像、未读、原生导航；SpringBoard 端传输与 Dock（只在内存，429 起不持久化任何会话）；通知身份信封与挑战；另含与会话无关的 `MFAppShortcutPerformer`（QQ 进程里执行“更多”面板的“收付款”快捷操作） |
+| `Notification/`（4 / 1,325） | 通知到小窗的入口（2026-10-26 审查 D3 从 `SmallWindow/Interaction` 搬出）：下拉 / 弹幕点按的准入 `MFNotificationSmallWindowController`、通知 → 会话查找 `MFNotificationConversationLookup`、横幅收起 `MFNotificationBannerDismissal`、身份候选 `MFNotificationIdentityCandidates`；对 SmallWindow 只要求 `MFNotificationWindowOpening` 协议（组合根安装 Service 的实现），只 import Runtime 与 QuickReply |
+| `SmallWindow/Core`（16 / 3,820） | Coordinator 状态机、SessionRegistry、SessionContext、OpenTransaction、SurfaceLease、请求与来源、开窗路线与 bootstrap 纯 C 策略、`MFOpenTimeline`（开窗主线程时间线，只写日志） |
 | `SmallWindow/Geometry`（18 / 2,512） | 显示基准、方向、轻量 / Mini / 横屏工作区布局、交互几何、输入合同、过渡几何（多为纯 C） |
-| `SmallWindow/Scene`（24 / 21,947） | 真实 Scene 获取与交接：`MFIOS17SceneSessionProvider`、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider`（预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hook）、Workspace 路由观察与交接事务、执行 / 显示 lease、方向探测 |
-| `SmallWindow/Presentation`（10 / 10,854） | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、失败提示）、`MFKeyboardCarrierController`、`MFSmallWindowInteractiveShrink`（Full → Mini 手指路径模型与轨迹）、`MFFullscreenShrinkTakeover`、`MFFullscreenHandoffCurtain`、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition`、`MFPassThroughWindow` 等 |
-| `SmallWindow/Interaction`（17 / 9,233） | Launcher（小熊猫 / 底角）、更多面板、应用目录与快捷项（功能直达的目录 `MFSmallWindowFunctionCatalog` 2026-10-22 搬到 Runtime，审查 D13）、5 个系统手势识别器、`MFNotificationBannerDismissal`（下拉后收起横幅）、`MFHomeGestureContinuation`、通知下拉开窗 `MFNotificationSmallWindowController`、`MFNotificationConversationLookup`（通知 → 会话查找，下拉 / 弹幕 / 后台未读共用，424 起）、`MFNotificationIdentityCandidates`（通用通知对象图遍历）、`MFLauncherVisibilityLog`（小熊猫显示裁决的持久记录，454） |
-| `SmallWindow/Service`（9 个编译单元 4,144 行，另 21 个 `.inc` 13,605 行） | 根编排 `MFSmallWindowService`、组合根 `MFSmallWindowComposition`（2026-10-22 审查 D20：把 TaskBridge / RouteObserver / OwnerHandoff / Launcher 的回调接到 Service 方法上，每个回调一行转交）、`MFSmallWindowRouter` / `Worker` / `WorkerExecution`、`MFSmallWindowEnvironment`（SpringBoard 私有 API + 偏好 + 遮挡状态）、`MFSmallWindowReportStore`、`MFSystemLockState` |
+| `SmallWindow/Scene`（24 / 21,119） | 真实 Scene 获取与交接：`MFIOS17SceneSessionProvider`、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider`（预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hook）、Workspace 路由观察与交接事务、执行 / 显示 lease、方向探测 |
+| `SmallWindow/Presentation`（10 / 10,849） | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、失败提示）、`MFKeyboardCarrierController`、`MFSmallWindowInteractiveShrink`（Full → Mini 手指路径模型与轨迹）、`MFFullscreenShrinkTakeover`、`MFFullscreenHandoffCurtain`、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition`、`MFPassThroughWindow` 等 |
+| `SmallWindow/Interaction`（13 / 7,890） | Launcher（小熊猫 / 底角）、更多面板、应用目录与快捷项（功能直达的目录 `MFSmallWindowFunctionCatalog` 2026-10-22 搬到 Runtime，审查 D13）、5 个系统手势识别器、`MFHomeGestureContinuation`、`MFLauncherVisibilityLog`（小熊猫显示裁决的持久记录，454）；通知下拉 / 弹幕点按的准入、会话查找、横幅收起与身份候选 2026-10-26 搬到顶层 `Notification/`（审查 D3） |
+| `SmallWindow/System`（3 / 1,658） | SpringBoard 侧的系统适配 `MFSmallWindowSystemAdaptation`（Workspace 打开、回桌面、前台 App / 主显示方向 / Scene 身份解析、全局手势注册）、遮挡状态 `MFSmallWindowOverlayState`（AppSwitcher / CoverSheet / 锁屏的观察与遮挡判定）、小窗偏好名 `MFSmallWindowPreferences`（经 Runtime `MFPreferences` 读写）——2026-10-26 审查 D2 从 `Service/MFSmallWindowEnvironment` 拆出，旧名留作过渡伞头文件 |
+| `SmallWindow/Service`（9 个编译单元 2,313 行，另 21 个 `.inc` 13,592 行） | 根编排 `MFSmallWindowService`、准入控制器 `MFSmallWindowAdmissionController`（2026-10-26 审查 D14 第一刀：`Service+Router.inc` 编进它，由根 Router 持有，Service 只留 32 个一行转发器）、组合根 `MFSmallWindowComposition`（2026-10-22 审查 D20：把 TaskBridge / RouteObserver / OwnerHandoff / Launcher 的回调接到 Service 方法上，每个回调一行转交）、`MFSmallWindowRouter` / `Worker` / `WorkerExecution`、`MFSmallWindowReportStore`、`MFLandscapeHorizontalResetRequest`；Service 的类扩展在 `MFSmallWindowService+Private.h`、切片共用的常量与辅助在 `MFSmallWindowServiceInternal.h`（Service 与控制器两个单元共用）；原 `MFSmallWindowEnvironment` 2026-10-26 拆到 `SmallWindow/System`（审查 D2），`MFSystemLockState` 搬到 Runtime（审查 R28） |
 | `prefs/` | 设置根页、二级页、会话黑名单、诊断 UI 与客户端 |
 | `Diagnostics/` | 诊断服务进程 `main.m` 与 `MFNativeLogStream` |
 
@@ -91,6 +93,8 @@
 ### 4.1 全局端口 `com.xcode.meiflow.ipc`（`Runtime/MFInterprocessBridgeCore.m`）
 
 SpringBoard 创建本地 `CFMessagePort`（在主 run loop）；App、`mediaserverd` 作为客户端，首次通信前经 `MFSandboxProfile.h` 应用 `MeiFlow` profile（`AllowedProcesses` 为 `*`）。推送用 Darwin 通知唤醒，数据由客户端请求。
+
+2026-10-26 审查 D4 第一步起，8 条消息各有一个 handler 函数（按族相邻：弹幕 2、前台状态 1、键盘 3、诊断 2），登记在 `MFBridgeMessageHandlers` 表里，端口回调只查表；消息号是一个 enum，值不变。每族一个状态对象未做：各族的文件级静态变量（71 个）仍共用 `@synchronized (MFInterprocessBridgeCore.class)` 一把锁。
 
 | message ID | 方向 | 内容 | 上层封装 |
 | --- | --- | --- | --- |
@@ -159,6 +163,7 @@ SpringBoard 下发命令时发 Darwin `com.xcode.meiflow.platformquickreply.comm
 ```text
 MFSmallWindowService (sharedService, routerMode = YES)     ← 根编排
  ├─ MFSmallWindowRouter           60 个公开属性（53 个可写）：Worker 表、待处理队列、全局过渡、锁屏恢复见证……
+ │   ├─ MFSmallWindowAdmissionController   准入 / 排队 / 路线选择 / 替换 / 待处理 Launcher 意图 / 通知会话激活 / 关闭请求（`Service+Router.inc` 的正文，2026-10-26 审查 D14 第一刀；`routerMode` 恒 YES，经 `routingComponent` 读写 Router 状态）
  │   ├─ MFSmallWindowSessionRegistry   每 bundle 一条记录；Lightweight / Mini / EdgeHidden 各 1 槽
  │   └─ workersByBundle → MFSmallWindowWorker
  │          ├─ MFSmallWindowSessionContext   99 个属性的 bundle 局部状态
@@ -173,7 +178,7 @@ Context.coordinator → MFSmallWindowCoordinator（Closed / Opening / Lightweigh
                        └─ id<MFSmallWindowPresenting>   MFSmallWindowShellPresenter
 ```
 
-`MFSmallWindowService` 的 21 个 `.inc`（HandoffNormalization、Router、OpenPipeline、SurfaceReadiness、FullscreenHandoff、BootstrapHandoff、ColdBootstrapHandoff、UnderlayHandoff、ExternalHandoff、RoleContracts、RoleInteraction、RolePresentation、Close、OpenFailure、LockRecovery、Lifecycle、Reporting、NotificationOutcome、NativeApplication、Diagnostics、BootstrapWorkspaceLaunch）编进同一个类，同时服务根实例与 worker 实例，用 `routerMode` 区分（60 处）。切片对根状态（队列、过渡、锁屏见证、Launcher 等 Router 的 60 个属性）的每次读写都显式经 `self.routingComponent.<名字>` 到达 `MFSmallWindowRouter`，worker 外观按 bundle 查找经 Router 的 `serviceFacadeForBundleIdentifier:` / `detachWorkerForBundleIdentifier:`；Service 本体不再有转发访问器，也没有字典伪装（2026-10-21 审查 D19 第一步）。`Lifecycle.inc` 的 `start` 现在 66 行：3 秒后预热接管画布与三平台方向记录、`[MFSmallWindowComposition installForService:self]`、两个 Darwin 观察与锁屏令牌、横屏横向位置重置请求、持久化根活动会话；接线（8 个 NSNotification 观察、旧报告键清理、按详细日志启动方向探针、TaskBridge 的 frontDisplay / sceneDidDestroy 块、RouteObserver 与 OwnerHandoffController 各一块、Launcher 的 6 个 handler、可见 Switcher 窗口扫描、`[launcher start]`）在 `MFSmallWindowComposition`（147 行，每个回调一行转交），452 / 453 的“横屏宿主回桌面即关窗”判定在 `Lifecycle.inc` 的 `handleFrontDisplayDidChangeAtRoot:`，Full → Mini 的手指跟踪推进在 `FullscreenHandoff.inc` 的 `handleFullscreenShrinkProgressForGesture:`（2026-10-22 审查 D20，Service 本体 + 21 个 `.inc` 14,445 行）。
+`MFSmallWindowService` 的 20 个 `.inc`（HandoffNormalization、OpenPipeline、SurfaceReadiness、FullscreenHandoff、BootstrapHandoff、ColdBootstrapHandoff、UnderlayHandoff、ExternalHandoff、RoleContracts、RoleInteraction、RolePresentation、Close、OpenFailure、LockRecovery、Lifecycle、Reporting、NotificationOutcome、NativeApplication、Diagnostics、BootstrapWorkspaceLaunch）编进同一个类，同时服务根实例与 worker 实例，用 `routerMode` 区分（70 处，含 2026-10-26 审查 D14 第一刀的 32 个转发器里保留的提前返回）；第 21 个切片 `Router`（准入、排队、路线选择、替换、待处理 Launcher 意图、通知会话激活、关闭请求）由 `MFSmallWindowAdmissionController.m` include，对象由根 Router 持有、`routerMode` 恒 YES，Service 的 32 个入口一行转发给它，Service 的类扩展在 `MFSmallWindowService+Private.h`、两个单元共用的常量与辅助在 `MFSmallWindowServiceInternal.h`。切片对根状态（队列、过渡、锁屏见证、Launcher 等 Router 的 60 个属性）的每次读写都显式经 `self.routingComponent.<名字>` 到达 `MFSmallWindowRouter`，worker 外观按 bundle 查找经 Router 的 `serviceFacadeForBundleIdentifier:` / `detachWorkerForBundleIdentifier:`；Service 本体不再有转发访问器，也没有字典伪装（2026-10-21 审查 D19 第一步）。`Lifecycle.inc` 的 `start` 现在 66 行：3 秒后预热接管画布与三平台方向记录、`[MFSmallWindowComposition installForService:self]`、两个 Darwin 观察与锁屏令牌、横屏横向位置重置请求、持久化根活动会话；接线（8 个 NSNotification 观察、旧报告键清理、按详细日志启动方向探针、TaskBridge 的 frontDisplay / sceneDidDestroy 块、RouteObserver 与 OwnerHandoffController 各一块、Launcher 的 6 个 handler、可见 Switcher 窗口扫描、`[launcher start]`）在 `MFSmallWindowComposition`（147 行，每个回调一行转交），452 / 453 的“横屏宿主回桌面即关窗”判定在 `Lifecycle.inc` 的 `handleFrontDisplayDidChangeAtRoot:`，Full → Mini 的手指跟踪推进在 `FullscreenHandoff.inc` 的 `handleFullscreenShrinkProgressForGesture:`（2026-10-22 审查 D20；2026-10-26 Service 本体 532 行 + 21 个 `.inc` 13,592 行 + 控制器 164 行）。
 
 ### 6.2 打开流程
 
@@ -291,21 +296,21 @@ SpringBoard 在小窗角色变化时发布允许的 bundle（轻量 / Mini，以
 
 ## 10. 模块依赖（引号 import 跨模块边）
 
-`python3 tools/audit_coupling.py` 计算（一条边 = 一对“源文件 → 被引用文件”；`--edges` 列出明细。2026-10-21 审查 F9 起工具按去重的文件对计数，与此口径一致；此前按 include 行计数，只有 `MFSmallWindowService.m` 重复 import 的一行曾多算 Service → Runtime 一条）。
+`python3 tools/audit_coupling.py` 计算（一条边 = 一对“源文件 → 被引用文件”；`--edges` 列出明细。2026-10-21 审查 F9 起工具按去重的文件对计数，与此口径一致；2026-10-26 起工具也扫 `Notification/`（此前漏掉它的出边），全部边 410 条；此前按 include 行计数，只有 `MFSmallWindowService.m` 重复 import 的一行曾多算 Service → Runtime 一条）。
 
 | 方向 | 边数 | 代表 |
 | --- | ---: | --- |
-| SmallWindow 子目录 → `Service/` | 25 | 21 条是 `MFSmallWindowEnvironment.h`（Scene 10、Interaction 6、Presentation 4、Core 1），另有 Interaction → `MFSystemLockState.h` 3 条、`MFSmallWindowService.h` 1 条 |
-| SW/Service → SW/Core / Scene / Geometry / Presentation / Interaction | 22 / 18 / 11 / 7 / 5 | 根编排几乎依赖全部子目录；2026-10-22 审查 D20 起 `MFSmallWindowComposition.m` 自己 import Scene 4、Interaction 2、Core 1（原来 `Lifecycle.inc` 已有的依赖换了源文件） |
-| SW/Presentation → SW/Geometry / Core / Interaction / Scene | 22 / 3 / 3 / 2 | ShellPresenter 直接创建 Mini / 轻量识别器 |
-| SW/Core → SW/Presentation / Scene | 3 / 3 | Coordinator / ServiceSupport / SessionContext 引具体类型 |
-| SW/Scene → SW/Presentation | 4 | 四个 provider 引 `MFSceneSurfaceContainerView` |
-| SW/Interaction → QuickReply | 10 | 通知查找与开窗控制器（436 合并信封头文件后由 7 降为 6；2026-10-21 审查 R23 / R29 共用 `MFQuickReplyPlatform.h` 与 `MFNotificationObjectGraph.h` 后为 10） |
-| SW/Service → QuickReply / Barrage | 5 / 1 | Transport、Dock、平台识别；弹幕资格 |
+| SmallWindow 子目录 → `Service/` | 0 | 2026-10-26 审查 D2 起 `MFSmallWindowEnvironment` 住在 `SmallWindow/System`（指向 System 的边：Scene 10、Interaction 5、Presentation 4、Service 3、Core 1、`Tweak.xm` 1），`MFSystemLockState` 审查 R28 起在 Runtime；`MFSmallWindowService.h` 只剩 `Tweak.xm` 1 条 |
+| SW/Service → SW/Core / Scene / Geometry / Presentation / Interaction / System | 30 / 29 / 12 / 12 / 8 / 3 | 根编排几乎依赖全部子目录；2026-10-26 审查 D14 第一刀起 `MFSmallWindowAdmissionController.m` 只 import Router 切片点名的 48 个头文件（起初照搬了 Service.m 的 71 个，多算 Core 6、Scene 2、Geometry 6、Runtime 8 条边，已删） |
+| SW/Presentation → SW/Geometry / Core / Interaction / Scene / System | 22 / 3 / 3 / 2 / 4 | ShellPresenter 直接创建 Mini / 轻量识别器 |
+| SW/Core → SW/Presentation / Scene / System | 3 / 3 / 1 | Coordinator / ServiceSupport / SessionContext 引具体类型 |
+| SW/Scene → SW/Presentation / Core / Geometry / System | 4 / 6 / 9 / 10 | 四个 provider 引 `MFSceneSurfaceContainerView`；System 的 10 条原来指向 `Service/MFSmallWindowEnvironment.h` |
+| SW/Interaction → QuickReply | 0 | 通知查找与开窗控制器 2026-10-26 搬到 `Notification/`（审查 D3）；该模块的出边：Notification → QuickReply 10、→ Runtime 9 |
+| SW/Service → QuickReply / Barrage / Notification | 13 / 2 / 2 | Transport、Dock、平台识别、通知请求结果；弹幕资格；`MFNotificationWindowOpening` 协议与控制器 |
 | SW/Presentation → QuickReply | 2 | Dock 宿主协议与 Dock 视图 |
-| QuickReply → SW/Geometry / SW/Interaction | 1 / 0 | `MFQuickSessionDockView` → `MFSmallWindowAccessoryLayout.h`；`MFAppShortcutPerformer` → `MFSmallWindowFunctionCatalog.h` 这条反向边随目录 2026-10-22 搬到 Runtime 消失（审查 D13） |
+| QuickReply → SW/Geometry / SW/Interaction | 1 / 0 | `MFQuickSessionDockView` → `MFSmallWindowAccessoryLayout.h`；2026-10-26 审查 D15 起 QuickReply 内部的 `SpringBoard` / `WeChat` / `App` / `Extension` 只 import 自己与 `Shared`（`tools/audit_coupling.py` 的 `quickReplyProcessViolations` 为空） |
 | prefs → QuickReply / Runtime | 3 / 12 | 假名偏好与黑名单预览；R26 起黑名单平台页也引 `MFConstants.h` |
-| `Tweak.xm` → Runtime / Barrage / QuickReply / SmallWindow | 14 / 3 / 8 / 5 | 只做分派与接线（`MFAppSceneStatePublisher` 的一条 2026-10-22 从 Barrage 变为 Runtime） |
+| `Tweak.xm` → Runtime / Barrage / QuickReply / Notification / SmallWindow | 14 / 3 / 8 / 2 / 3 | 只做分派与接线（SmallWindow 的 3 条：Presentation、Service、System 各 1） |
 
 SmallWindow 内部 Core、Scene、Presentation、Interaction、Service 之间存在双向引用，目录分层不对应依赖方向；Runtime 是唯一被所有模块单向依赖的目录；439 的 `Runtime/MFLiveObjects.h` 单独贡献 SmallWindow → Runtime 20 条边（Scene 9、Presentation 6、Core 3、Service 2，审查 D21）；2026-10-21 起函数体收进 `Runtime/MFLiveObjects.m`、计数受详细日志门控，头文件只剩声明与宏，但这 20 行 import 仍在，边数不变（审查后记已更正“边随之消失”的说法）；2026-10-22 起 `Runtime/MFPrivateABI.h` 再贡献 23 条（Scene 7、QuickReply 8、Interaction 6、Service 1、Barrage 1），是取值函数共用实现与 hook 原型的真实依赖；同日审查 D20 的 `MFSmallWindowComposition.m` 贡献 9 条（Scene 4、Runtime 2、Interaction 2、Core 1），合计 336；同日日志门第二轮给 15 个 QuickReply 文件加 `MFVerboseLogging.h` import，QuickReply → Runtime +15（合计 351）；同日 D13 / D16 把功能目录与 Scene 上报搬进 Runtime：Barrage → Runtime −6 +1（搬走的文件自己的 6 条变成 Runtime 内部，`MFForegroundBarrageClient` 的 1 条跨出）、Interaction → Runtime −1 +2、Tweak → Barrage −1 / → Runtime +1、QuickReply → Interaction −1 / → Runtime +1，跨模块边合计 347（QuickReply → Runtime 37、Interaction → Runtime 17、Barrage → Runtime 6）。评估与拆分建议见审查报告 §6、§10。
 

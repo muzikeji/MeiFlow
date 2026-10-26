@@ -1,6 +1,6 @@
 # Runtime
 
-更新：2026-10-22（基线 `1.0.4-003`）。被多个模块与多个进程共用的底层设施。注意：这里并非纯底层，部分文件含生产业务 hook（见“备注”）。
+更新：2026-10-26（基线 `1.0.4-004`）。被多个模块与多个进程共用的底层设施。注意：这里并非纯底层，部分文件含生产业务 hook（见“备注”）。
 
 | 文件 | 运行进程 | 职责 | 备注 |
 | --- | --- | --- | --- |
@@ -9,10 +9,12 @@
 | `MFVerboseLogging.h` | 全部 | `MFVerboseLog`：只在 `DiagnosticsVerboseLogging` 为 YES 时输出。SpringBoard、设置、无 bundle 的进程读偏好（缓存，`preferences.changed` 重读）；其他 App 读 `MFAppClientFlags` 快照（随其通知更新，431） | header-only，测试夹具可直接编译 |
 | `MFAppClientFlags` | SpringBoard（发布）、App（读取） | 把详细诊断日志 / 悬浮键盘 / 通知弹幕三个开关写进 notify 状态 `com.xcode.meiflow.app-client-flags`（高 32 位签名，未发布即无效），`%ctor` 最先发布、每次 `preferences.changed` 后重发并发同名通知 | 431 起；读取与编解码 header-only。单测 `tests/run_app_client_flags.sh` |
 | `MFSandboxProfile.h` | App、mediaserverd、设置 | 共享 libSandy 加载与 `libSandy_applyProfile`（header-only）；调用方自管“已应用 / 进行中”状态并在锁外调用 | |
-| `MFInterprocessBridgeCore` | SpringBoard（服务端）、App、mediaserverd | 全局端口 `com.xcode.meiflow.ipc`：message 1–8（弹幕拉取、前台状态、键盘 ×3、诊断脉冲、相机 scope、弹幕点按），Darwin 唤醒 | 1,798 行单体（99 个文件级静态变量），一个回调按 message ID 串联分支，各消息域共用静态状态；服务由 `MFBarrageEventBridge startSpringBoardServer` 启动。2026-10-21 审查 D22 第一步：整个端口的会话标识（弹幕拉取回包的 `serverIdentifier` 也是它）由 `MFInterprocessKeyboardServerIdentifier` 改名 `MFBridgeServerIdentifier`，按消息族拆静态状态（D4）未做 |
+| `MFInterprocessBridgeCore` | SpringBoard（服务端）、App、mediaserverd | 全局端口 `com.xcode.meiflow.ipc`：message 1–8（弹幕拉取、前台状态、键盘 ×3、诊断脉冲、相机 scope、弹幕点按），Darwin 唤醒 | 1,870 行（71 个文件级静态变量，31 个静态函数）。2026-10-26 审查 D4 第一步：8 条消息各一个 handler 函数（按族相邻：弹幕 / 前台状态 / 键盘 / 诊断），登记在 `MFBridgeMessageHandlers` 表，端口回调只查表，消息号为一个 enum（值不变）；每族一个状态对象未做，各族静态状态仍共用一把锁（14 个静态量被 4 个行为夹具按名字赋值，随阶段 4 的测试改造）；服务由 `MFBarrageEventBridge startSpringBoardServer` 启动。2026-10-21 审查 D22 第一步：整个端口的会话标识（弹幕拉取回包的 `serverIdentifier` 也是它）由 `MFInterprocessKeyboardServerIdentifier` 改名 `MFBridgeServerIdentifier` |
 | `MFSceneStateBridge`、`MFKeyboardStateBridge` | 同上 | Core 的窄封装（通知名与类方法；无人调用的候选校验包装已于 2026-10-22 按审查 F10 删除）；`requestDismissalForBundleIdentifier:…` 供全屏 → Mini 让 App 先收键盘 | 通知名与 Core 共用 `MFConstants.h` 中的同一取值 |
 | `MFSceneHostSelection.h` | App | 唯一前台 Scene / 窗口选择（有歧义即拒绝）；`MFForegroundActiveWindowScenes()` 列出前台活跃 Scene | 弹幕绘制使用它；弹幕客户端的前台资格判断自 2026-10-21 审查 R24 起共用同一枚举 |
-| `MFPrivateABI.h` | SpringBoard、App、通知扩展 | 私有 ABI 的两样共用物（2026-10-22 审查 D17 / R22 / R3 第一步）：按类型编码校验后调用无参私有 getter 的 `MFPrivateABIObjectGetter` / `ObjectOrClassGetter` / `BoolGetter` / `IntegerGetter` / `DoubleGetter` / `MethodReturns`，以及 `MSHookMessageEx` 的原型（有 substrate.h 时引它，离线测试用原型自己实现） | header-only；24 个文件 import，各文件原来的取值函数保留名字、改为一行包装并写明接受的返回类型编码；需要完整类型 switch 的诊断读取、CGRect 返回与按 Class 查方法的三处仍各自实现。D17 的静态合同表与记录安装结果的 hook 安装函数未做 |
+| `MFPrivateABI.h` / `.m` | SpringBoard、App、mediaserverd、通知扩展 | 私有 ABI 的共用物（2026-10-22 审查 D17 / R22 / R3 第一步；2026-10-26 D17 第二步、R14、R16）：按类型编码校验后调用的 `MFPrivateABIObjectGetter` / `ObjectOrClassGetter` / `BoolGetter` / `IntegerGetter`（按返回宽度分支）/ `DoubleGetter` / `MethodReturns`、整数 setter `MFPrivateABISetInteger`（按参数宽度分支）、诊断清单 `MFPrivateABIMethodListing` / `IvarListing`、IMP 的指针认证剥离与所在镜像 / 偏移 `MFPrivateABINormalizedIMP` / `ImageLocation`、hook 安装 `MFPrivateABIInstallHook(owner, cls, sel, imp, orig)`（记录 owner / 类 / selector / 原实现是否捕获，`MFPrivateABIInstalledHooks()` 供详细日志的 ABI 快照写出），以及 `MSHookMessageEx` 的原型（有 substrate.h 时引它，离线测试用原型自己实现） | 头文件 header-only，`.m` 只放 hook 记录表（主 dylib 与相机 dylib 各链接一次）；31 个文件 import；各文件原来的取值 / 赋值 / 清单函数保留名字成一行包装；CGRect 返回与按 Class 查方法的几处仍各自实现；38 处 hook 安装 / 14 个单元全部经 `MFPrivateABIInstallHook`，D17 的静态合同表未做 |
+| `MFPreferences` | SpringBoard | 偏好的唯一 CFPreferences 读写（`MFPreferencesCopyValue` / `Bool` / `Double` / `SetValue` / `SetValuesAndSynchronize` / `Synchronize`，可指定域）与唯一的 `preferences.changed` Darwin 观察，再发 `MFPreferencesDidChangeNotification`；Service、弹幕偏好缓存、App 开关快照、应用目录、横屏重置请求经它读与观察（2026-10-26 审查 D18） | 单测 `run_preferences_unit`；守卫 `MFPreferencesSourceTests` |
+| `MFSystemLockState` | SpringBoard | `com.apple.springboard.lockstate` 的唯一 `notify_register_dispatch`（主队列）与 `MFResolveSystemLockState`；状态变化发 `MFSystemLockStateDidChangeNotification`，Service（锁屏恢复诊断）、Launcher（悬浮球裁决）、键盘载体观察它；Service 不再替 Launcher `reloadPreferences`（2026-10-26 审查 R28 从 SmallWindow/Service 搬来） | 守卫 `MFSystemLockStateObserverSourceTests` |
 | `MFContentLayout.h` | App、SpringBoard | 内容布局字典与安全取值 | `MFContentLayoutObject` 也被当作通用私有 getter 使用 |
 | `MFKeyboardClientRuntime` | 所有第三方 UIKit App | 悬浮键盘时改写键盘参考尺寸与遮挡高度；拉取外置状态；全屏缩 Mini 前收起键盘 | 客户端总是启动；`Tweak.xm` 的 3 个 UIKit 键盘 hook 只在“悬浮键盘”开启时安装，开启时已在运行的 App 当场补装（432） |
 | `MFAppClientPolicy.h` | App | 判断是否启动 App 端 Scene / 键盘客户端（排除 SpringBoard、设置） | |

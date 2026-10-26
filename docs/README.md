@@ -1,6 +1,6 @@
 # MeiFlow 文档入口
 
-更新：2026-10-22。现行文档按 `1.0.4-003`（`main` `2a4a485`，iOS 16.0–17.x）的代码核对；本轮与 2026-10-19 两轮逐条核对的不符项与改正记录见审查报告 §4 与其 §5。
+更新：2026-10-26。现行文档按 `1.0.4-004`（`main` `e69a19a`，iOS 16.0–17.x）的代码核对；本轮与 2026-10-19 两轮逐条核对的不符项与改正记录见审查报告 §4 与其 §5。
 
 ## 现行文档
 
@@ -19,7 +19,7 @@
 | 越狱源 | 公开仓库 `27445688/MeiFlow-repo`（GitHub Pages，`https://27445688.github.io/MeiFlow-repo/`）只放 deb 与索引；索引由 `scripts/make_repo.py` 从 deb 的 control 生成（Packages / .gz / .bz2 / Release），每次发版：bump → 构建 → 跑脚本 → push |
 | [community/](community/) | 用户群二维码（微信群、QQ 群 1126270914）与微信支付赞赏码，见项目说明的“交流”“赞赏”两节 |
 
-模块文档：[Runtime](../Runtime/README.md)、[SmallWindow](../SmallWindow/README.md)、[QuickReply](../QuickReply/README.md)、[Barrage](../Barrage/README.md)、[Diagnostics](../Diagnostics/README.md)、[prefs](../prefs/README.md)。
+模块文档：[Runtime](../Runtime/README.md)、[SmallWindow](../SmallWindow/README.md)、[Notification](../Notification/README.md)、[QuickReply](../QuickReply/README.md)、[Barrage](../Barrage/README.md)、[Diagnostics](../Diagnostics/README.md)、[prefs](../prefs/README.md)。
 
 ## 历史记录
 

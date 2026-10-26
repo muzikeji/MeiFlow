@@ -1,8 +1,10 @@
 # QuickReply
 
-更新：2026-10-22（基线 `1.0.4-003`）。为微信、QQ、抖音提供原生会话清单、头像、未读、导航，以及 SpringBoard 端的会话 Dock 与通知身份解析。不提供发送消息接口。
+更新：2026-10-26（基线 `1.0.4-004`）。为微信、QQ、抖音提供原生会话清单、头像、未读、导航，以及 SpringBoard 端的会话 Dock 与通知身份解析。不提供发送消息接口。
 
 ## 进程与组件
+
+2026-10-26 审查 D15 起目录按进程分（每个单元进它经 include 图可达的那一个进程组；进程目录只 import 自己与 `Shared`，`tools/audit_coupling.py` 的 `quickReplyProcessViolations` 为空，守卫 `MFQuickReplyProcessDirectorySourceTests`）：`Shared/`（14 个单元 6,062 行：Transport、平台识别、假名、信封、挑战、能力解析、对象图遍历等三平台与 SpringBoard 共用的值层）、`SpringBoard/`（7 / 1,887：Dock 协调器与视图、投影、交互策略、未读队列、遗留数据清理）、`WeChat/`（15 / 5,409）、`App/`（19 / 6,264：QQ / 抖音运行时、适配器、hook 协调器、能力探针、“收付款”快捷操作）、`Extension/`（2 / 1,272：QQ 通知扩展身份与 protobuf）。
 
 | 进程 | 平台 | 组件 |
 | --- | --- | --- |
@@ -33,7 +35,7 @@
 
 ## 已知结构问题
 
-QQ / 抖音共用一个运行时类（类扩展中 111 个 `@property`，7 个 `.inc`）；通知会话逻辑落在 `SmallWindow/Interaction/MFNotificationSmallWindowController`；后台新通知只在该 App 本次 SpringBoard 会话已连接（完成 hello）时登记一次性挑战并排队未读解析，从未连接的 App 直接跳过（408 起，三平台相同）；QQ / 抖音的 live 发布 434 起共用 `MFQuickReplyLivePublication.inc`；本目录平铺 131 个文件，混合了微信 / QQ / 抖音进程、SpringBoard、设置与通知扩展五种进程角色——见 [审查 §6–§7](../docs/AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md)。
+QQ / 抖音共用一个运行时类（类扩展中 159 个 `@property`，10 个 `.inc`；审查 D6，未做）；通知会话逻辑 2026-10-26 起住在顶层 `Notification/`（审查 D3）；后台新通知只在该 App 本次 SpringBoard 会话已连接（完成 hello）时登记一次性挑战并排队未读解析，从未连接的 App 直接跳过（408 起，三平台相同）；QQ / 抖音的 live 发布 434 起共用 `MFQuickReplyLivePublication.inc`；本目录 2026-10-26 起按进程分成五个子目录（审查 D15；此前平铺 131 个文件、混合五种进程角色）——见 [审查 §6–§7](../docs/AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md)。
 
 ## 名字与职责
 
