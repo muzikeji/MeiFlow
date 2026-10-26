@@ -57,8 +57,8 @@ static __attribute__((unused)) BOOL MFSystemOverlayOccludesStablePresentations(N
 @property BOOL pendingFloatingIntentDrainScheduled;
 @property BOOL routerTransitionInFlight;
 @property BOOL routerTransitionRequiresGeneration;
-@property BOOL lockStateRecoveryInFlight;
-@property BOOL lockStateRecoveryWitnessArmed;
+@property BOOL inFlight;
+@property BOOL witnessArmed;
 @property(copy) NSDictionary *pendingLauncherIntent;
 @property(strong) NSMutableArray *pendingOpenRequests;
 @property NSUInteger routerTransitionGeneration;
@@ -159,8 +159,8 @@ int main(void){@autoreleasepool{
  [r requestRoleChangeForWorker:edge action:MFSmallWindowRoleActionRestoreMini];assert(r.closed.count==0 && edge.moves==0);
  testLocked=NO;[r drainPendingRoleRequest];assert(r.closed.count==1);retired(r,@"b");assert(edge.moves==1);
  r=fixture();a=r.workersByBundle[@"a"];[r requestRoleChangeForWorker:a action:MFSmallWindowRoleActionYieldToWorkspace];[r.sessionRegistry removeRecord:[r.sessionRegistry recordForBundleIdentifier:@"a"] error:nil];[r.workersByBundle removeObjectForKey:@"a"];retired(r,@"b");assert(a.moves==0 && "stale target may not reappear after victim retirement");
- r=fixture();r.lockStateRecoveryInFlight=YES;r.pendingLauncherIntent=@{@"bundleIdentifier":@"new"};[r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"new"}];
- [r requestRoleChangeForWorker:r.workersByBundle[@"a"] action:MFSmallWindowRoleActionYieldToWorkspace];assert(r.closed.count==0&&r.pendingOpenRequests.count==0&&r.pendingLauncherIntent==nil);[r drainPendingRoleRequest];assert(r.closed.count==0);r.lockStateRecoveryInFlight=NO;[r drainPendingRoleRequest];assert(([r.closed isEqual:@[@"b"]]));
+ r=fixture();r.inFlight=YES;r.pendingLauncherIntent=@{@"bundleIdentifier":@"new"};[r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"new"}];
+ [r requestRoleChangeForWorker:r.workersByBundle[@"a"] action:MFSmallWindowRoleActionYieldToWorkspace];assert(r.closed.count==0&&r.pendingOpenRequests.count==0&&r.pendingLauncherIntent==nil);[r drainPendingRoleRequest];assert(r.closed.count==0);r.inFlight=NO;[r drainPendingRoleRequest];assert(([r.closed isEqual:@[@"b"]]));
  // New fullscreen intent supersedes an outside yield while old Mini retires.
  r=fixture();a=r.workersByBundle[@"a"];
  [r requestRoleChangeForWorker:a action:MFSmallWindowRoleActionYieldToWorkspace];
@@ -175,9 +175,9 @@ int main(void){@autoreleasepool{
  [r requestRoleChangeForWorker:a action:MFSmallWindowRoleActionFullscreen];retired(r,@"b");
  assert(a.moves==0 && a.fullscreenCalls==1 && !r.routerTransitionInFlight && r.pendingRoleRequest==nil);
  // Lock recovery defers fullscreen through the same exact-context mailbox.
- r=fixture();a=r.workersByBundle[@"a"];r.lockStateRecoveryWitnessArmed=YES;
+ r=fixture();a=r.workersByBundle[@"a"];r.witnessArmed=YES;
  [r requestRoleChangeForWorker:a action:MFSmallWindowRoleActionFullscreen];assert(a.fullscreenCalls==0);
- r.lockStateRecoveryWitnessArmed=NO;[r drainPendingRoleRequest];assert(a.fullscreenCalls==1);
+ r.witnessArmed=NO;[r drainPendingRoleRequest];assert(a.fullscreenCalls==1);
  r=fixture();a=r.workersByBundle[@"a"];
  [r requestRoleChangeForWorker:a action:MFSmallWindowRoleActionYieldToWorkspace];
  r.switcherVisualOcclusionActive=YES;retired(r,@"b");

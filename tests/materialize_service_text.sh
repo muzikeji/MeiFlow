@@ -13,6 +13,9 @@ MF_SERVICE_DIR=$(dirname "$MF_TEST_DIR")/SmallWindow/Service
 
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_SERVICE_DIR/MFSmallWindowAdmissionController.m"
+# the lock-state recovery controller (audit D19 follow-up) next
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_SERVICE_DIR/MFSmallWindowLockRecoveryController.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_SERVICE_DIR/MFSmallWindowService.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \

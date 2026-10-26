@@ -16,48 +16,48 @@ static NSString *MFSmallWindowPresentationName(NSUInteger p){(void)p;return @"te
 - (void)rebindActiveSurfaceWithCompletion:(void(^)(NSError*))completion{self.completion=completion;}
 @end
 @interface Service:NSObject
-@property BOOL lockStateRecoveryInFlight,lockStateRecoveryWitnessArmed,lockStateRecoveryVisualFreezeActive;
-@property NSUInteger lockStateDiagnosticSequence,lockStateRecoveryWitnessSequence,lockStateRecoveryVisualFreezeSequence,lockStateRecoveryWitnessRecordGeneration,lockStateRecoveryWitnessCallbackGeneration,lockStateRecoveryOperationGeneration;
-@property Record *lockStateRecoveryWitnessRecord;
-@property id lockStateRecoveryWitnessWorker,lockStateRecoveryWitnessContext,lockStateRecoveryWitnessSession;
-@property Coordinator *lockStateRecoveryWitnessCoordinator;
-@property NSString *lockStateRecoveryWitnessRecordIdentifier,*lockStateRecoveryWitnessSessionIdentifier,*lockStateRecoveryWitnessSceneToken,*lockStateRecoveryWitnessHandleToken,*lockStateRecoveryWitnessProcessToken,*lockStateRecoveryWitnessRole;
+@property BOOL inFlight,witnessArmed,visualFreezeActive;
+@property NSUInteger diagnosticSequence,witnessSequence,visualFreezeSequence,witnessRecordGeneration,witnessCallbackGeneration,operationGeneration;
+@property Record *witnessRecord;
+@property id witnessWorker,witnessContext,witnessSession;
+@property Coordinator *witnessCoordinator;
+@property NSString *witnessRecordIdentifier,*witnessSessionIdentifier,*witnessSceneToken,*witnessHandleToken,*witnessProcessToken,*witnessRole;
 @property NSUInteger finishes;
 @end
 MF_ROUTER_STATE_STUB(Service)
 @implementation Service
 - (void)finishLockStateRecoveryForSequence:(NSUInteger)sequence rebindError:(NSError*)error attempt:(NSUInteger)attempt {
- (void)sequence;(void)error;(void)attempt;self.finishes++;self.lockStateRecoveryInFlight=NO;[self clearLockStateRecoveryWitness];
+ (void)sequence;(void)error;(void)attempt;self.finishes++;self.inFlight=NO;[self clearLockStateRecoveryWitness];
 }
 - (void)startRecovery {
- NSUInteger sequence=self.lockStateDiagnosticSequence;
- Record *record=self.lockStateRecoveryWitnessRecord;Coordinator*coordinator=self.lockStateRecoveryWitnessCoordinator;
+ NSUInteger sequence=self.diagnosticSequence;
+ Record *record=self.witnessRecord;Coordinator*coordinator=self.witnessCoordinator;
  /* START */
 }
 - (void)scheduleReadinessRetry {
- NSUInteger sequence=self.lockStateDiagnosticSequence,attempt=0;
+ NSUInteger sequence=self.diagnosticSequence,attempt=0;
  NSError *rebindError=nil;BOOL sameIdentityAfter=YES;
  /* RETRY */
 }
 /* CLEAR */
 @end
 static Coordinator*activate(Service*s){
- s.lockStateRecoveryWitnessRecord=[Record new];s.lockStateRecoveryWitnessWorker=[NSObject new];s.lockStateRecoveryWitnessContext=[NSObject new];s.lockStateRecoveryWitnessSession=[NSObject new];
- s.lockStateRecoveryWitnessCoordinator=[Coordinator new];s.lockStateRecoveryWitnessArmed=YES;s.lockStateRecoveryWitnessSequence=7;s.lockStateDiagnosticSequence=8;
- s.lockStateRecoveryWitnessSessionIdentifier=@"session";s.lockStateRecoveryWitnessSceneToken=@"scene";s.lockStateRecoveryWitnessHandleToken=@"handle";s.lockStateRecoveryWitnessProcessToken=@"process";
- [s startRecovery];return s.lockStateRecoveryWitnessCoordinator;
+ s.witnessRecord=[Record new];s.witnessWorker=[NSObject new];s.witnessContext=[NSObject new];s.witnessSession=[NSObject new];
+ s.witnessCoordinator=[Coordinator new];s.witnessArmed=YES;s.witnessSequence=7;s.diagnosticSequence=8;
+ s.witnessSessionIdentifier=@"session";s.witnessSceneToken=@"scene";s.witnessHandleToken=@"handle";s.witnessProcessToken=@"process";
+ [s startRecovery];return s.witnessCoordinator;
 }
 int main(int argc,const char**argv){@autoreleasepool{
  assert(argc==2);NSString*mode=@(argv[1]);scheduled=[NSMutableArray array];Service*s=[Service new];Coordinator*a=activate(s);void(^oldCompletion)(NSError*)=[a.completion copy];
  if([mode isEqual:@"stale-readiness"]||[mode isEqual:@"current-retry"])[s scheduleReadinessRetry];
  if([mode hasPrefix:@"stale-"]){
   // Destroying A clears its witness and starts B in the same unlock batch.
-  s.lockStateRecoveryInFlight=NO;[s clearLockStateRecoveryWitness];Coordinator*b=activate(s);
+  s.inFlight=NO;[s clearLockStateRecoveryWitness];Coordinator*b=activate(s);
   if([mode isEqual:@"stale-rebind"])oldCompletion([NSError errorWithDomain:@"old-A" code:1 userInfo:nil]);else scheduled[0]();
-  assert(s.finishes==0&&s.lockStateRecoveryInFlight&&s.lockStateRecoveryWitnessCoordinator==b);
+  assert(s.finishes==0&&s.inFlight&&s.witnessCoordinator==b);
   b.completion(nil);assert(s.finishes==1);
  }else if([mode isEqual:@"idle-completion"]){
-  s.lockStateRecoveryInFlight=NO;[s clearLockStateRecoveryWitness];oldCompletion(nil);assert(s.finishes==0);
+  s.inFlight=NO;[s clearLockStateRecoveryWitness];oldCompletion(nil);assert(s.finishes==0);
  }else if([mode isEqual:@"current-retry"]){scheduled[0]();assert(s.finishes==1);}
  else {oldCompletion(nil);assert(s.finishes==1);if([mode isEqual:@"duplicate-completion"]){oldCompletion(nil);assert(s.finishes==1);}}
  printf("PASS lock recovery callback lifetime %s\n",argv[1]);

@@ -24,6 +24,8 @@
         service.routerComponent.admissionController =
             [[MFSmallWindowAdmissionController alloc] initWithService:service router:service.routerComponent];
         service.routingComponent.launcherController = [MFSmallWindowLauncherController new];
+        service.routerComponent.lockRecovery =
+            [[MFSmallWindowLockRecoveryController alloc] initWithService:service router:service.routerComponent];
         service.routingComponent.reportStore = [[MFSmallWindowReportStore alloc]
             initWithCurrentReportPath:MFSmallWindowProductionReportPath
                     historyReportPath:MFSmallWindowProductionReportHistoryPath

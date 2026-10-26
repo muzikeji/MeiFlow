@@ -27,7 +27,7 @@
     record.transitionInFlight = YES;
     context.transitionInFlight = YES;
     NSIndexSet *pendingDestroyedIndexes =
-        [self.routingComponent.pendingLockStateRecoveryWitnesses
+        [self.lockRecovery.pendingWitnesses
             indexesOfObjectsPassingTest:
                 ^BOOL(MFSmallWindowLockRecoveryWitness *witness,
                       NSUInteger index,
@@ -37,18 +37,18 @@
         return witness.worker == worker;
     }];
     if (pendingDestroyedIndexes.count > 0) {
-        [self.routingComponent.pendingLockStateRecoveryWitnesses
+        [self.lockRecovery.pendingWitnesses
             removeObjectsAtIndexes:pendingDestroyedIndexes];
     }
-    if (self.routingComponent.lockStateRecoveryWitnessWorker.bundleSession == worker) {
-        self.routingComponent.lockStateRecoveryInFlight = NO;
-        self.routingComponent.lockStateRecoveryVisualFreezeActive = NO;
-        self.routingComponent.lockStateRecoveryVisualFreezeSequence = 0;
-        [self clearLockStateRecoveryWitness];
+    if (self.lockRecovery.witnessWorker.bundleSession == worker) {
+        self.lockRecovery.inFlight = NO;
+        self.lockRecovery.visualFreezeActive = NO;
+        self.lockRecovery.visualFreezeSequence = 0;
+        [self.lockRecovery clearLockStateRecoveryWitness];
         if (MFResolveSystemLockState(NULL) ==
                 MFSystemLockStateResolutionUnlocked) {
-            [self advanceToNextLockStateRecoveryWitnessForSequence:
-                self.routingComponent.lockStateDiagnosticSequence];
+            [self.lockRecovery advanceToNextLockStateRecoveryWitnessForSequence:
+                self.lockRecovery.diagnosticSequence];
         }
     }
 

@@ -6,6 +6,7 @@
 #import "MFSmallWindowRouter.h"
 #import "MFSmallWindowWorker.h"
 #import "MFSmallWindowAdmissionController.h"
+#import "MFSmallWindowLockRecoveryController.h"
 #import "MFSmallWindowBundleSession.h"
 #import "MFFullscreenShrinkTransition.h"
 
@@ -142,35 +143,6 @@
     (NSNotification *)notification;
 - (void)handleSystemLockStateDidChangeNotification:(NSNotification *)notification;
 - (void)handlePreferencesDidChangeNotification:(NSNotification *)notification;
-- (void)handleLockStateDiagnosticNotification;
-- (void)captureLockStateDiagnosticSequence:(NSUInteger)sequence
-                                sampleIndex:(NSUInteger)sampleIndex;
-- (void)armLockStateRecoveryWitnessForSequence:(NSUInteger)sequence
-                                         record:(MFSmallWindowSessionRecord *)record
-                                         worker:(MFSmallWindowService *)worker
-                                        context:(MFSmallWindowSessionContext *)context
-                                    coordinator:(MFSmallWindowCoordinator *)coordinator
-                                        session:(id<MFHostedSceneSession>)session
-                                sessionSnapshot:(NSDictionary<NSString *, id> *)sessionSnapshot;
-- (void)capturePendingLockStateRecoveryWitnessForSequence:
-            (NSUInteger)sequence
-                                                     record:
-            (MFSmallWindowSessionRecord *)record
-                                                       role:(NSString *)role;
-- (BOOL)advanceToNextLockStateRecoveryWitnessForSequence:
-            (NSUInteger)sequence;
-- (BOOL)promoteNextLockStateRecoveryWitnessForSequence:
-            (NSUInteger)sequence;
-- (void)attemptLockStateRecoveryForSequence:(NSUInteger)sequence
-                         debounceGeneration:(NSUInteger)debounceGeneration
-                               finalAttempt:(BOOL)finalAttempt;
-- (void)finishLockStateRecoveryForSequence:(NSUInteger)sequence
-                                rebindError:(nullable NSError *)rebindError
-                                    attempt:(NSUInteger)attempt;
-- (BOOL)thawLockStateRecoveryVisualForWorker:
-            (nullable MFSmallWindowService *)worker
-                                         reason:(NSString *)reason;
-- (void)clearLockStateRecoveryWitness;
 - (void)reconcileSwitcherVisualOcclusionForReason:(NSString *)reason
                                           occluded:(BOOL)occluded
                                              level:(CGFloat)level;
@@ -475,6 +447,11 @@
                                                         completion:
         (void (^)(BOOL issued,
                   NSDictionary<NSString *, id> *details))completion;
+@end
+
+@interface MFSmallWindowService (LockRecovery)
+/// The root lock-state recovery controller (audit D19 follow-up); a worker reaches the root's.
+- (MFSmallWindowLockRecoveryController *)lockRecovery;
 @end
 
 @interface MFSmallWindowService (AdmissionController)

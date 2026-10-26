@@ -6,8 +6,8 @@ trap 'rm -rf "$MF_TMP"' EXIT HUP INT TERM
 python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PY'
 from pathlib import Path
 import sys
-r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Service/MFSmallWindowService+LockRecovery.inc').read_text()
-a=s.index('    self.routingComponent.lockStateRecoveryInFlight = YES;',s.index('- (void)attemptLockStateRecoveryForSequence:'));b=s.index('\n- (BOOL)thawLockStateRecoveryVisualForWorker:',a)
+r,out=map(Path,sys.argv[1:]);s=(r/'SmallWindow/Service/MFSmallWindowLockRecoveryController.inc').read_text()
+a=s.index('    self.inFlight = YES;',s.index('- (void)attemptLockStateRecoveryForSequence:'));b=s.index('\n- (BOOL)thawLockStateRecoveryVisualForWorker:',a)
 start=s[a:b];start=start[:start.rfind('\n}')]
 a=s.index('    if (rebindError == nil && sameIdentityAfter && attempt < 6)');b=s.index('    NSLog(',a);retry=s[a:b]
 a=s.index('- (void)clearLockStateRecoveryWitness {');clear=s[a:]

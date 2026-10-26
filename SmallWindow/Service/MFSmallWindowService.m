@@ -169,7 +169,15 @@ static NSTimeInterval const
 // callback order, generation gates, and system-owner transactions stay unchanged.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wnullability-completeness"
-#include "MFSmallWindowService+LockRecovery.inc"
+// Audit D19 follow-up: the lock-state recovery lives in MFSmallWindowLockRecoveryController
+// (the Router owns it); the service keeps the notification entry point as a forwarder.
+- (MFSmallWindowLockRecoveryController *)lockRecovery {
+    return self.routingComponent.lockRecovery;
+}
+
+- (void)handleSystemLockStateDidChangeNotification:(NSNotification *)notification {
+    [self.lockRecovery handleSystemLockStateDidChangeNotification:notification];
+}
 #include "MFSmallWindowService+Reporting.inc"
 #include "MFSmallWindowService+Diagnostics.inc"
 #include "MFSmallWindowService+Lifecycle.inc"

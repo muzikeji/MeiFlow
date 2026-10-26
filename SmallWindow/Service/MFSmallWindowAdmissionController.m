@@ -77,6 +77,11 @@
     return self.routingComponent;
 }
 
+// The Router slice reads the lock-state recovery through the service's accessor name.
+- (MFSmallWindowLockRecoveryController *)lockRecovery {
+    return self.routingComponent.lockRecovery;
+}
+
 - (MFSmallWindowService *)rootService {
     return self.service;
 }

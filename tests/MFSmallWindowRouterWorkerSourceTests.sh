@@ -67,9 +67,11 @@ if grep -Eq '@property[^;]*retainedBackgroundTasks|_retainedBackgroundTasks|self
     fail 'Worker still owns retained background-task storage; Router is the root indexed owner'
 fi
 grep -Fq 'retainedBackgroundTasks' "$RH" || fail 'Router does not declare retained background-task storage'
-grep -Fq 'MFSmallWindowWorker *lockStateRecoveryWitnessWorker' "$RH" || \
+# The witness lives on the lock-state recovery controller (audit D19 follow-up).
+LRH="$ROOT/SmallWindow/Service/MFSmallWindowLockRecoveryController.h"
+grep -Fq 'MFSmallWindowWorker *witnessWorker' "$LRH" || \
     fail 'Router lock-recovery witness must use typed Worker identity'
-if grep -Fq 'weak, nullable) id lockStateRecoveryWitnessWorker' "$RH"; then
+if grep -Fq 'weak, nullable) id witnessWorker' "$LRH"; then
     fail 'Router lock-recovery witness regressed to an untyped object'
 fi
 echo 'PASS SmallWindow Router/Worker ownership source wiring'

@@ -227,15 +227,15 @@
             @"liveSystemObjects": MFLiveSystemObjectCounts(),
             @"liveSystemObjectDetails": MFLiveSystemObjectDetails(),
             @"lockStateRecoveryWitnessArmed": @(
-                self.routingComponent.lockStateRecoveryWitnessArmed),
+                self.lockRecovery.witnessArmed),
             @"lockStateRecoveryInFlight": @(
-                self.routingComponent.lockStateRecoveryInFlight),
+                self.lockRecovery.inFlight),
             @"lockStateRecoveryVisualFreezeActive": @(
-                self.routingComponent.lockStateRecoveryVisualFreezeActive),
+                self.lockRecovery.visualFreezeActive),
             @"lockStateRecoveryVisualFreezeSequence": @(
-                self.routingComponent.lockStateRecoveryVisualFreezeSequence),
+                self.lockRecovery.visualFreezeSequence),
             @"lockStateRecoveryPendingWitnessCount": @(
-                self.routingComponent.pendingLockStateRecoveryWitnesses.count),
+                self.lockRecovery.pendingWitnesses.count),
             @"pendingLauncherInteractionEventCount":
                 @(self.routingComponent.pendingLauncherInteractionEvents.count),
             @"switcherVisualOcclusionActive": @(

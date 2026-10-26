@@ -6,6 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @class MFSmallWindowRouter;
 @class MFSmallWindowAdmissionController;
+@class MFSmallWindowLockRecoveryController;
 @class MFFullscreenShrinkTransition;
 @class MFSmallWindowWorker;
 @class MFSmallWindowBundleSession;
@@ -44,6 +45,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// since the second step it also owns the admission state (pending* /
 /// transition* / activeNotification*), reached as `admissionController.<name>`.
 @property (nonatomic, strong, nullable) MFSmallWindowAdmissionController *admissionController;
+/// The root lock-state recovery controller (audit D19 follow-up, 2026-10-26): the
+/// LockRecovery slice and its witness state as an object, reached as `lockRecovery.<name>`.
+@property (nonatomic, strong, nullable) MFSmallWindowLockRecoveryController *lockRecovery;
 
 @property (nonatomic, weak, nullable) id<MFSmallWindowRouterWorkerDelegate> delegate;
 @property (nonatomic, assign) BOOL started;
@@ -75,29 +79,6 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong, readonly) MFFullscreenShrinkTransition *fullscreenShrinkTransition;
 @property (nonatomic, weak, nullable) UIWindow *visibleSwitcherWindow;
 @property (nonatomic, assign) BOOL switcherVisualOcclusionActive;
-@property (nonatomic, assign) NSUInteger lockStateDiagnosticSequence;
-@property (nonatomic, assign) NSUInteger lockStateRecoveryDebounceGeneration;
-@property (nonatomic, assign) BOOL lockStateRecoveryWitnessArmed;
-@property (nonatomic, assign) BOOL lockStateRecoveryInFlight;
-@property (nonatomic, assign) NSUInteger lockStateRecoveryOperationGeneration;
-@property (nonatomic, assign) BOOL lockStateRecoveryVisualFreezeActive;
-@property (nonatomic, assign) NSUInteger lockStateRecoveryVisualFreezeSequence;
-@property (nonatomic, assign) NSUInteger lockStateRecoveryWitnessSequence;
-@property (nonatomic, strong, readonly) NSMutableArray *pendingLockStateRecoveryWitnesses;
-@property (nonatomic, weak, nullable) MFSmallWindowSessionRecord *lockStateRecoveryWitnessRecord;
-@property (nonatomic, weak, nullable)
-    MFSmallWindowWorker *lockStateRecoveryWitnessWorker;
-@property (nonatomic, weak, nullable) MFSmallWindowSessionContext *lockStateRecoveryWitnessContext;
-@property (nonatomic, weak, nullable) MFSmallWindowCoordinator *lockStateRecoveryWitnessCoordinator;
-@property (nonatomic, strong, nullable) id<MFHostedSceneSession> lockStateRecoveryWitnessSession;
-@property (nonatomic, assign) NSUInteger lockStateRecoveryWitnessRecordGeneration;
-@property (nonatomic, assign) NSUInteger lockStateRecoveryWitnessCallbackGeneration;
-@property (nonatomic, copy) NSString *lockStateRecoveryWitnessRecordIdentifier;
-@property (nonatomic, copy) NSString *lockStateRecoveryWitnessSessionIdentifier;
-@property (nonatomic, copy) NSString *lockStateRecoveryWitnessSceneToken;
-@property (nonatomic, copy) NSString *lockStateRecoveryWitnessHandleToken;
-@property (nonatomic, copy) NSString *lockStateRecoveryWitnessProcessToken;
-@property (nonatomic, copy) NSString *lockStateRecoveryWitnessRole;
 
 - (instancetype)init NS_UNAVAILABLE;
 - (instancetype)initWithMaximumFloatingSessionCount:(NSUInteger)maximumCount

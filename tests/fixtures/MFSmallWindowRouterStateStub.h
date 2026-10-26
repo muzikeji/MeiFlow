@@ -39,6 +39,7 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
 - (ClassName *)rootService; \
 - (BOOL)isRootService; \
 - (ClassName *)admissionController; \
+- (ClassName *)lockRecovery; \
 - (ClassName *)fullscreenShrinkTransition; \
 @property (nonatomic, assign) BOOL transitionInFlight; \
 @property (nonatomic, assign) NSUInteger transitionGeneration; \
@@ -59,6 +60,7 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
     return [MFRouterStubValue(self, @"routerMode") boolValue]; \
 } \
 - (ClassName *)admissionController { return [self routingComponent]; } \
+- (ClassName *)lockRecovery { return [self routingComponent]; } \
 - (ClassName *)fullscreenShrinkTransition { return [self routingComponent]; } \
 - (ClassName *)routingComponent { \
     if (!MFRouterStubResponds(self, @"routerMode")) return self; \

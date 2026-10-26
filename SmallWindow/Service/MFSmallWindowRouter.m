@@ -1,4 +1,5 @@
 #import "MFSmallWindowRouter.h"
+#import "MFSmallWindowLockRecoveryController.h"
 #import "MFSmallWindowBundleSession.h"
 
 #import "MFSmallWindowWorker.h"
@@ -22,13 +23,6 @@ NS_ASSUME_NONNULL_BEGIN
         _retainedBackgroundTasks = [NSMutableDictionary dictionary];
         _pendingLauncherInteractionEvents = [NSMutableArray array];
         _keyboardExternalizationFingerprint = @"";
-        _pendingLockStateRecoveryWitnesses = [NSMutableArray array];
-        _lockStateRecoveryWitnessRecordIdentifier = @"";
-        _lockStateRecoveryWitnessSessionIdentifier = @"";
-        _lockStateRecoveryWitnessSceneToken = @"";
-        _lockStateRecoveryWitnessHandleToken = @"";
-        _lockStateRecoveryWitnessProcessToken = @"";
-        _lockStateRecoveryWitnessRole = @"";
     }
     return self;
 }

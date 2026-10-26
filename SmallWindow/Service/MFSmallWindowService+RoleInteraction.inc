@@ -18,7 +18,7 @@
 }
 
 - (NSString *)floatingEnvironmentDeferralReason {
-    if (self.routingComponent.lockStateRecoveryInFlight || self.routingComponent.lockStateRecoveryWitnessArmed)
+    if (self.lockRecovery.inFlight || self.lockRecovery.witnessArmed)
         return @"lock-recovery";
     if (self.routingComponent.switcherVisualOcclusionActive) return @"app-switcher";
     if (MFResolveSystemLockState(NULL) != MFSystemLockStateResolutionUnlocked)

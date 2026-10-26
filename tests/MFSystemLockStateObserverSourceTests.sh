@@ -12,7 +12,7 @@ fail() { echo "MFSystemLockStateObserverSourceTests failed: $1" >&2; exit 1; }
 require() { grep -Fq -- "$2" "$1" || fail "$3"; }
 MF_LOCK="$MF_PROJECT_DIR/Runtime/MFSystemLockState.m"
 MF_COMPOSITION="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowComposition.m"
-MF_RECOVERY="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+LockRecovery.inc"
+MF_RECOVERY="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowLockRecoveryController.inc"
 MF_LAUNCHER="$MF_PROJECT_DIR/SmallWindow/Interaction/MFSmallWindowLauncherController.m"
 MF_CARRIER="$MF_PROJECT_DIR/SmallWindow/Presentation/MFKeyboardCarrierController.m"
 # one registration, in the shared unit, on the main queue, failing closed

@@ -143,10 +143,10 @@
         return @"router-transition";
     }
     if ([root hasPendingSceneDestructionCleanup]) return @"scene-destruction-cleanup";
-    if (root.routingComponent.lockStateRecoveryInFlight) {
+    if (root.lockRecovery.inFlight) {
         return @"lock-recovery-in-flight";
     }
-    if (root.routingComponent.lockStateRecoveryWitnessArmed) {
+    if (root.lockRecovery.witnessArmed) {
         return @"lock-recovery-witness";
     }
     return @"";
