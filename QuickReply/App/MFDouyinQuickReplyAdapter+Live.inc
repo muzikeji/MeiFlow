@@ -19,7 +19,7 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
 // Douyin pages its own list in (it loads about 20 first). The native list
 // updates each one as it loads; only an exhausted native list removes one.
 - (void)restoreDouyinInventoryCache {
-    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.runtime.douyinPseudonymKeyMaterial;
+    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.douyinPseudonymKeyMaterial;
     NSURL *directory = [self.runtime douyinInventoryCacheDirectory];
     if (keyMaterial == nil || directory == nil) {
         return;
@@ -55,7 +55,7 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
     NSLog(@"[MeiFlow] douyin-inventory-cache event=restored items=%lu restored=%lu fileLeavesProcess=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
           (unsigned long)items.count, (unsigned long)restored);
     if (restored > 0) {
-        self.runtime.douyinLiveInventoryKnown = YES;
+        self.douyinLiveInventoryKnown = YES;
         [self.runtime publishSessions];
     }
 }
@@ -63,10 +63,10 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
 // The current list as Douyin will next restore it, written off the main
 // thread at most every two seconds.
 - (void)scheduleDouyinInventoryCacheSave {
-    if (self.runtime.douyinInventoryCacheSaveScheduled) {
+    if (self.douyinInventoryCacheSaveScheduled) {
         return;
     }
-    self.runtime.douyinInventoryCacheSaveScheduled = YES;
+    self.douyinInventoryCacheSaveScheduled = YES;
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
@@ -74,13 +74,13 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
         if (strongSelf == nil) {
             return;
         }
-        strongSelf.runtime.douyinInventoryCacheSaveScheduled = NO;
+        strongSelf.douyinInventoryCacheSaveScheduled = NO;
         [strongSelf saveDouyinInventoryCacheNow];
     });
 }
 
 - (void)saveDouyinInventoryCacheNow {
-    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.runtime.douyinPseudonymKeyMaterial;
+    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.douyinPseudonymKeyMaterial;
     NSURL *directory = [self.runtime douyinInventoryCacheDirectory];
     if (keyMaterial == nil || directory == nil) {
         return;
@@ -170,7 +170,7 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
 }
 
 - (void)publishDouyinLiveDisplaySessions {
-    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.runtime.douyinPseudonymKeyMaterial;
+    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.douyinPseudonymKeyMaterial;
     if (keyMaterial.key.length != 32 ||
         [[NSUUID alloc] initWithUUIDString:keyMaterial.keyID] == nil) {
         NSLog(@"[MeiFlow] douyin-live-display event=publish-rejected reason=pseudonym-key-unavailable keyValueLogged=0 keyIDLogged=0 identityLogged=0 avatarBytesLogged=0");
@@ -180,7 +180,7 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
         self.runtime.publishPending = YES;
         return;
     }
-    if (!self.runtime.douyinLiveInventoryKnown) {
+    if (!self.douyinLiveInventoryKnown) {
         return;
     }
     NSArray<MFPlatformQuickReplySession *> *sessions =
@@ -247,7 +247,7 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
                   pseudonymKeyID:pseudonymKeyID
               inventoryAvailable:YES
                     stillCurrent:^BOOL {
-        return [weakSelf.runtime.douyinPseudonymKeyMaterial.keyID isEqualToString:pseudonymKeyID];
+        return [weakSelf.douyinPseudonymKeyMaterial.keyID isEqualToString:pseudonymKeyID];
     }
              sessionStillCurrent:nil
                        onCurrent:^{

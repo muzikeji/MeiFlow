@@ -28,14 +28,14 @@
     self.unreadDiagnosticSourceEventCount += 1;
     self.unreadDiagnosticLastSource = source.length > 0 ? source : @"unknown";
     if ([self.platformIdentifier isEqualToString:@"qq"]) {
-        self.qqLiveRefreshDirtySequence += 1;
+        self.qqAdapter.qqLiveRefreshDirtySequence += 1;
         if (!self.unreadDiagnosticScheduled) {
             self.unreadDiagnosticScheduled = YES;
-            self.qqLiveRefreshBatchSequence += 1;
-            self.qqLiveRefreshBatchStartedAt = [NSDate date];
+            self.qqAdapter.qqLiveRefreshBatchSequence += 1;
+            self.qqAdapter.qqLiveRefreshBatchStartedAt = [NSDate date];
         }
-        uint64_t batchSequence = self.qqLiveRefreshBatchSequence;
-        uint64_t dirtySequence = self.qqLiveRefreshDirtySequence;
+        uint64_t batchSequence = self.qqAdapter.qqLiveRefreshBatchSequence;
+        uint64_t dirtySequence = self.qqAdapter.qqLiveRefreshDirtySequence;
         __weak typeof(self) weakSelf = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
             (int64_t)(MFObservedQQLiveRefreshDebounce * NSEC_PER_SEC)),
@@ -43,16 +43,16 @@
             typeof(self) strongSelf = weakSelf;
             if (strongSelf == nil ||
                 !strongSelf.unreadDiagnosticScheduled ||
-                strongSelf.qqLiveRefreshBatchSequence != batchSequence) {
+                strongSelf.qqAdapter.qqLiveRefreshBatchSequence != batchSequence) {
                 return;
             }
             NSTimeInterval elapsed = [NSDate.date timeIntervalSinceDate:
-                strongSelf.qqLiveRefreshBatchStartedAt ?: NSDate.date];
-            if (strongSelf.qqLiveRefreshDirtySequence != dirtySequence &&
+                strongSelf.qqAdapter.qqLiveRefreshBatchStartedAt ?: NSDate.date];
+            if (strongSelf.qqAdapter.qqLiveRefreshDirtySequence != dirtySequence &&
                 elapsed < MFObservedQQLiveRefreshMaximumLatency) {
                 return;
             }
-            strongSelf.qqLiveRefreshBatchStartedAt = nil;
+            strongSelf.qqAdapter.qqLiveRefreshBatchStartedAt = nil;
             [strongSelf drainUnreadDiagnostic];
         });
         return;

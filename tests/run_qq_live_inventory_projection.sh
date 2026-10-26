@@ -12,8 +12,11 @@ root, output = map(Path, sys.argv[1:])
 runtime=(root/'QuickReply/App/MFPlatformQuickReplyRuntime+Private.h').read_text()  # audit D6: the extension lives in the private header
 a=runtime.index('@interface MFPlatformQuickReplyRuntime ()')
 b=runtime.index('@end',a)
-for name in ('qqLiveInventoryAvailable','lastCompletedLiveDisplayInventoryAvailable'):
-    assert name in runtime[a:b], f'{name} must be owned by Runtime, not Session'
+# audit D6, second step: the QQ availability flag is the QQ adapter's, the completed-publication one the runtime's
+qqprivate=(root/'QuickReply/App/MFQQQuickReplyAdapter+Private.h').read_text()
+qa=qqprivate.index('@interface MFQQQuickReplyAdapter ()');qb=qqprivate.index('@end',qa)
+assert 'qqLiveInventoryAvailable' in qqprivate[qa:qb], 'qqLiveInventoryAvailable must be owned by the QQ adapter, not Session'
+assert 'lastCompletedLiveDisplayInventoryAvailable' in runtime[a:b], 'lastCompletedLiveDisplayInventoryAvailable must be owned by Runtime, not Session'
 s=(root/'QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc').read_text()
 a=s.index('- (BOOL)refreshQQLiveDisplayInventoryFromController:')
 s=s[a:]
@@ -21,7 +24,7 @@ a=s.index('    if (![contacts isKindOfClass:NSArray.class]')
 b=s.index('    Class contactClass',a)
 raw_gate=s[a:b]
 a=s.index('    NSMutableArray *currentNativeKeys =')
-b=s.index('    self.runtime.qqDisplayInventoryRevision +=',a)
+b=s.index('    self.qqDisplayInventoryRevision +=',a)
 projection=s[a:b]
 if "duplicateRejected" in projection:
     projection += "\n    (void)duplicateRejected; (void)pseudonymRejected;\n"

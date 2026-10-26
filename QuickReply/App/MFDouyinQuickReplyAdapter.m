@@ -42,10 +42,7 @@
 #import <ptrauth.h>
 #import <substrate.h>
 #import "MFPlatformQuickReplyRuntime+Private.h"
-
-@interface MFDouyinQuickReplyAdapter ()
-@property (nonatomic, weak, readwrite) MFPlatformQuickReplyRuntime *runtime;
-@end
+#import "MFDouyinQuickReplyAdapter+Private.h"
 
 @implementation MFDouyinQuickReplyAdapter
 
@@ -53,6 +50,8 @@
     self = [super init];
     if (self != nil) {
         _runtime = runtime;
+        _douyinInventoryRefreshState =
+            MFDouyinInventoryRefreshStateInitial();
     }
     return self;
 }

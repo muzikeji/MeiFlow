@@ -16,7 +16,7 @@ qq = runtime[runtime.index('- (void)publishQQLiveDisplaySessions {'):]
 qq = qq[:qq.index('\n}\n')]
 for needed in (
     '[self submitLiveDisplayItems:items',
-    'return [weakSelf.qqPseudonymKeyMaterial.keyID isEqualToString:pseudonymKeyID] &&\n            weakSelf.qqDisplayInventoryRevision == inventoryRevision;',
+    'return [weakSelf.qqAdapter.qqPseudonymKeyMaterial.keyID isEqualToString:pseudonymKeyID] &&\n            weakSelf.qqAdapter.qqDisplayInventoryRevision == inventoryRevision;',
     'return session.qqDisplayInventoryRevision == inventoryRevision;',
     'inventoryAvailable:inventoryAvailable',
 ):

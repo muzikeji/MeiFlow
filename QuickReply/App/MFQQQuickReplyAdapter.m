@@ -42,10 +42,7 @@
 #import <ptrauth.h>
 #import <substrate.h>
 #import "MFPlatformQuickReplyRuntime+Private.h"
-
-@interface MFQQQuickReplyAdapter ()
-@property (nonatomic, weak, readwrite) MFPlatformQuickReplyRuntime *runtime;
-@end
+#import "MFQQQuickReplyAdapter+Private.h"
 
 @implementation MFQQQuickReplyAdapter
 
@@ -53,11 +50,22 @@
     self = [super init];
     if (self != nil) {
         _runtime = runtime;
+        _qqLiveClientRegistry =
+            [[MFQuickReplyLiveDisplayClientRegistry alloc]
+                initWithProcessGeneration:runtime.processGeneration];
+        _qqAvatarDiagnosticBindSignatures = [NSMutableSet set];
+        _qqAvatarDiagnosticLoadSignatures = [NSMutableSet set];
+        _qqObservedAvatarProvidersByBinding = [NSMutableDictionary dictionary];
+        _qqAvatarLoadTasksByIdentity = [NSMutableDictionary dictionary];
+        _qqAvatarNaturalContractSignatures = [NSMutableSet set];
+        _qqAvatarBuilderValidationByChatType =
+            [NSMutableDictionary dictionary];
     }
     return self;
 }
 
 #include "MFQQQuickReplyAdapter+Topology.inc"
+#include "MFQQQuickReplyAdapter+Observation.inc"
 #include "MFQQQuickReplyAdapter+Inventory.inc"
 #include "MFQQAvatarProductionLoader.inc"
 

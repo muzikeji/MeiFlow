@@ -5,6 +5,9 @@
 #import "MFPlatformQuickReplyRuntime.h"
 #import "MFQQQuickReplyAdapter.h"
 #import "MFDouyinQuickReplyAdapter.h"
+// Audit D6, second step: the platform state is the adapters' (their private headers).
+#import "MFQQQuickReplyAdapter+Private.h"
+#import "MFDouyinQuickReplyAdapter+Private.h"
 #import "MFAppShortcutPerformer.h"
 #import "../../Runtime/MFPrivateABI.h"
 #import "../../Runtime/MFVerboseLogging.h"
@@ -790,64 +793,23 @@ static inline UIImage *MFObservedQQShownImageForView(id view) {
 @property (nonatomic, assign) uint64_t avatarRepublishBatchSequence;
 @property (nonatomic, assign) uint64_t avatarRepublishDirtySequence;
 @property (nonatomic, strong, nullable) NSDate *avatarRepublishBatchStartedAt;
-@property (nonatomic, strong, nullable)
-    MFQQDisplayCapabilityRegistry *qqDisplayCapabilities;
-@property (nonatomic, assign) BOOL qqDisplayCapabilitySummaryLogged;
-@property (nonatomic, strong)
-    MFQuickReplyLiveDisplayClientRegistry *qqLiveClientRegistry;
-@property (nonatomic, strong, nullable)
-    MFQuickReplyPseudonymKeyMaterial *qqPseudonymKeyMaterial;
-@property (nonatomic, assign) uint64_t qqDisplayInventoryRevision;
-@property (nonatomic, strong, nullable)
-    MFQuickReplyPseudonymKeyMaterial *douyinPseudonymKeyMaterial;
 // Douyin has committed an inventory (or an authoritative empty one) in this
 // process, so a live publication describes its whole current list.
-@property (nonatomic, assign) BOOL douyinLiveInventoryKnown;
-@property (nonatomic, assign) BOOL douyinInventoryCacheSaveScheduled;
-@property (nonatomic, assign) BOOL qqLiveInventoryAvailable;
 @property (nonatomic, assign) BOOL lastCompletedLiveDisplayInventoryAvailable;
 @property (nonatomic, assign) uint64_t liveDisplayPublicationRevision;
 @property (nonatomic, assign) BOOL liveDisplayHasCompletedPublication;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastCompletedLiveDisplayItems;
-@property (nonatomic, assign) BOOL qqChatIdentityDiagnosticProbeConsumed;
-@property (nonatomic, assign) uint64_t
-    qqGroupNotificationParameterSequence;
 @property (nonatomic, weak, nullable) UIViewController
     *latestQQRecentController;
 @property (nonatomic, weak, nullable) id pendingQQContact;
 @property (nonatomic, weak, nullable) id latestQQListPart;
 @property (nonatomic, weak, nullable) UICollectionView *latestQQCollection;
-@property (nonatomic, assign) BOOL qqListTopologyEmitted;
-@property (nonatomic, assign) NSUInteger qqAvatarDiagnosticBindCount;
-@property (nonatomic, assign) NSUInteger qqAvatarDiagnosticLoadCount;
-@property (nonatomic, strong) NSMutableSet<NSString *>
-    *qqAvatarDiagnosticBindSignatures;
-@property (nonatomic, strong) NSMutableSet<NSString *>
-    *qqAvatarDiagnosticLoadSignatures;
-@property (nonatomic, strong)
-    NSMutableDictionary<NSString *, NSDictionary<NSString *, id> *>
-        *qqObservedAvatarProvidersByBinding;
 @property (nonatomic, strong) NSMutableSet<NSString *>
     *activeQQAvatarIdentities;
-@property (nonatomic, strong)
-    NSMutableDictionary<NSString *, MFQQProductionAvatarLoadTask *>
-        *qqAvatarLoadTasksByIdentity;
-@property (nonatomic, strong) NSMutableSet<NSString *>
-    *qqAvatarNaturalContractSignatures;
-@property (nonatomic, strong)
-    NSMutableDictionary<NSNumber *, NSNumber *>
-        *qqAvatarBuilderValidationByChatType;
-@property (nonatomic, strong, nullable) id qqDiagnosticRecentService;
-@property (nonatomic, strong, nullable) id qqDiagnosticRecentListener;
-@property (nonatomic, assign) uint64_t qqDiagnosticRecentListenerToken;
-@property (nonatomic, assign) BOOL qqDiagnosticRecentListenerRegistered;
 @property (nonatomic, assign) BOOL unreadDiagnosticScheduled;
 @property (nonatomic, assign) NSUInteger unreadDiagnosticSourceEventCount;
 @property (nonatomic, copy) NSString *unreadDiagnosticLastSource;
-@property (nonatomic, assign) uint64_t qqLiveRefreshBatchSequence;
-@property (nonatomic, assign) uint64_t qqLiveRefreshDirtySequence;
-@property (nonatomic, strong, nullable) NSDate *qqLiveRefreshBatchStartedAt;
 @property (nonatomic, assign) BOOL unreadDeltaInFlight;
 @property (nonatomic, assign) BOOL unreadDeltaPending;
 @property (nonatomic, assign) NSUInteger unreadDeltaRetryCount;
@@ -855,31 +817,7 @@ static inline UIImage *MFObservedQQShownImageForView(id view) {
 @property (nonatomic, weak, nullable) id latestDouyinListController;
 @property (nonatomic, strong, nullable) NSIndexPath *pendingDouyinIndexPath;
 @property (nonatomic, copy, nullable) NSString *pendingDouyinListIdentity;
-@property (nonatomic, assign) BOOL douyinGlobalBootstrapComplete;
-@property (nonatomic, assign) BOOL douyinGlobalBootstrapScheduled;
-@property (nonatomic, assign) BOOL douyinLoadSessionsInvoked;
-@property (nonatomic, assign) BOOL douyinListRefreshScheduled;
-@property (nonatomic, assign) NSUInteger douyinListRefreshEventCount;
-@property (nonatomic, assign) BOOL douyinGlobalRefreshScheduled;
-@property (nonatomic, assign) NSUInteger douyinGlobalRefreshEventCount;
 @property (nonatomic, weak, nullable) id latestDouyinGlobalManager;
-@property (nonatomic, assign)
-    MFDouyinInventoryRefreshState douyinInventoryRefreshState;
-@property (nonatomic, assign) BOOL douyinFullInventoryLoadStarted;
-@property (nonatomic, assign) BOOL douyinFullInventoryLoadFinished;
-@property (nonatomic, assign) BOOL douyinFullInventoryLoadSucceeded;
-@property (nonatomic, assign) uint64_t douyinFullInventoryLoadSequence;
-@property (nonatomic, assign) BOOL douyinFullInventoryRetryScheduled;
-@property (nonatomic, assign) NSUInteger douyinFullInventoryRetryCount;
-@property (nonatomic, assign) BOOL douyinCurrentPrefixPublished;
-@property (nonatomic, assign) uint64_t douyinVisibleSelectionSequence;
-@property (nonatomic, assign) BOOL douyinGlobalRouteInvocationInFlight;
-@property (nonatomic, weak, nullable)
-    UIViewController *douyinReturnOriginController;
-@property (nonatomic, weak, nullable)
-    UIViewController *douyinLastDockDestinationController;
-@property (nonatomic, weak, nullable)
-    UIViewController *douyinLastTransferSourceController;
 @property (nonatomic, weak, nullable)
     UIViewController *pendingDouyinTransferSourceController;
 @property (nonatomic, weak, nullable)
@@ -890,7 +828,6 @@ static inline UIImage *MFObservedQQShownImageForView(id view) {
     UINavigationController *pendingDouyinSourceNavigation;
 @property (nonatomic, assign) NSUInteger pendingDouyinSourceStackCount;
 @property (nonatomic, assign) BOOL pendingDouyinReturnDiagnostic;
-@property (nonatomic, assign) uint64_t douyinReturnDiagnosticSequence;
 @property (nonatomic, weak, nullable)
     UINavigationController *pendingDouyinCompactionNavigation;
 @property (nonatomic, weak, nullable)

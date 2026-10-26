@@ -9,6 +9,8 @@ MF_COORDINATOR_HEADER="$MF_PROJECT_DIR/QuickReply/App/MFGlobalDockActivationCoor
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyHookCoordinator.m"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter.inc"
+# Audit D6, second step: the QQ list observation is the QQ adapter's.
+MF_QQ_OBSERVATION="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Observation.inc"
 
 fail() {
     echo "MFQQDirectNativeRouteReturn223 source test failed: $1" >&2
@@ -46,7 +48,7 @@ require "$MF_RUNTIME" 'restoreOriginIfNavigationWillRevealRoot:' \
     'QQ does not attempt to restore its origin before list display'
 require "$MF_COORDINATOR" 'MFGlobalDockReturnRestoreAdmitted' \
     'the coordinator does not consume the tested return policy'
-require "$MF_ADAPTER" 'restoreOriginIfNavigationReturnedToRoot:' \
+require "$MF_QQ_OBSERVATION" 'restoreOriginIfNavigationReturnedToRoot:' \
     'the existing viewDidAppear fallback was removed'
 
 require "$MF_PIPELINE" 'provider=commonutil-c2c' \

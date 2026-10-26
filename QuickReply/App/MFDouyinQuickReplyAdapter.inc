@@ -5,19 +5,19 @@
         return;
     }
     Class chatClass = NSClassFromString(MFObservedDouyinMessageController);
-    BOOL relevant = controller == self.runtime.douyinReturnOriginController ||
-        controller == self.runtime.douyinLastTransferSourceController ||
-        controller == self.runtime.douyinLastDockDestinationController ||
+    BOOL relevant = controller == self.douyinReturnOriginController ||
+        controller == self.douyinLastTransferSourceController ||
+        controller == self.douyinLastDockDestinationController ||
         (chatClass != Nil && [controller isKindOfClass:chatClass]);
     if (!relevant) {
         return;
     }
     UINavigationController *navigation = controller.navigationController;
     NSArray<UIViewController *> *stack = navigation.viewControllers;
-    UIViewController *origin = self.runtime.douyinReturnOriginController;
-    UIViewController *source = self.runtime.douyinLastTransferSourceController;
+    UIViewController *origin = self.douyinReturnOriginController;
+    UIViewController *source = self.douyinLastTransferSourceController;
     UIViewController *destination =
-        self.runtime.douyinLastDockDestinationController;
+        self.douyinLastDockDestinationController;
     MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-surface controllerClass=%@ navigationPresent=%d stackCount=%lu controllerIsTop=%d controllerIsOrigin=%d controllerIsLastSource=%d controllerIsLastDestination=%d originPresent=%d originInStack=%d lastSourcePresent=%d lastSourceInStack=%d lastDestinationPresent=%d lastDestinationInStack=%d presentingPresent=%d presentedPresent=%d returnStructureOnly=1 navigationMutated=0 identityLogged=0 contentCaptured=0",
           NSStringFromClass(controller.class) ?: @"",
           navigation != nil,
@@ -41,9 +41,9 @@
         !self.runtime.pendingDouyinReturnDiagnostic &&
         self.runtime.pendingDouyinCompactionDestination == nil;
     if (returnedToOrigin) {
-        self.runtime.douyinReturnOriginController = nil;
-        self.runtime.douyinLastTransferSourceController = nil;
-        self.runtime.douyinLastDockDestinationController = nil;
+        self.douyinReturnOriginController = nil;
+        self.douyinLastTransferSourceController = nil;
+        self.douyinLastDockDestinationController = nil;
         MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-transaction-cleared originVisible=1 originIsTop=1 destinationInStack=0 pendingActivation=0 pendingCompaction=0 identityLogged=0 contentCaptured=0");
     }
 }
@@ -68,7 +68,7 @@
         [destinationStack indexOfObjectIdenticalTo:destination];
     BOOL previousDirectlyBelow = previousIndex != NSNotFound &&
         destinationIndex != NSNotFound && previousIndex + 1 == destinationIndex;
-    UIViewController *origin = self.runtime.douyinReturnOriginController;
+    UIViewController *origin = self.douyinReturnOriginController;
     BOOL sameNavigation = sourceNavigation != nil &&
         sourceNavigation == destinationNavigation;
     BOOL destinationIsTop = destination != nil &&
@@ -93,7 +93,7 @@
         self.runtime.pendingDouyinCompactionDestination = destination;
         self.runtime.pendingDouyinCompactionStackCount = destinationStack.count;
         self.runtime.pendingDouyinCompactionSequence =
-            self.runtime.douyinReturnDiagnosticSequence;
+            self.douyinReturnDiagnosticSequence;
         self.runtime.pendingDouyinCompactionEnqueued = NO;
         compactionScheduled = YES;
         uint64_t compactionSequence =
@@ -122,7 +122,7 @@
     }
     NSUInteger finalStackCount = destinationNavigation.viewControllers.count;
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-after-settled sequence=%llu success=%d sourcePresent=%d destinationPresent=%d previousDestinationPresent=%d sourceNavigationPresent=%d destinationNavigationPresent=%d sameNavigation=%d stackCountBefore=%lu stackCountAfter=%lu finalStackCount=%lu destinationIsTop=%d sourceStillInStack=%d previousDestinationStillInStack=%d previousDestinationDirectlyBelow=%d originPresent=%d originInStack=%d exactGrowth=%d compactionAdmitted=%d compactionScheduled=%d compactionAttempted=0 compactionAccepted=0 rollbackAttempted=0 sourcePresentedDestination=%d destinationPresentedBySource=%d navigationMutated=0 identityLogged=0 contentCaptured=0",
-          (unsigned long long)self.runtime.douyinReturnDiagnosticSequence,
+          (unsigned long long)self.douyinReturnDiagnosticSequence,
           success,
           source != nil,
           destination != nil,
@@ -147,8 +147,8 @@
           source != nil && destination != nil &&
               destination.presentingViewController == source);
     if (success && destination != nil) {
-        self.runtime.douyinLastTransferSourceController = source;
-        self.runtime.douyinLastDockDestinationController = destination;
+        self.douyinLastTransferSourceController = source;
+        self.douyinLastDockDestinationController = destination;
     }
     self.runtime.pendingDouyinReturnDiagnostic = NO;
     self.runtime.pendingDouyinTransferSourceController = nil;
@@ -284,82 +284,24 @@
     }
 }
 
+// What the Douyin side does when a controller appears (audit D6, second
+// step: the Douyin half of the former shared observation).
 - (void)observeControllerDidAppear:(UIViewController *)controller {
     if (!self.runtime.started || controller == nil) {
         return;
     }
-    if ([self.runtime.platformIdentifier isEqualToString:@"douyin"] &&
-        !self.runtime.douyinGlobalBootstrapComplete &&
-        !self.runtime.douyinGlobalBootstrapScheduled) {
+    if (!self.douyinGlobalBootstrapComplete &&
+        !self.douyinGlobalBootstrapScheduled) {
         [self scheduleDouyinGlobalBootstrapAttempt:0];
     }
     NSString *className = NSStringFromClass(controller.class);
-    if ([self.runtime.platformIdentifier isEqualToString:@"qq"] &&
-        !self.runtime.qqDiagnosticRecentListenerRegistered) {
-        [self.runtime registerQQUnreadListenerIfPossible];
-    }
     if ([self.runtime.platformIdentifier isEqualToString:@"douyin"]) {
         [self scheduleDouyinVisibleSelectionReconcile];
         [self scheduleDouyinCompactionForAppearedController:controller];
         [self emitDouyinReturnSurfaceForController:controller];
     }
     NSString *identity = nil;
-    if ([self.runtime.platformIdentifier isEqualToString:@"qq"] &&
-        [className isEqualToString:MFObservedQQRecentControllerClass]) {
-        self.runtime.latestQQRecentController = controller;
-        [self.runtime.qqAdapter emitQQListTopologyForController:controller];
-        self.runtime.selectedIdentity = nil;
-        [self.runtime.qqAdapter refreshQQInventoryFromController:controller attempt:0];
-        MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-visible sessionCount=%lu inventoryScheduled=1 selectedCleared=1 identityLogged=0",
-              (unsigned long)self.runtime.sessionsByIdentity.count);
-        [[MFGlobalDockActivationCoordinator sharedCoordinator]
-            restoreOriginIfNavigationReturnedToRoot:
-                controller.navigationController];
-        return;
-    } else if ([self.runtime.platformIdentifier isEqualToString:@"qq"] &&
-        ([className hasSuffix:@"C2CAIOChatViewController"] ||
-         [className hasSuffix:@"GroupAIOChatViewController"])) {
-        identity = MFObservedQQIdentityFromController(controller);
-        if (identity.length > 0) {
-            MFPlatformQuickReplySession *session = [self.runtime upsertIdentity:identity
-                nickname:controller.title ?: @""
-                avatarData:self.runtime.pendingAvatarData
-                realAvatar:self.runtime.pendingAvatarData.length > 0];
-            if (self.runtime.pendingQQContact != nil) {
-                session.nativeAnchor = self.runtime.pendingQQContact;
-                NSString *avatarURL =
-                    MFObservedQQAvatarURLFromCurrentContact(
-                        self.runtime.pendingQQContact);
-                [self.runtime scheduleAvatarLoadForSession:session
-                    URLStrings:avatarURL.length > 0 ? @[avatarURL] : nil];
-            }
-            if (self.runtime.latestQQListPart != nil) {
-                session.connectorAnchor = self.runtime.latestQQListPart;
-            }
-            session.listController = self.runtime.latestQQRecentController;
-            self.runtime.pendingQQContact = nil;
-            self.runtime.pendingAvatarData = nil;
-        }
-    } else if ([self.runtime.platformIdentifier isEqualToString:@"qq"] &&
-               [className isEqualToString:
-                    MFObservedQQDataLineController]) {
-        identity = MFObservedQQIdentityFromCurrentContact(
-            self.runtime.pendingQQContact);
-        if ([identity hasPrefix:@"qq-special|dataline|"]) {
-            MFPlatformQuickReplySession *session = [self.runtime upsertIdentity:identity
-                nickname:controller.title ?: @""
-                avatarData:self.runtime.pendingAvatarData
-                realAvatar:self.runtime.pendingAvatarData.length > 0];
-            session.nativeAnchor = self.runtime.pendingQQContact;
-            session.connectorAnchor = self.runtime.latestQQListPart;
-            session.listController = self.runtime.latestQQRecentController;
-        } else {
-            identity = nil;
-        }
-        self.runtime.pendingQQContact = nil;
-        self.runtime.pendingAvatarData = nil;
-    } else if ([self.runtime.platformIdentifier isEqualToString:@"douyin"] &&
-               [className isEqualToString:
+    if ([className isEqualToString:
                     MFObservedDouyinMessageController]) {
         NSDictionary<NSString *, NSString *> *pageValues =
             MFObservedDouyinIdentityValuesFromController(controller);
@@ -404,8 +346,7 @@
             self.runtime.pendingDouyinListIdentity = nil;
             self.runtime.pendingAvatarData = nil;
         }
-    } else if ([self.runtime.platformIdentifier isEqualToString:@"douyin"] &&
-               [className isEqualToString:
+    } else if ([className isEqualToString:
                     MFObservedDouyinListController]) {
         self.runtime.latestDouyinListController = controller;
         [self observeDouyinListDidUpdate:controller];
@@ -420,19 +361,12 @@
             observedSession.unreadStateKnown = YES;
             observedSession.hasUnread = NO;
         }
-        if ([self.runtime.platformIdentifier isEqualToString:@"douyin"]) {
-            [self.runtime completePendingActivationWithIdentity:identity
-                                              controller:controller];
-            if (![self.runtime.selectedIdentity isEqualToString:identity] ||
-                observedSession.unreadPublicationDirty) {
-                self.runtime.selectedIdentity = identity;
-                [self.runtime publishSessions];
-            }
-        } else {
+        [self.runtime completePendingActivationWithIdentity:identity
+                                          controller:controller];
+        if (![self.runtime.selectedIdentity isEqualToString:identity] ||
+            observedSession.unreadPublicationDirty) {
             self.runtime.selectedIdentity = identity;
             [self.runtime publishSessions];
-            [self.runtime completePendingActivationWithIdentity:identity
-                                              controller:controller];
         }
         MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=conversation-observed platform=%@ sessionCount=%lu selected=1 nativeAnchor=%d connectorAnchor=%d identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
               self.runtime.platformIdentifier,
@@ -1197,7 +1131,7 @@
               (unsigned long)prunedMissingSessions);
     }
     self.runtime.lastDouyinInventoryStructure = [structure copy];
-    self.runtime.douyinLiveInventoryKnown = YES;
+    self.douyinLiveInventoryKnown = YES;
     [self.runtime publishSessions];
     return YES;
 }
@@ -1207,17 +1141,17 @@
                            expectedConversationCount:
                                (NSUInteger)expectedConversationCount
                                       prefixTrigger:(NSString *)prefixTrigger {
-    if (!NSThread.isMainThread || self.runtime.douyinCurrentPrefixPublished ||
+    if (!NSThread.isMainThread || self.douyinCurrentPrefixPublished ||
         baseController == nil || expectedConversationCount == 0 ||
         expectedConversationCount > MFObservedMaximumSessions) {
-        return self.runtime.douyinCurrentPrefixPublished;
+        return self.douyinCurrentPrefixPublished;
     }
     BOOL published = [self
         commitDouyinInventoryFromBaseController:baseController
         expectedConversationCount:expectedConversationCount
         requireCompleteInventory:NO];
     if (published) {
-        self.runtime.douyinCurrentPrefixPublished = YES;
+        self.douyinCurrentPrefixPublished = YES;
     }
     MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-current-prefix-publication prefixTrigger=%@ published=%d currentProcessModels=1 finalInventoryComplete=0 staleStoreBootstrap=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
           prefixTrigger ?: @"unknown", published);
@@ -1226,16 +1160,16 @@
 
 - (BOOL)canCommitDouyinFullInventoryRefreshRevision:(uint64_t)revision {
     return MFDouyinInventoryRefreshCanCommit(
-        self.runtime.douyinInventoryRefreshState, revision);
+        self.douyinInventoryRefreshState, revision);
 }
 
 - (BOOL)finishDouyinFullInventoryRefreshRevision:(uint64_t)revision
                                          committed:(BOOL)committed {
     MFDouyinInventoryRefreshState refreshState =
-        self.runtime.douyinInventoryRefreshState;
+        self.douyinInventoryRefreshState;
     BOOL recorded = MFDouyinInventoryRefreshFinish(
         &refreshState, revision, committed);
-    self.runtime.douyinInventoryRefreshState = refreshState;
+    self.douyinInventoryRefreshState = refreshState;
     return committed && recorded;
 }
 
@@ -1247,12 +1181,12 @@
         });
         return NO;
     }
-    if (self.runtime.douyinFullInventoryLoadStarted ||
+    if (self.douyinFullInventoryLoadStarted ||
         ![self.runtime.platformIdentifier isEqualToString:@"douyin"]) {
-        return self.runtime.douyinFullInventoryLoadStarted;
+        return self.douyinFullInventoryLoadStarted;
     }
     MFDouyinInventoryRefreshState refreshState =
-        self.runtime.douyinInventoryRefreshState;
+        self.douyinInventoryRefreshState;
     if (!MFDouyinInventoryRefreshHasPendingWork(refreshState)) {
         return YES;
     }
@@ -1451,9 +1385,9 @@
             &refreshState, &refreshRevision)) {
         return NO;
     }
-    self.runtime.douyinInventoryRefreshState = refreshState;
-    self.runtime.douyinFullInventoryLoadStarted = YES;
-    uint64_t sequence = ++self.runtime.douyinFullInventoryLoadSequence;
+    self.douyinInventoryRefreshState = refreshState;
+    self.douyinFullInventoryLoadStarted = YES;
+    uint64_t sequence = ++self.douyinFullInventoryLoadSequence;
     if (alreadyComplete) {
         BOOL inventoryCommitted =
             [self canCommitDouyinFullInventoryRefreshRevision:
@@ -1465,15 +1399,15 @@
         BOOL terminalSuccess = [self
             finishDouyinFullInventoryRefreshRevision:refreshRevision
             committed:inventoryCommitted];
-        refreshState = self.runtime.douyinInventoryRefreshState;
-        self.runtime.douyinFullInventoryLoadStarted = NO;
-        self.runtime.douyinFullInventoryLoadFinished = terminalSuccess;
-        self.runtime.douyinFullInventoryLoadSucceeded = terminalSuccess;
-        self.runtime.douyinGlobalBootstrapComplete =
+        refreshState = self.douyinInventoryRefreshState;
+        self.douyinFullInventoryLoadStarted = NO;
+        self.douyinFullInventoryLoadFinished = terminalSuccess;
+        self.douyinFullInventoryLoadSucceeded = terminalSuccess;
+        self.douyinGlobalBootstrapComplete =
             refreshState.hasCommittedFullInventory;
         if (terminalSuccess) {
-            self.runtime.douyinFullInventoryRetryCount = 0;
-            self.runtime.douyinFullInventoryRetryScheduled = NO;
+            self.douyinFullInventoryRetryCount = 0;
+            self.douyinFullInventoryRetryScheduled = NO;
         } else {
             [self scheduleDouyinFullInventoryRetryAfterFailure];
         }
@@ -1511,8 +1445,8 @@
         dispatch_async(dispatch_get_main_queue(), ^{
             typeof(self) strongSelf = weakSelf;
             if (strongSelf == nil ||
-                !strongSelf.runtime.douyinFullInventoryLoadStarted ||
-                strongSelf.runtime.douyinFullInventoryLoadSequence !=
+                !strongSelf.douyinFullInventoryLoadStarted ||
+                strongSelf.douyinFullInventoryLoadSequence !=
                     sequence) {
                 return;
             }
@@ -1536,7 +1470,7 @@
             BOOL currentRevision = [strongSelf
                 canCommitDouyinFullInventoryRefreshRevision:
                     refreshRevision];
-            strongSelf.runtime.douyinFullInventoryLoadStarted = NO;
+            strongSelf.douyinFullInventoryLoadStarted = NO;
             BOOL inventoryCommitted = loadSucceeded && currentRevision &&
                 [strongSelf
                 commitDouyinInventoryFromBaseController:
@@ -1557,14 +1491,14 @@
                 finishDouyinFullInventoryRefreshRevision:refreshRevision
                 committed:terminalSuccess];
             MFDouyinInventoryRefreshState refreshState =
-                strongSelf.runtime.douyinInventoryRefreshState;
-            strongSelf.runtime.douyinFullInventoryLoadFinished = terminalSuccess;
-            strongSelf.runtime.douyinFullInventoryLoadSucceeded = terminalSuccess;
-            strongSelf.runtime.douyinGlobalBootstrapComplete =
+                strongSelf.douyinInventoryRefreshState;
+            strongSelf.douyinFullInventoryLoadFinished = terminalSuccess;
+            strongSelf.douyinFullInventoryLoadSucceeded = terminalSuccess;
+            strongSelf.douyinGlobalBootstrapComplete =
                 refreshState.hasCommittedFullInventory;
             if (terminalSuccess) {
-                strongSelf.runtime.douyinFullInventoryRetryCount = 0;
-                strongSelf.runtime.douyinFullInventoryRetryScheduled = NO;
+                strongSelf.douyinFullInventoryRetryCount = 0;
+                strongSelf.douyinFullInventoryRetryScheduled = NO;
             } else if (!currentRevision &&
                        MFDouyinInventoryRefreshHasPendingWork(
                            refreshState)) {
@@ -1627,8 +1561,8 @@
         id strongBaseController = weakBaseController;
         id strongRefactorController = weakRefactorController;
         if (strongSelf == nil ||
-            !strongSelf.runtime.douyinFullInventoryLoadStarted ||
-            strongSelf.runtime.douyinFullInventoryLoadSequence != sequence) {
+            !strongSelf.douyinFullInventoryLoadStarted ||
+            strongSelf.douyinFullInventoryLoadSequence != sequence) {
             return;
         }
         if (strongBaseController == nil ||
@@ -1669,8 +1603,8 @@
                 typeof(self) completionSelf = weakSelf;
                 if (completionSelf == nil ||
                     !completionSelf
-                        .runtime.douyinFullInventoryLoadStarted ||
-                    completionSelf.runtime.douyinFullInventoryLoadSequence !=
+                        .douyinFullInventoryLoadStarted ||
+                    completionSelf.douyinFullInventoryLoadSequence !=
                         sequence ||
                     activePageToken != pageToken) {
                     return;
@@ -1730,7 +1664,7 @@
                     [completionSelf mergeDouyinInventoryFromBaseController:weakBaseController
                                                               pruneMissing:NO
                                                                    trigger:@"page-completed"]) {
-                    completionSelf.runtime.douyinCurrentPrefixPublished = YES;
+                    completionSelf.douyinCurrentPrefixPublished = YES;
                 }
                 if (!hasMore) {
                     finish(@"completion-has-more-false", YES, NO);
@@ -1774,8 +1708,8 @@
                 NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             typeof(self) timeoutSelf = weakSelf;
             if (timeoutSelf == nil ||
-                !timeoutSelf.runtime.douyinFullInventoryLoadStarted ||
-                timeoutSelf.runtime.douyinFullInventoryLoadSequence !=
+                !timeoutSelf.douyinFullInventoryLoadStarted ||
+                timeoutSelf.douyinFullInventoryLoadSequence !=
                     sequence ||
                 activePageToken != pageToken) {
                 return;
@@ -1791,8 +1725,8 @@
             NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         typeof(self) strongSelf = weakSelf;
         if (strongSelf == nil ||
-            !strongSelf.runtime.douyinFullInventoryLoadStarted ||
-            strongSelf.runtime.douyinFullInventoryLoadSequence != sequence) {
+            !strongSelf.douyinFullInventoryLoadStarted ||
+            strongSelf.douyinFullInventoryLoadSequence != sequence) {
             return;
         }
         activePageToken += 1;
@@ -1810,17 +1744,17 @@
         return;
     }
     if (![self.runtime.platformIdentifier isEqualToString:@"douyin"] ||
-        self.runtime.douyinFullInventoryLoadStarted ||
-        self.runtime.douyinFullInventoryRetryScheduled ||
+        self.douyinFullInventoryLoadStarted ||
+        self.douyinFullInventoryRetryScheduled ||
         !MFDouyinInventoryRefreshHasPendingWork(
-            self.runtime.douyinInventoryRefreshState) ||
-        self.runtime.douyinFullInventoryRetryCount >=
+            self.douyinInventoryRefreshState) ||
+        self.douyinFullInventoryRetryCount >=
             MFObservedDouyinFullInventoryMaximumRetries) {
         return;
     }
-    NSUInteger attempt = self.runtime.douyinFullInventoryRetryCount + 1;
-    self.runtime.douyinFullInventoryRetryCount = attempt;
-    self.runtime.douyinFullInventoryRetryScheduled = YES;
+    NSUInteger attempt = self.douyinFullInventoryRetryCount + 1;
+    self.douyinFullInventoryRetryCount = attempt;
+    self.douyinFullInventoryRetryScheduled = YES;
     NSString *generation = [self.runtime.processGeneration copy] ?: @"";
     NSTimeInterval delay = MFObservedDouyinFullInventoryRetryBaseDelay *
         (NSTimeInterval)(1U << MIN((NSUInteger)3, attempt - 1));
@@ -1836,30 +1770,30 @@
             ![strongSelf.runtime.processGeneration isEqualToString:generation]) {
             return;
         }
-        strongSelf.runtime.douyinFullInventoryRetryScheduled = NO;
-        if (strongSelf.runtime.douyinFullInventoryLoadStarted ||
+        strongSelf.douyinFullInventoryRetryScheduled = NO;
+        if (strongSelf.douyinFullInventoryLoadStarted ||
             !MFDouyinInventoryRefreshHasPendingWork(
-                strongSelf.runtime.douyinInventoryRefreshState)) {
+                strongSelf.douyinInventoryRefreshState)) {
             return;
         }
         BOOL accepted = [strongSelf refreshDouyinGlobalInventory];
         MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-full-inventory-retry-fired attempt=%lu accepted=%d generationBound=1 identityLogged=0 contentCaptured=0",
               (unsigned long)attempt, accepted);
-        if (!accepted && !strongSelf.runtime.douyinFullInventoryLoadStarted &&
+        if (!accepted && !strongSelf.douyinFullInventoryLoadStarted &&
             MFDouyinInventoryRefreshHasPendingWork(
-                strongSelf.runtime.douyinInventoryRefreshState)) {
+                strongSelf.douyinInventoryRefreshState)) {
             [strongSelf scheduleDouyinFullInventoryRetryAfterFailure];
         }
     });
 }
 
 - (void)scheduleDouyinVisibleSelectionReconcile {
-    uint64_t sequence = ++self.runtime.douyinVisibleSelectionSequence;
+    uint64_t sequence = ++self.douyinVisibleSelectionSequence;
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         typeof(self) strongSelf = weakSelf;
         if (strongSelf == nil ||
-            strongSelf.runtime.douyinVisibleSelectionSequence != sequence ||
+            strongSelf.douyinVisibleSelectionSequence != sequence ||
             ![strongSelf.runtime.platformIdentifier isEqualToString:@"douyin"]) {
             return;
         }
@@ -1961,11 +1895,11 @@
         return;
     }
     self.runtime.latestDouyinListController = controller;
-    self.runtime.douyinListRefreshEventCount += 1;
-    if (self.runtime.douyinListRefreshScheduled) {
+    self.douyinListRefreshEventCount += 1;
+    if (self.douyinListRefreshScheduled) {
         return;
     }
-    self.runtime.douyinListRefreshScheduled = YES;
+    self.douyinListRefreshScheduled = YES;
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
         (int64_t)(MFObservedDouyinListRefreshDebounce * NSEC_PER_SEC)),
@@ -1976,9 +1910,9 @@
         }
         UIViewController *listController =
             strongSelf.runtime.latestDouyinListController;
-        NSUInteger eventCount = strongSelf.runtime.douyinListRefreshEventCount;
-        strongSelf.runtime.douyinListRefreshEventCount = 0;
-        strongSelf.runtime.douyinListRefreshScheduled = NO;
+        NSUInteger eventCount = strongSelf.douyinListRefreshEventCount;
+        strongSelf.douyinListRefreshEventCount = 0;
+        strongSelf.douyinListRefreshScheduled = NO;
         BOOL ready = [listController isKindOfClass:
                 NSClassFromString(MFObservedDouyinListController)] &&
             listController.viewIfLoaded.window != nil;
@@ -2009,32 +1943,32 @@
         return;
     }
     self.runtime.latestDouyinGlobalManager = manager;
-    self.runtime.douyinGlobalRefreshEventCount += 1;
+    self.douyinGlobalRefreshEventCount += 1;
     MFDouyinInventoryRefreshState refreshState =
-        self.runtime.douyinInventoryRefreshState;
+        self.douyinInventoryRefreshState;
     MFDouyinInventoryRefreshRequest(&refreshState);
-    self.runtime.douyinInventoryRefreshState = refreshState;
-    self.runtime.douyinFullInventoryRetryCount = 0;
+    self.douyinInventoryRefreshState = refreshState;
+    self.douyinFullInventoryRetryCount = 0;
     [self.runtime scheduleUnreadDiagnosticForSource:
         [@"douyin-" stringByAppendingString:source ?: @"unknown"]];
-    if (self.runtime.douyinGlobalRefreshScheduled) {
+    if (self.douyinGlobalRefreshScheduled) {
         return;
     }
-    self.runtime.douyinGlobalRefreshScheduled = YES;
+    self.douyinGlobalRefreshScheduled = YES;
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
         (int64_t)(0.10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         typeof(self) strongSelf = weakSelf;
         id latestManager = strongSelf.runtime.latestDouyinGlobalManager;
-        NSUInteger eventCount = strongSelf.runtime.douyinGlobalRefreshEventCount;
-        strongSelf.runtime.douyinGlobalRefreshEventCount = 0;
-        strongSelf.runtime.douyinGlobalRefreshScheduled = NO;
+        NSUInteger eventCount = strongSelf.douyinGlobalRefreshEventCount;
+        strongSelf.douyinGlobalRefreshEventCount = 0;
+        strongSelf.douyinGlobalRefreshScheduled = NO;
         if (strongSelf == nil ||
             ![latestManager isKindOfClass:NSClassFromString(
                 MFObservedDouyinGlobalChatManagerClass)]) {
             return;
         }
-        if (strongSelf.runtime.douyinFullInventoryLoadStarted) {
+        if (strongSelf.douyinFullInventoryLoadStarted) {
             MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-readiness-trigger source=native-chat-update ready=0 coalescedEvents=%lu fullLoadInFlight=1 refreshPending=1 identityLogged=0 avatarURLLogged=0",
                   (unsigned long)eventCount);
             return;
@@ -2048,20 +1982,20 @@
 - (void)scheduleDouyinGlobalBootstrapAttempt:(NSUInteger)attempt {
     if (!self.runtime.started ||
         ![self.runtime.platformIdentifier isEqualToString:@"douyin"] ||
-        self.runtime.douyinGlobalBootstrapComplete ||
-        self.runtime.douyinFullInventoryLoadStarted ||
-        (self.runtime.douyinFullInventoryLoadFinished &&
-         self.runtime.douyinFullInventoryLoadSucceeded)) {
+        self.douyinGlobalBootstrapComplete ||
+        self.douyinFullInventoryLoadStarted ||
+        (self.douyinFullInventoryLoadFinished &&
+         self.douyinFullInventoryLoadSucceeded)) {
         return;
     }
     if (attempt == 0) {
-        if (self.runtime.douyinGlobalBootstrapScheduled) {
+        if (self.douyinGlobalBootstrapScheduled) {
             return;
         }
-        self.runtime.douyinGlobalBootstrapScheduled = YES;
+        self.douyinGlobalBootstrapScheduled = YES;
     }
     if (attempt >= MFObservedDouyinBootstrapMaximumAttempts) {
-        self.runtime.douyinGlobalBootstrapScheduled = NO;
+        self.douyinGlobalBootstrapScheduled = NO;
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-bootstrap attempt=%lu ready=0 exhausted=1 identityLogged=0 nicknameLogged=0 avatarURLLogged=0",
               (unsigned long)attempt);
         return;
@@ -2072,16 +2006,16 @@
         (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         typeof(self) strongSelf = weakSelf;
         if (strongSelf == nil ||
-            strongSelf.runtime.douyinGlobalBootstrapComplete) {
+            strongSelf.douyinGlobalBootstrapComplete) {
             return;
         }
         [strongSelf refreshDouyinGlobalInventory];
-        if (strongSelf.runtime.douyinGlobalBootstrapComplete) {
-            strongSelf.runtime.douyinGlobalBootstrapScheduled = NO;
-        } else if (strongSelf.runtime.douyinFullInventoryLoadStarted ||
-                   (strongSelf.runtime.douyinFullInventoryLoadFinished &&
-                    strongSelf.runtime.douyinFullInventoryLoadSucceeded)) {
-            strongSelf.runtime.douyinGlobalBootstrapScheduled = NO;
+        if (strongSelf.douyinGlobalBootstrapComplete) {
+            strongSelf.douyinGlobalBootstrapScheduled = NO;
+        } else if (strongSelf.douyinFullInventoryLoadStarted ||
+                   (strongSelf.douyinFullInventoryLoadFinished &&
+                    strongSelf.douyinFullInventoryLoadSucceeded)) {
+            strongSelf.douyinGlobalBootstrapScheduled = NO;
         } else {
             [strongSelf scheduleDouyinGlobalBootstrapAttempt:attempt + 1];
         }
@@ -2091,12 +2025,12 @@
 - (BOOL)commitDouyinAuthoritativeEmptyIfPossibleForKnownEmptyDictionary:
         (BOOL)dictionaryKnownEmpty {
     MFDouyinInventoryRefreshState refreshState =
-        self.runtime.douyinInventoryRefreshState;
+        self.douyinInventoryRefreshState;
     if (!MFDouyinInventoryRefreshCanCommitAuthoritativeEmpty(
             refreshState, dictionaryKnownEmpty)) {
         return NO;
     }
-    if (self.runtime.douyinPseudonymKeyMaterial == nil) {
+    if (self.douyinPseudonymKeyMaterial == nil) {
         [self scheduleDouyinFullInventoryRetryAfterFailure];
         return NO;
     }
@@ -2105,18 +2039,18 @@
     [self.runtime.sessionsByIdentity removeAllObjects];
     [self.runtime.sessionsByHandle removeAllObjects];
     self.runtime.lastDouyinInventoryStructure = @[];
-    self.runtime.douyinLiveInventoryKnown = YES;
+    self.douyinLiveInventoryKnown = YES;
     [self.runtime publishSessions];
     BOOL committed = MFDouyinInventoryRefreshCommitAuthoritativeEmpty(
         &refreshState);
-    self.runtime.douyinInventoryRefreshState = refreshState;
-    self.runtime.douyinGlobalBootstrapComplete =
+    self.douyinInventoryRefreshState = refreshState;
+    self.douyinGlobalBootstrapComplete =
         refreshState.hasCommittedFullInventory;
-    self.runtime.douyinFullInventoryLoadFinished = committed;
-    self.runtime.douyinFullInventoryLoadSucceeded = committed;
-    self.runtime.douyinFullInventoryRetryCount = 0;
-    self.runtime.douyinFullInventoryRetryScheduled = NO;
-    uint64_t sequence = ++self.runtime.douyinFullInventoryLoadSequence;
+    self.douyinFullInventoryLoadFinished = committed;
+    self.douyinFullInventoryLoadSucceeded = committed;
+    self.douyinFullInventoryRetryCount = 0;
+    self.douyinFullInventoryRetryScheduled = NO;
+    uint64_t sequence = ++self.douyinFullInventoryLoadSequence;
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-authoritative-empty retiredSessions=%lu generation=%llu refreshRevision=%llu livePublishRequested=1 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
           (unsigned long)retiredCount,
           (unsigned long long)sequence,
@@ -2156,7 +2090,7 @@
     if (chatDictionary.count == 0 ||
         chatDictionary.count > MFObservedMaximumSessions) {
         MFDouyinInventoryRefreshState refreshState =
-            self.runtime.douyinInventoryRefreshState;
+            self.douyinInventoryRefreshState;
         BOOL dictionaryKnownEmpty = chatDictionary != nil &&
             chatDictionary.count == 0;
         if (MFDouyinInventoryRefreshCanCommitAuthoritativeEmpty(
@@ -2169,13 +2103,13 @@
         BOOL loadSessionsInvokedNow = NO;
         IMP loadSessionsImplementation = NULL;
         SEL loadSessionsSelector = NSSelectorFromString(@"loadSessions");
-        if (manager != nil && !self.runtime.douyinLoadSessionsInvoked) {
+        if (manager != nil && !self.douyinLoadSessionsInvoked) {
             loadSessionsReady = MFObservedMethodContract(
                 managerClass, loadSessionsSelector, "v16@0:8",
                 @"AwemeCore", MFObservedDouyinLoadSessionsOffset,
                 &loadSessionsImplementation);
             if (loadSessionsReady) {
-                self.runtime.douyinLoadSessionsInvoked = YES;
+                self.douyinLoadSessionsInvoked = YES;
                 loadSessionsInvokedNow = YES;
                 @try {
                     ((void (*)(id, SEL))(void *)loadSessionsImplementation)(
@@ -2196,13 +2130,13 @@
               factory != nil && manager != nil && chatDictionary != nil,
               loadSessionsReady,
               loadSessionsInvokedNow,
-              self.runtime.douyinLoadSessionsInvoked);
+              self.douyinLoadSessionsInvoked);
         return NO;
     }
     BOOL loadAccepted = [self startDouyinFullInventoryLoadIfPossible];
     MFDouyinInventoryRefreshState refreshState =
-        self.runtime.douyinInventoryRefreshState;
-    if (!loadAccepted && !self.runtime.douyinFullInventoryLoadStarted &&
+        self.douyinInventoryRefreshState;
+    if (!loadAccepted && !self.douyinFullInventoryLoadStarted &&
         refreshState.hasCommittedFullInventory &&
         MFDouyinInventoryRefreshHasPendingWork(refreshState)) {
         [self scheduleDouyinFullInventoryRetryAfterFailure];
@@ -2214,14 +2148,14 @@
           managerRuntimeClass,
           chatDictPresent,
           chatDictRuntimeClass,
-          self.runtime.douyinGlobalBootstrapComplete,
+          self.douyinGlobalBootstrapComplete,
           (unsigned long)chatDictionary.count,
-          self.runtime.douyinLoadSessionsInvoked,
+          self.douyinLoadSessionsInvoked,
           loadAccepted,
-          self.runtime.douyinFullInventoryLoadStarted,
-          self.runtime.douyinFullInventoryLoadFinished,
-          self.runtime.douyinFullInventoryLoadSucceeded,
-          self.runtime.douyinCurrentPrefixPublished,
-          !self.runtime.douyinFullInventoryLoadFinished);
-    return self.runtime.douyinGlobalBootstrapComplete;
+          self.douyinFullInventoryLoadStarted,
+          self.douyinFullInventoryLoadFinished,
+          self.douyinFullInventoryLoadSucceeded,
+          self.douyinCurrentPrefixPublished,
+          !self.douyinFullInventoryLoadFinished);
+    return self.douyinGlobalBootstrapComplete;
 }

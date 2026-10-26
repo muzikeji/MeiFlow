@@ -1,5 +1,5 @@
 - (void)emitQQListTopologyForController:(UIViewController *)controller {
-    if (self.runtime.qqListTopologyEmitted ||
+    if (self.qqListTopologyEmitted ||
         ![controller isKindOfClass:UIViewController.class]) {
         return;
     }
@@ -8,7 +8,7 @@
     if (collection == nil) {
         return;
     }
-    self.runtime.qqListTopologyEmitted = YES;
+    self.qqListTopologyEmitted = YES;
     id delegate = collection.delegate;
     id dataSource = collection.dataSource;
     NSMutableSet<NSString *> *cellClasses = [NSMutableSet set];

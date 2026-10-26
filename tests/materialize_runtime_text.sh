@@ -12,3 +12,5 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" "$MF_APP_DIR/MFQQQuickReplyAdapt
 sh "$MF_TEST_DIR/materialize_local_includes.sh" "$MF_APP_DIR/MFDouyinQuickReplyAdapter.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" "$MF_APP_DIR/MFPlatformQuickReplyRuntime.m"
 cat "$MF_APP_DIR/MFPlatformQuickReplyRuntime+Private.h"
+# Audit D6, second step: the platform state is declared in the adapters' private headers.
+cat "$MF_APP_DIR/MFQQQuickReplyAdapter+Private.h" "$MF_APP_DIR/MFDouyinQuickReplyAdapter+Private.h"

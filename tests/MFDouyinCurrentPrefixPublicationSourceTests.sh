@@ -6,6 +6,8 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 # Audit D6: the runtime's state is declared in its private header.
 MF_RUNTIME_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime+Private.h"
+# Audit D6, second step: the Douyin state is declared in the Douyin adapter's private header.
+MF_DOUYIN_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter+Private.h"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter.inc"
 MF_LIVE="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter+Live.inc"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
@@ -27,7 +29,7 @@ for file in "$MF_RUNTIME" "$MF_ADAPTER" "$MF_TRANSPORT"; do
     [ -s "$file" ] || fail "required source is missing: $file"
 done
 
-require "$MF_RUNTIME_PRIVATE" 'douyinCurrentPrefixPublished' \
+require "$MF_DOUYIN_PRIVATE" 'douyinCurrentPrefixPublished' \
     'the process has no one-shot current-prefix state'
 require "$MF_ADAPTER" 'publishDouyinCurrentPrefixIfPossibleFromBaseController:' \
     'the runtime does not declare the current-prefix publisher'

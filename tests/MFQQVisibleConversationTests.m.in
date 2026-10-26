@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "MFQuickReplyRuntimeStub.h"
 // The sliced pipeline gates per-sweep lines on verbose diagnostics; print them here.
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #include <assert.h>
@@ -76,6 +77,7 @@ static __attribute__((unused)) NSString *MFObservedDouyinIdentityFromController(
 - (void)activateCurrentSession:(Session*)session;
 - (void)completePendingActivationWithIdentity:(NSString*)identity controller:(UIViewController*)controller;
 @end
+MF_RUNTIME_SELF_STUB(Runtime)
 @implementation Runtime
 - (void)recordDouyinAvatarStateForSession:(Session *)session phase:(NSString *)phase {
     (void)session; (void)phase; // The visibility harness does not inspect avatar diagnostics.

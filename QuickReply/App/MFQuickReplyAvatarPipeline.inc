@@ -579,7 +579,7 @@
             kind:MFPlatformQuickReplyHookAssociationKindQQAvatarProductionLoad];
     }
     [self.nativeAvatarCaptureViews removeAllObjects];
-    [self.qqAvatarLoadTasksByIdentity removeAllObjects];
+    [self.qqAdapter.qqAvatarLoadTasksByIdentity removeAllObjects];
     [self.activeQQAvatarIdentities removeAllObjects];
     [self.avatarLoadQueue removeAllObjects];
     [self.queuedAvatarIdentities removeAllObjects];

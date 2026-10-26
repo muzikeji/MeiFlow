@@ -202,7 +202,7 @@ static NSTimeInterval const MFObservedActivationSweepInterval = 0.1;
     NSLog(@"[MeiFlow] platform-quick-reply-adapter event=activation-settled platform=%@ targetPresent=1 settledIdentityPresent=%d matched=%d identityLogged=0 reason=%@",
           self.platformIdentifier, success, success, reason);
     if ([self.platformIdentifier isEqualToString:@"douyin"]) {
-        self.douyinGlobalRouteInvocationInFlight = NO;
+        self.douyinAdapter.douyinGlobalRouteInvocationInFlight = NO;
         [self.douyinAdapter finishDouyinReturnTransactionForSuccess:success];
     }
     [[MFGlobalDockActivationCoordinator sharedCoordinator]
@@ -357,7 +357,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
         BOOL groupRouteRequested = session.qqAvatarChatType == 2;
         BOOL sessionRouteReady =
             session.qqDisplayInventoryRevision ==
-                self.qqDisplayInventoryRevision &&
+                self.qqAdapter.qqDisplayInventoryRevision &&
             session.qqAvatarBindingKnown &&
             (c2cRouteRequested || groupRouteRequested) &&
             peerUIN.length > 0;
@@ -433,7 +433,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
         return;
     } else {
         if (self.pendingActivationAck != nil ||
-            self.douyinGlobalRouteInvocationInFlight) {
+            self.douyinAdapter.douyinGlobalRouteInvocationInFlight) {
             NSLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-global-route-rejected reason=request-in-flight route=unique-high-level systemActionExecuted=0 identityLogged=0 contentCaptured=0");
             ack(NO, @"request-in-flight");
             return;
@@ -594,18 +594,18 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
                 }
             };
             UIViewController *previousDockDestination =
-                self.douyinLastDockDestinationController;
+                self.douyinAdapter.douyinLastDockDestinationController;
             BOOL continuingDockTransaction = previousDockDestination != nil &&
                 previousDockDestination == fromController &&
-                self.douyinReturnOriginController != nil;
+                self.douyinAdapter.douyinReturnOriginController != nil;
             if (!continuingDockTransaction) {
-                self.douyinReturnOriginController = fromController;
+                self.douyinAdapter.douyinReturnOriginController = fromController;
             }
             UINavigationController *sourceNavigation =
                 fromController.navigationController;
             NSArray<UIViewController *> *sourceStack =
                 sourceNavigation.viewControllers;
-            self.douyinReturnDiagnosticSequence += 1;
+            self.douyinAdapter.douyinReturnDiagnosticSequence += 1;
             self.pendingDouyinReturnDiagnostic = YES;
             self.pendingDouyinTransferSourceController = fromController;
             self.pendingDouyinPreviousDestinationController =
@@ -614,7 +614,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
             self.pendingDouyinSourceNavigation = sourceNavigation;
             self.pendingDouyinSourceStackCount = sourceStack.count;
             MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=douyin-return-before-transfer sequence=%llu sourceClass=%@ sourceNavigationPresent=%d stackCount=%lu sourceIsTop=%d previousDestinationPresent=%d previousDestinationIsSource=%d previousDestinationInStack=%d originPresent=%d originIsSource=%d originInStack=%d continuingDockTransaction=%d sourcePresentingPresent=%d sourcePresentedPresent=%d returnStructureOnly=1 navigationMutated=0 identityLogged=0 contentCaptured=0",
-                  (unsigned long long)self.douyinReturnDiagnosticSequence,
+                  (unsigned long long)self.douyinAdapter.douyinReturnDiagnosticSequence,
                   NSStringFromClass(fromController.class) ?: @"",
                   sourceNavigation != nil,
                   (unsigned long)sourceStack.count,
@@ -623,15 +623,15 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
                   previousDockDestination == fromController,
                   previousDockDestination != nil &&
                       [sourceStack containsObject:previousDockDestination],
-                  self.douyinReturnOriginController != nil,
-                  self.douyinReturnOriginController == fromController,
-                  self.douyinReturnOriginController != nil &&
+                  self.douyinAdapter.douyinReturnOriginController != nil,
+                  self.douyinAdapter.douyinReturnOriginController == fromController,
+                  self.douyinAdapter.douyinReturnOriginController != nil &&
                       [sourceStack containsObject:
-                          self.douyinReturnOriginController],
+                          self.douyinAdapter.douyinReturnOriginController],
                   continuingDockTransaction,
                   fromController.presentingViewController != nil,
                   fromController.presentedViewController != nil);
-            self.douyinGlobalRouteInvocationInFlight = YES;
+            self.douyinAdapter.douyinGlobalRouteInvocationInFlight = YES;
             @try {
                 ((void (*)(id, SEL, id, uint64_t, id, id, id))(void *)
                     transferImplementation)(
@@ -643,7 +643,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
                       (unsigned long)session.nativeOrder,
                       session.avatarIsPlaceholder);
             } @catch (__unused NSException *exception) {
-                self.douyinGlobalRouteInvocationInFlight = NO;
+                self.douyinAdapter.douyinGlobalRouteInvocationInFlight = NO;
                 [self.douyinAdapter finishDouyinReturnTransactionForSuccess:NO];
                 ack(NO, @"native-failed");
                 return;

@@ -14,7 +14,7 @@ a=s.index('- (BOOL)commitDouyinAuthoritativeEmptyIfPossibleForKnownEmptyDictiona
 body=s[a:s.index('\n- (',a+2)]
 assert 'clearLegacyPublicationForCurrentGenerationWithCompletion' not in body
 clear=body.index('[self.runtime.sessionsByIdentity removeAllObjects];')
-known=body.index('self.runtime.douyinLiveInventoryKnown = YES;')
+known=body.index('self.douyinLiveInventoryKnown = YES;')
 publish=body.index('[self.runtime publishSessions];')
 assert clear < known < publish
 PY

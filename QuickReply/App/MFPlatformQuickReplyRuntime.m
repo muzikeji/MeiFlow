@@ -386,7 +386,7 @@ static BOOL MFObservedControllerContainsDescendant(
 - (void)hookCoordinator:(id)coordinator
     didResolveQQDisplayCapabilities:(MFQQDisplayCapabilityRegistry *)capabilities {
     (void)coordinator;
-    self.qqDisplayCapabilities = capabilities;
+    self.qqAdapter.qqDisplayCapabilities = capabilities;
 }
 
 - (void)hookCoordinator:(id)coordinator
@@ -412,7 +412,12 @@ static BOOL MFObservedControllerContainsDescendant(
                              animated:(BOOL)animated {
     (void)coordinator;
     (void)animated;
-    [self.douyinAdapter observeControllerDidAppear:controller];
+    // Each platform observes its own controllers (audit D6, second step).
+    if ([self.platformIdentifier isEqualToString:@"qq"]) {
+        [self.qqAdapter observeControllerDidAppear:controller];
+    } else if ([self.platformIdentifier isEqualToString:@"douyin"]) {
+        [self.douyinAdapter observeControllerDidAppear:controller];
+    }
     [[MFPlatformConversationABIDiagnosticProbe sharedProbe]
         observeViewControllerDidAppear:controller];
     if (self.platform == MFQuickReplyPlatformQQ &&
@@ -558,14 +563,14 @@ static BOOL MFObservedControllerContainsDescendant(
 }
 
 - (void)registerQQUnreadListenerIfPossible {
-    if (self.qqDiagnosticRecentListenerRegistered ||
+    if (self.qqAdapter.qqDiagnosticRecentListenerRegistered ||
         ![self.platformIdentifier isEqualToString:@"qq"]) {
         return;
     }
     MFQQDisplayCapabilityRegistry *capabilities =
-        self.qqDisplayCapabilities ?:
+        self.qqAdapter.qqDisplayCapabilities ?:
             [MFQQDisplayCapabilityRegistry resolveCurrentRuntime];
-    self.qqDisplayCapabilities = capabilities;
+    self.qqAdapter.qqDisplayCapabilities = capabilities;
     if (!capabilities.listEventsReady) {
         return;
     }
@@ -599,10 +604,10 @@ static BOOL MFObservedControllerContainsDescendant(
             uint64_t token = ((uint64_t (*)(id, SEL, id))(void *)
                 addImplementation)(service,
                     addSelector, listener);
-            self.qqDiagnosticRecentService = service;
-            self.qqDiagnosticRecentListener = listener;
-            self.qqDiagnosticRecentListenerToken = token;
-            self.qqDiagnosticRecentListenerRegistered = YES;
+            self.qqAdapter.qqDiagnosticRecentService = service;
+            self.qqAdapter.qqDiagnosticRecentListener = listener;
+            self.qqAdapter.qqDiagnosticRecentListenerToken = token;
+            self.qqAdapter.qqDiagnosticRecentListenerRegistered = YES;
             registered = YES;
         } @catch (__unused NSException *exception) {
             registered = NO;
@@ -612,17 +617,17 @@ static BOOL MFObservedControllerContainsDescendant(
           serviceExact,
           addContract,
           registered,
-          self.qqDiagnosticRecentListenerToken != 0);
+          self.qqAdapter.qqDiagnosticRecentListenerToken != 0);
 }
 
 - (void)runQQChatIdentityDiagnosticProbe {
     NSAssert(NSThread.isMainThread,
              @"QQ chat identity diagnostic runs on the main thread.");
     if (self.platform != MFQuickReplyPlatformQQ ||
-        self.qqChatIdentityDiagnosticProbeConsumed) {
+        self.qqAdapter.qqChatIdentityDiagnosticProbeConsumed) {
         return;
     }
-    self.qqChatIdentityDiagnosticProbeConsumed = YES;
+    self.qqAdapter.qqChatIdentityDiagnosticProbeConsumed = YES;
     UIViewController *listController = self.latestQQRecentController;
     UINavigationController *navigation = listController.navigationController;
     UIViewController *currentController = navigation.topViewController;
@@ -781,11 +786,10 @@ static BOOL MFObservedControllerContainsDescendant(
     self = [super init];
     if (self != nil) {
         _processGeneration = NSUUID.UUID.UUIDString;
+        // The adapters own the platform state (audit D6, second step); they
+        // read the process generation above.
         _qqAdapter = [[MFQQQuickReplyAdapter alloc] initWithRuntime:self];
         _douyinAdapter = [[MFDouyinQuickReplyAdapter alloc] initWithRuntime:self];
-        _qqLiveClientRegistry =
-            [[MFQuickReplyLiveDisplayClientRegistry alloc]
-                initWithProcessGeneration:_processGeneration];
         _sessionsByIdentity = [NSMutableDictionary dictionary];
         _sessionsByHandle = [NSMutableDictionary dictionary];
         _recordIDsByServerHandle = @{};
@@ -793,18 +797,9 @@ static BOOL MFObservedControllerContainsDescendant(
         _nativeAvatarCaptureViews = [NSMutableDictionary dictionary];
         _avatarLoadQueue = [NSMutableArray array];
         _queuedAvatarIdentities = [NSMutableSet set];
-        _qqAvatarDiagnosticBindSignatures = [NSMutableSet set];
-        _qqAvatarDiagnosticLoadSignatures = [NSMutableSet set];
-        _qqObservedAvatarProvidersByBinding = [NSMutableDictionary dictionary];
         _activeQQAvatarIdentities = [NSMutableSet set];
-        _qqAvatarLoadTasksByIdentity = [NSMutableDictionary dictionary];
-        _qqAvatarNaturalContractSignatures = [NSMutableSet set];
-        _qqAvatarBuilderValidationByChatType =
-            [NSMutableDictionary dictionary];
         _lastCompletedLiveDisplayItems = @[];
         _lastDouyinInventoryStructure = @[];
-        _douyinInventoryRefreshState =
-            MFDouyinInventoryRefreshStateInitial();
         NSURLSessionConfiguration *configuration =
             [NSURLSessionConfiguration defaultSessionConfiguration];
         configuration.requestCachePolicy =
@@ -826,8 +821,8 @@ static BOOL MFObservedControllerContainsDescendant(
  jumpGroupGuild:(BOOL)jumpGroupGuild
    bodyContent:(id)bodyContent
        userInfo:(id)userInfo {
-    self.qqGroupNotificationParameterSequence += 1;
-    uint64_t sequence = self.qqGroupNotificationParameterSequence;
+    self.qqAdapter.qqGroupNotificationParameterSequence += 1;
+    uint64_t sequence = self.qqAdapter.qqGroupNotificationParameterSequence;
     NSString *normalizedGroupCode = MFQuickReplyStringFromValue(groupCode);
     NSUInteger liveGroupCandidateCount = 0;
     NSUInteger liveGroupMatchCount = 0;
@@ -835,7 +830,7 @@ static BOOL MFObservedControllerContainsDescendant(
     for (MFPlatformQuickReplySession *session in
             self.sessionsByIdentity.allValues) {
         BOOL currentGroup = session.qqDisplayInventoryRevision ==
-                self.qqDisplayInventoryRevision &&
+                self.qqAdapter.qqDisplayInventoryRevision &&
             session.qqAvatarBindingKnown &&
             session.qqAvatarChatType == 2 &&
             session.qqAvatarPeerUIN.length > 0;
@@ -906,40 +901,40 @@ static BOOL MFObservedControllerContainsDescendant(
         [MFAppShortcutPerformer installForBundleIdentifier:bundleIdentifier];
         NSError *pseudonymError = nil;
         // The record QQ has written since 225: qq-pseudonym-material-v1.bin.
-        self.qqPseudonymKeyMaterial = [MFQuickReplyPseudonymKeyMaterial
+        self.qqAdapter.qqPseudonymKeyMaterial = [MFQuickReplyPseudonymKeyMaterial
             loadOrCreateNamedInCurrentContainer:@"qq" magic:@"MFQQKEY1"
                                           error:&pseudonymError];
         NSLog(@"[MeiFlow] qq-pseudonym event=key-ready ready=%d keyLengthValid=%d keyIDValid=%d reason=%ld keyValueLogged=0 keyIDLogged=0 identityLogged=0",
-              self.qqPseudonymKeyMaterial != nil,
-              self.qqPseudonymKeyMaterial.key.length == 32,
+              self.qqAdapter.qqPseudonymKeyMaterial != nil,
+              self.qqAdapter.qqPseudonymKeyMaterial.key.length == 32,
               [[NSUUID alloc] initWithUUIDString:
-                    self.qqPseudonymKeyMaterial.keyID] != nil,
+                    self.qqAdapter.qqPseudonymKeyMaterial.keyID] != nil,
               (long)pseudonymError.code);
         NSURL *sharedDirectoryURL =
             MFNotificationIdentityAppGroupDirectoryURL(MFQuickReplyPlatformQQ);
         NSError *mirrorError = nil;
-        BOOL mirrorReady = self.qqPseudonymKeyMaterial != nil &&
+        BOOL mirrorReady = self.qqAdapter.qqPseudonymKeyMaterial != nil &&
             sharedDirectoryURL != nil &&
             MFMirrorNotificationIdentityMaterial(
                 MFQuickReplyPlatformQQ,
-                self.qqPseudonymKeyMaterial.key,
-                self.qqPseudonymKeyMaterial.keyID,
+                self.qqAdapter.qqPseudonymKeyMaterial.key,
+                self.qqAdapter.qqPseudonymKeyMaterial.keyID,
                 sharedDirectoryURL,
                 &mirrorError);
         NSLog(@"[MeiFlow] qq-notification-identity event=shared-key-mirror ready=%d groupContainerReady=%d sourceKeyReady=%d reason=%ld mainQQSoleWriter=1 extensionReadOnly=1 keyLogged=0 keyIDLogged=0 pathLogged=0",
               mirrorReady,
               sharedDirectoryURL != nil,
-              self.qqPseudonymKeyMaterial != nil,
+              self.qqAdapter.qqPseudonymKeyMaterial != nil,
               (long)mirrorError.code);
     }
     if (platform == MFQuickReplyPlatformDouyin) {
         // Douyin's pseudonym key stays in its own container (425).
         NSError *keyError = nil;
-        self.douyinPseudonymKeyMaterial = [MFQuickReplyPseudonymKeyMaterial
+        self.douyinAdapter.douyinPseudonymKeyMaterial = [MFQuickReplyPseudonymKeyMaterial
             loadOrCreateNamedInCurrentContainer:@"douyin" magic:@"MFPSKEY1"
                                           error:&keyError];
         NSLog(@"[MeiFlow] douyin-pseudonym event=key-ready ready=%d reason=%ld keyValueLogged=0 keyIDLogged=0 identityLogged=0",
-              self.douyinPseudonymKeyMaterial != nil, (long)keyError.code);
+              self.douyinAdapter.douyinPseudonymKeyMaterial != nil, (long)keyError.code);
         [self.douyinAdapter restoreDouyinInventoryCache];
     }
     self.started = YES;
@@ -1003,17 +998,17 @@ static BOOL MFObservedControllerContainsDescendant(
 #include "MFQuickReplyAvatarPipeline.inc"
 #include "MFQuickReplyLivePublication.inc"
 - (void)invalidateQQLiveDisplayInventory {
-    self.qqDisplayInventoryRevision += 1;
-    self.qqLiveInventoryAvailable = NO;
+    self.qqAdapter.qqDisplayInventoryRevision += 1;
+    self.qqAdapter.qqLiveInventoryAvailable = NO;
     [self.sessionsByHandle removeAllObjects];
     self.recordIDsByServerHandle = @{};
     [self publishQQLiveDisplaySessions];
 }
 
 - (void)publishQQLiveDisplaySessions {
-    if (self.qqPseudonymKeyMaterial.key.length != 32 ||
+    if (self.qqAdapter.qqPseudonymKeyMaterial.key.length != 32 ||
         [[NSUUID alloc] initWithUUIDString:
-            self.qqPseudonymKeyMaterial.keyID] == nil) {
+            self.qqAdapter.qqPseudonymKeyMaterial.keyID] == nil) {
         NSLog(@"[MeiFlow] qq-live-display event=publish-rejected reason=pseudonym-key-unavailable keyValueLogged=0 keyIDLogged=0 identityLogged=0 avatarBytesLogged=0");
         return;
     }
@@ -1071,7 +1066,7 @@ static BOOL MFObservedControllerContainsDescendant(
     NSUInteger groupActivationAvailableCount = 0;
     for (MFPlatformQuickReplySession *session in sessions) {
         if (session.qqDisplayInventoryRevision !=
-                self.qqDisplayInventoryRevision ||
+                self.qqAdapter.qqDisplayInventoryRevision ||
             !session.nativeOrderKnown ||
             session.avatarData.length > MFQuickReplyAvatarByteLimit ||
             session.clientRecordID.length != 36) {
@@ -1109,7 +1104,7 @@ static BOOL MFObservedControllerContainsDescendant(
         }];
         submittedSessions[session.clientRecordID] = session;
     }
-    BOOL inventoryAvailable = self.qqLiveInventoryAvailable &&
+    BOOL inventoryAvailable = self.qqAdapter.qqLiveInventoryAvailable &&
         (sessions.count == 0 || items.count > 0);
     if (!inventoryAvailable) {
         [items removeAllObjects];
@@ -1117,8 +1112,8 @@ static BOOL MFObservedControllerContainsDescendant(
         [self.sessionsByHandle removeAllObjects];
         self.recordIDsByServerHandle = @{};
     }
-    uint64_t inventoryRevision = self.qqDisplayInventoryRevision;
-    NSString *pseudonymKeyID = [self.qqPseudonymKeyMaterial.keyID copy];
+    uint64_t inventoryRevision = self.qqAdapter.qqDisplayInventoryRevision;
+    NSString *pseudonymKeyID = [self.qqAdapter.qqPseudonymKeyMaterial.keyID copy];
     NSUInteger submittedItemCount = items.count;
     __weak typeof(self) weakSelf = self;
     [self submitLiveDisplayItems:items
@@ -1126,8 +1121,8 @@ static BOOL MFObservedControllerContainsDescendant(
                   pseudonymKeyID:pseudonymKeyID
               inventoryAvailable:inventoryAvailable
                     stillCurrent:^BOOL {
-        return [weakSelf.qqPseudonymKeyMaterial.keyID isEqualToString:pseudonymKeyID] &&
-            weakSelf.qqDisplayInventoryRevision == inventoryRevision;
+        return [weakSelf.qqAdapter.qqPseudonymKeyMaterial.keyID isEqualToString:pseudonymKeyID] &&
+            weakSelf.qqAdapter.qqDisplayInventoryRevision == inventoryRevision;
     }
              sessionStillCurrent:^BOOL(MFPlatformQuickReplySession *session) {
         return session.qqDisplayInventoryRevision == inventoryRevision;

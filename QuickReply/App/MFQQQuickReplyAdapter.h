@@ -12,6 +12,7 @@
 #pragma clang diagnostic ignored "-Wnullability-completeness"
 @interface MFQQQuickReplyAdapter : NSObject
 - (instancetype)initWithRuntime:(MFPlatformQuickReplyRuntime *)runtime;
+- (void)observeControllerDidAppear:(UIViewController *)controller;
 @property (nonatomic, weak, readonly) MFPlatformQuickReplyRuntime *runtime;
 
 - (void)emitQQListTopologyForController:(UIViewController *)controller;

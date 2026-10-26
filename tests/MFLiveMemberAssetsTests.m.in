@@ -2,6 +2,7 @@
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #import <objc/runtime.h>
 #import "MFQuickReplyLimits.h"
+#import "MFQuickReplyRuntimeStub.h"
 #import "MFQuickReplyLiveDisplayState.h"
 #import "MFWeChatLiveDisplayItemBuilder.h"
 #import "MFWeChatAvatarProvider.h"
@@ -67,6 +68,7 @@ static NSUInteger const MFQuickSessionMaximumItemCount=4096;
 @property(strong) NSMutableDictionary *sessionsByHandle;
 @property(copy) NSDictionary *recordIDsByServerHandle;
 @end
+MF_RUNTIME_SELF_STUB(Harness)
 @implementation Harness
 - (void)invalidateInventory {self.invalidated=YES;self.inventoryAvailable=NO;}
 - (NSArray *)wechat:(NSArray *)candidates {

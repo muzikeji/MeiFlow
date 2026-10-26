@@ -678,9 +678,9 @@ require "$MF_ADAPTER" 'MFObservedDouyinLoadSessionsOffset = 517997384' \
     'Douyin one-shot native session load ABI is not pinned'
 require "$MF_ADAPTER" 'MFObservedDouyinDidLoadAllOffset = 518020480' \
     'Douyin native load completion event is not pinned'
-require "$MF_ADAPTER" '!self.runtime.douyinLoadSessionsInvoked' \
+require "$MF_ADAPTER" '!self.douyinLoadSessionsInvoked' \
     'Douyin native session load is not process-bounded to one invocation'
-require "$MF_ADAPTER" 'self.runtime.douyinLoadSessionsInvoked = YES;' \
+require "$MF_ADAPTER" 'self.douyinLoadSessionsInvoked = YES;' \
     'Douyin one-shot gate is not committed before native invocation'
 require "$MF_ADAPTER" 'event=douyin-native-load-completed' \
     'Douyin native load completion cannot refresh the homepage seed'
