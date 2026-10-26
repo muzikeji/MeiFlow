@@ -22,14 +22,23 @@ require_include() {
 }
 
 for include_name in \
-    MFQQQuickReplyAdapter+Topology.inc \
     MFQuickReplyUnreadPipeline.inc \
-    MFQQQuickReplyAdapter+Inventory.inc \
-    MFDouyinQuickReplyAdapter+Selection.inc \
     MFQuickReplyAvatarPipeline.inc \
-    MFDouyinQuickReplyAdapter.inc \
     MFQuickReplyActivationPipeline.inc; do
     require_include "$MF_PLATFORM_ROOT" "$include_name"
+done
+# Audit D6: the platform slices compile into the two adapters the runtime owns.
+for include_name in \
+    MFQQQuickReplyAdapter+Topology.inc \
+    MFQQQuickReplyAdapter+Inventory.inc \
+    MFQQAvatarProductionLoader.inc; do
+    require_include "$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter.m" "$include_name"
+done
+for include_name in \
+    MFDouyinQuickReplyAdapter.inc \
+    MFDouyinQuickReplyAdapter+Selection.inc \
+    MFDouyinQuickReplyAdapter+Live.inc; do
+    require_include "$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter.m" "$include_name"
 done
 
 for include_name in \

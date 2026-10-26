@@ -203,7 +203,7 @@ static NSTimeInterval const MFObservedActivationSweepInterval = 0.1;
           self.platformIdentifier, success, success, reason);
     if ([self.platformIdentifier isEqualToString:@"douyin"]) {
         self.douyinGlobalRouteInvocationInFlight = NO;
-        [self finishDouyinReturnTransactionForSuccess:success];
+        [self.douyinAdapter finishDouyinReturnTransactionForSuccess:success];
     }
     [[MFGlobalDockActivationCoordinator sharedCoordinator]
         completeNavigationActivationForSurface:globalDockNavigation
@@ -482,7 +482,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
             Class modelClass = NSClassFromString(
                 MFObservedDouyinChatModelClass);
             BOOL routeModelConverted = NO;
-            id routeModel = [self douyinRouteModelForSession:session
+            id routeModel = [self.douyinAdapter douyinRouteModelForSession:session
                                                   converted:
                                                       &routeModelConverted];
             BOOL routeFromIM = NO;
@@ -644,7 +644,7 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
                       session.avatarIsPlaceholder);
             } @catch (__unused NSException *exception) {
                 self.douyinGlobalRouteInvocationInFlight = NO;
-                [self finishDouyinReturnTransactionForSuccess:NO];
+                [self.douyinAdapter finishDouyinReturnTransactionForSuccess:NO];
                 ack(NO, @"native-failed");
                 return;
             }

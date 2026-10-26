@@ -326,7 +326,7 @@
 
 - (void)startQQNativeAvatarLoadForSession:
             (MFPlatformQuickReplySession *)session {
-    [self startQQProductionAvatarLoadForSession:session];
+    [self.qqAdapter startQQProductionAvatarLoadForSession:session];
 }
 
 - (void)startDouyinExactCellAvatarLoadForSession:

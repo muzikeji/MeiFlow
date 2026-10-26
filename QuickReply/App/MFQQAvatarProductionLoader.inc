@@ -59,9 +59,9 @@
         chatType, identityMatchesBoundPeer, (long long)type,
         (long long)sceneID, (long long)size, (long long)shape,
         parameterMatches];
-    if (![self.qqAvatarNaturalContractSignatures containsObject:signature] &&
-        self.qqAvatarNaturalContractSignatures.count < 32) {
-        [self.qqAvatarNaturalContractSignatures addObject:signature];
+    if (![self.runtime.qqAvatarNaturalContractSignatures containsObject:signature] &&
+        self.runtime.qqAvatarNaturalContractSignatures.count < 32) {
+        [self.runtime.qqAvatarNaturalContractSignatures addObject:signature];
         MFVerboseLog(@"[MeiFlow] qq-avatar-loader event=builder-validation chatType=%d identityMatchesBoundPeer=%d tupleMatches=%d parameterMatches=%d contractReady=%d type=%lld sceneID=%lld size=%lld shape=%lld parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 peerLogged=0 pathLogged=0 avatarBytesLogged=0",
               chatType, identityMatchesBoundPeer, tupleMatches,
               parameterMatches, contractReady, (long long)type,
@@ -69,10 +69,10 @@
     }
     NSNumber *chatTypeKey = @(chatType);
     NSInteger previous =
-        [self.qqAvatarBuilderValidationByChatType[chatTypeKey]
+        [self.runtime.qqAvatarBuilderValidationByChatType[chatTypeKey]
             integerValue];
     if (!contractReady) {
-        self.qqAvatarBuilderValidationByChatType[chatTypeKey] = @(-1);
+        self.runtime.qqAvatarBuilderValidationByChatType[chatTypeKey] = @(-1);
         if (previous != -1) {
             [self cancelQQProductionAvatarLoadsForChatType:chatType
                                                     reason:@"builder-mismatch"];
@@ -80,9 +80,9 @@
         return;
     }
     if (previous != 1) {
-        self.qqAvatarBuilderValidationByChatType[chatTypeKey] = @1;
+        self.runtime.qqAvatarBuilderValidationByChatType[chatTypeKey] = @1;
         for (MFPlatformQuickReplySession *session in
-                self.sessionsByIdentity.allValues) {
+                self.runtime.sessionsByIdentity.allValues) {
             if (session.qqAvatarChatType == chatType &&
                 session.avatarIsPlaceholder) {
                 session.avatarURLsExhausted = NO;
@@ -93,7 +93,7 @@
 }
 
 - (void)scheduleQQProductionAvatarLoadsIfPossible {
-    if (self.platform != MFQuickReplyPlatformQQ ||
+    if (self.runtime.platform != MFQuickReplyPlatformQQ ||
         UIApplication.sharedApplication.applicationState !=
             UIApplicationStateActive ||
         ![[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
@@ -108,7 +108,7 @@
         return;
     }
     NSArray<MFPlatformQuickReplySession *> *sessions =
-        [self.sessionsByIdentity.allValues
+        [self.runtime.sessionsByIdentity.allValues
             sortedArrayUsingComparator:^NSComparisonResult(
                 MFPlatformQuickReplySession *left,
                 MFPlatformQuickReplySession *right) {
@@ -130,7 +130,7 @@
             session.qqAvatarChatType, &expectedType, &sceneID,
             &expectedSize, &expectedShape);
         NSInteger validation =
-            [self.qqAvatarBuilderValidationByChatType[
+            [self.runtime.qqAvatarBuilderValidationByChatType[
                 @(session.qqAvatarChatType)] integerValue];
         BOOL ready = session.avatarIsPlaceholder &&
             !session.avatarURLsExhausted && session.qqAvatarProviderKnown &&
@@ -147,17 +147,17 @@
         if (!ready) {
             continue;
         }
-        NSUInteger activeBefore = self.activeAvatarLoadCount;
-        NSUInteger queuedBefore = self.avatarLoadQueue.count;
-        [self enqueueAvatarLoadForSession:session];
-        admitted += self.activeAvatarLoadCount > activeBefore ||
-            self.avatarLoadQueue.count > queuedBefore;
+        NSUInteger activeBefore = self.runtime.activeAvatarLoadCount;
+        NSUInteger queuedBefore = self.runtime.avatarLoadQueue.count;
+        [self.runtime enqueueAvatarLoadForSession:session];
+        admitted += self.runtime.activeAvatarLoadCount > activeBefore ||
+            self.runtime.avatarLoadQueue.count > queuedBefore;
     }
     if (admitted > 0) {
         MFVerboseLog(@"[MeiFlow] qq-avatar-loader event=scheduled admitted=%lu activeAvatarLoads=%lu queuedAvatarLoads=%lu maximumConcurrent=4 builderVersionRead=0 parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 avatarBytesLogged=0",
               (unsigned long)admitted,
-              (unsigned long)self.activeAvatarLoadCount,
-              (unsigned long)self.avatarLoadQueue.count);
+              (unsigned long)self.runtime.activeAvatarLoadCount,
+              (unsigned long)self.runtime.avatarLoadQueue.count);
     }
 }
 
@@ -165,24 +165,24 @@
                                           reason:(NSString *)reason {
     NSUInteger activeCancelled = 0;
     for (NSString *identity in
-            self.qqAvatarLoadTasksByIdentity.allKeys.copy) {
+            self.runtime.qqAvatarLoadTasksByIdentity.allKeys.copy) {
         MFQQProductionAvatarLoadTask *task =
-            self.qqAvatarLoadTasksByIdentity[identity];
+            self.runtime.qqAvatarLoadTasksByIdentity[identity];
         if (task.chatType != chatType) {
             continue;
         }
         [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
             clearAssociationForView:task.view
             kind:MFPlatformQuickReplyHookAssociationKindQQAvatarProductionLoad];
-        [self.qqAvatarLoadTasksByIdentity removeObjectForKey:identity];
-        [self.nativeAvatarCaptureViews removeObjectForKey:identity];
-        [self.activeQQAvatarIdentities removeObject:identity];
-        if (self.activeAvatarLoadCount > 0) {
-            self.activeAvatarLoadCount -= 1;
+        [self.runtime.qqAvatarLoadTasksByIdentity removeObjectForKey:identity];
+        [self.runtime.nativeAvatarCaptureViews removeObjectForKey:identity];
+        [self.runtime.activeQQAvatarIdentities removeObject:identity];
+        if (self.runtime.activeAvatarLoadCount > 0) {
+            self.runtime.activeAvatarLoadCount -= 1;
         }
         activeCancelled += 1;
     }
-    NSIndexSet *queuedIndexes = [self.avatarLoadQueue
+    NSIndexSet *queuedIndexes = [self.runtime.avatarLoadQueue
         indexesOfObjectsPassingTest:^BOOL(
             MFPlatformQuickReplySession *session,
             __unused NSUInteger index,
@@ -190,18 +190,18 @@
             return session.qqAvatarChatType == chatType;
         }];
     NSArray<MFPlatformQuickReplySession *> *queued =
-        [self.avatarLoadQueue objectsAtIndexes:queuedIndexes];
+        [self.runtime.avatarLoadQueue objectsAtIndexes:queuedIndexes];
     for (MFPlatformQuickReplySession *session in queued) {
-        [self.queuedAvatarIdentities removeObject:session.identity];
+        [self.runtime.queuedAvatarIdentities removeObject:session.identity];
         session.avatarURLsExhausted = YES;
     }
-    [self.avatarLoadQueue removeObjectsAtIndexes:queuedIndexes];
+    [self.runtime.avatarLoadQueue removeObjectsAtIndexes:queuedIndexes];
     NSLog(@"[MeiFlow] qq-avatar-loader event=cancelled chatType=%d reason=%@ activeCancelled=%lu queuedCancelled=%lu activeAvatarLoads=%lu queuedAvatarLoads=%lu maximumConcurrent=4 parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 avatarBytesLogged=0",
           chatType, reason, (unsigned long)activeCancelled,
           (unsigned long)queued.count,
-          (unsigned long)self.activeAvatarLoadCount,
-          (unsigned long)self.avatarLoadQueue.count);
-    [self drainAvatarLoadQueue];
+          (unsigned long)self.runtime.activeAvatarLoadCount,
+          (unsigned long)self.runtime.avatarLoadQueue.count);
+    [self.runtime drainAvatarLoadQueue];
 }
 
 - (void)startQQProductionAvatarLoadForSession:
@@ -214,13 +214,13 @@
     NSDictionary *parameter = MFQQAvatarParameterForChatType(
         session.qqAvatarChatType);
     NSInteger validation =
-        [self.qqAvatarBuilderValidationByChatType[
+        [self.runtime.qqAvatarBuilderValidationByChatType[
             @(session.qqAvatarChatType)] integerValue];
     BOOL tupleKnown = MFQQAvatarProviderTupleForChatType(
         session.qqAvatarChatType, &providerType, &sceneID,
         &providerSize, &providerShape);
     BOOL ready = session != nil && session.avatarIsPlaceholder &&
-        self.sessionsByIdentity[session.identity] == session &&
+        self.runtime.sessionsByIdentity[session.identity] == session &&
         viewClass != Nil && [viewClass isSubclassOfClass:UIButton.class] &&
         [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
             isAdmittedForHookKind:MFPlatformQuickReplyHookKindQQAvatarListBind] &&
@@ -233,10 +233,10 @@
         session.qqAvatarProviderType == providerType &&
         session.qqAvatarProviderSize == providerSize &&
         session.qqAvatarProviderShape == providerShape &&
-        self.qqAvatarLoadTasksByIdentity[session.identity] == nil;
+        self.runtime.qqAvatarLoadTasksByIdentity[session.identity] == nil;
     if (!ready) {
         session.avatarURLsExhausted = YES;
-        [self drainAvatarLoadQueue];
+        [self.runtime drainAvatarLoadQueue];
         return;
     }
     UIView *view = nil;
@@ -249,7 +249,7 @@
     }
     if (![view isKindOfClass:viewClass] || view.window != nil) {
         session.avatarURLsExhausted = YES;
-        [self drainAvatarLoadQueue];
+        [self.runtime drainAvatarLoadQueue];
         return;
     }
     MFQQProductionAvatarLoadTask *task =
@@ -261,13 +261,13 @@
     task.providerType = providerType;
     task.providerSize = providerSize;
     task.providerShape = providerShape;
-    task.loadGeneration = self.avatarLoadGeneration;
+    task.loadGeneration = self.runtime.avatarLoadGeneration;
     task.view = view;
     task.startedAt = [NSDate date];
-    self.qqAvatarLoadTasksByIdentity[task.identity] = task;
-    self.nativeAvatarCaptureViews[task.identity] = view;
-    [self.activeQQAvatarIdentities addObject:task.identity];
-    self.activeAvatarLoadCount += 1;
+    self.runtime.qqAvatarLoadTasksByIdentity[task.identity] = task;
+    self.runtime.nativeAvatarCaptureViews[task.identity] = view;
+    [self.runtime.activeQQAvatarIdentities addObject:task.identity];
+    self.runtime.activeAvatarLoadCount += 1;
     [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
         setAssociationValue:@YES
         forView:view
@@ -286,8 +286,8 @@
     }
     MFVerboseLog(@"[MeiFlow] qq-avatar-loader event=started chatType=%d exceptionCaught=%d activeAvatarLoads=%lu queuedAvatarLoads=%lu maximumConcurrent=4 offscreen=1 viewInWindow=%d builderValidation=%ld parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 avatarBytesLogged=0",
           task.chatType, exceptionCaught,
-          (unsigned long)self.activeAvatarLoadCount,
-          (unsigned long)self.avatarLoadQueue.count,
+          (unsigned long)self.runtime.activeAvatarLoadCount,
+          (unsigned long)self.runtime.avatarLoadQueue.count,
           view.window != nil, (long)validation);
     if (exceptionCaught) {
         [self finishQQProductionAvatarLoadTask:task
@@ -302,13 +302,13 @@
 - (void)pollQQProductionAvatarLoadTask:
             (MFQQProductionAvatarLoadTask *)task {
     if (task == nil ||
-        self.qqAvatarLoadTasksByIdentity[task.identity] != task) {
+        self.runtime.qqAvatarLoadTasksByIdentity[task.identity] != task) {
         return;
     }
     MFPlatformQuickReplySession *session =
-        self.sessionsByIdentity[task.identity];
+        self.runtime.sessionsByIdentity[task.identity];
     NSInteger validation =
-        [self.qqAvatarBuilderValidationByChatType[
+        [self.runtime.qqAvatarBuilderValidationByChatType[
             @(task.chatType)] integerValue];
     BOOL bindingCurrent = session != nil &&
         [session.clientRecordID isEqualToString:task.clientRecordID] &&
@@ -317,7 +317,7 @@
         session.qqAvatarProviderType == task.providerType &&
         session.qqAvatarProviderSize == task.providerSize &&
         session.qqAvatarProviderShape == task.providerShape;
-    if (task.loadGeneration != self.avatarLoadGeneration ||
+    if (task.loadGeneration != self.runtime.avatarLoadGeneration ||
         validation < 0 || !bindingCurrent ||
         UIApplication.sharedApplication.applicationState !=
             UIApplicationStateActive) {
@@ -331,7 +331,7 @@
                                         reason:@"inventory-ready"];
         return;
     }
-    MFQQDisplayCapabilityRegistry *capabilities = self.qqDisplayCapabilities;
+    MFQQDisplayCapabilityRegistry *capabilities = self.runtime.qqDisplayCapabilities;
     Class serviceClass = NSClassFromString(MFObservedQQProAvatarServiceClass);
     id memoryImage = MFQQDisplayInvokeAvatarValue(
         serviceClass,
@@ -382,20 +382,20 @@
                                 avatarData:(NSData *)avatarData
                                     reason:(NSString *)reason {
     if (task == nil ||
-        self.qqAvatarLoadTasksByIdentity[task.identity] != task) {
+        self.runtime.qqAvatarLoadTasksByIdentity[task.identity] != task) {
         return;
     }
-    [self.qqAvatarLoadTasksByIdentity removeObjectForKey:task.identity];
-    [self.nativeAvatarCaptureViews removeObjectForKey:task.identity];
-    [self.activeQQAvatarIdentities removeObject:task.identity];
+    [self.runtime.qqAvatarLoadTasksByIdentity removeObjectForKey:task.identity];
+    [self.runtime.nativeAvatarCaptureViews removeObjectForKey:task.identity];
+    [self.runtime.activeQQAvatarIdentities removeObject:task.identity];
     [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
         clearAssociationForView:task.view
         kind:MFPlatformQuickReplyHookAssociationKindQQAvatarProductionLoad];
-    if (self.activeAvatarLoadCount > 0) {
-        self.activeAvatarLoadCount -= 1;
+    if (self.runtime.activeAvatarLoadCount > 0) {
+        self.runtime.activeAvatarLoadCount -= 1;
     }
     MFPlatformQuickReplySession *session =
-        self.sessionsByIdentity[task.identity];
+        self.runtime.sessionsByIdentity[task.identity];
     BOOL bindingCurrent = session != nil &&
         [session.clientRecordID isEqualToString:task.clientRecordID] &&
         session.qqAvatarChatType == task.chatType &&
@@ -406,14 +406,14 @@
         session.avatarData = avatarData;
         session.avatarIsPlaceholder = NO;
         session.avatarURLsExhausted = NO;
-        [self scheduleAvatarRepublish];
+        [self.runtime scheduleAvatarRepublish];
     } else if (bindingCurrent && session.avatarIsPlaceholder) {
         session.avatarURLsExhausted = YES;
     }
     MFVerboseLog(@"[MeiFlow] qq-avatar-loader event=completed chatType=%d success=%d reason=%@ polls=%lu activeAvatarLoads=%lu queuedAvatarLoads=%lu maximumConcurrent=4 bindingCurrent=%d parameterKeysLogged=0 parameterValuesLogged=0 identityLogged=0 avatarBytesLogged=0",
           task.chatType, success, reason,
           (unsigned long)task.pollCount,
-          (unsigned long)self.activeAvatarLoadCount,
-          (unsigned long)self.avatarLoadQueue.count, bindingCurrent);
-    [self drainAvatarLoadQueue];
+          (unsigned long)self.runtime.activeAvatarLoadCount,
+          (unsigned long)self.runtime.avatarLoadQueue.count, bindingCurrent);
+    [self.runtime drainAvatarLoadQueue];
 }

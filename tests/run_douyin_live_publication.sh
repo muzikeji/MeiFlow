@@ -7,7 +7,7 @@ MF_TEST_BINARY=$(mktemp /private/tmp/mf-douyin-live-publication.XXXXXX)
 trap 'rm -f "$MF_TEST_BINARY"' EXIT HUP INT TERM
 
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \
-    -framework Foundation \
+    -framework Foundation -I "$MF_TEST_DIR/fixtures" \
     "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPseudonymKeyMaterial.m" \
     "$MF_PROJECT_DIR/QuickReply/Shared/MFDouyinSessionIdentity.m" \
     "$MF_PROJECT_DIR/QuickReply/App/MFDouyinInventoryCache.m" \

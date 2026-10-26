@@ -96,6 +96,8 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/SpringBoard/MFQuickReplyDockProjectionPolicy.m \
 	QuickReply/Shared/MFPlatformQuickReplyTransport.m \
 	QuickReply/App/MFPlatformQuickReplyRuntime.m \
+	QuickReply/App/MFQQQuickReplyAdapter.m \
+	QuickReply/App/MFDouyinQuickReplyAdapter.m \
 	QuickReply/App/MFPlatformQuickReplyHookCoordinator.m \
 	QuickReply/App/MFQuickReplyRuntimeValues.m \
 	QuickReply/App/MFPlatformObservedABIContracts.m \

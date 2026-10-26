@@ -9,7 +9,7 @@ python3 - "$MF_PROJECT_DIR" "$MF_OUTPUT/test.m" <<'PY'
 from pathlib import Path
 import sys
 root, output = map(Path, sys.argv[1:])
-runtime=(root/'QuickReply/App/MFPlatformQuickReplyRuntime.m').read_text()
+runtime=(root/'QuickReply/App/MFPlatformQuickReplyRuntime+Private.h').read_text()  # audit D6: the extension lives in the private header
 a=runtime.index('@interface MFPlatformQuickReplyRuntime ()')
 b=runtime.index('@end',a)
 for name in ('qqLiveInventoryAvailable','lastCompletedLiveDisplayInventoryAvailable'):
@@ -21,7 +21,7 @@ a=s.index('    if (![contacts isKindOfClass:NSArray.class]')
 b=s.index('    Class contactClass',a)
 raw_gate=s[a:b]
 a=s.index('    NSMutableArray *currentNativeKeys =')
-b=s.index('    self.qqDisplayInventoryRevision +=',a)
+b=s.index('    self.runtime.qqDisplayInventoryRevision +=',a)
 projection=s[a:b]
 if "duplicateRejected" in projection:
     projection += "\n    (void)duplicateRejected; (void)pseudonymRejected;\n"
@@ -31,6 +31,7 @@ output.write_text('''#import <Foundation/Foundation.h>
 #import "MFQQLiveDisplayNativeKey.h"
 #import "MFQQStableSessionPseudonym.h"
 #include <assert.h>
+#import "MFQuickReplyRuntimeStub.h"
 // This harness starts after native decoding; diagnostic-only receiver inspection is outside its boundary.
 #define NSLog(...) ((void)0)
 @interface Material : NSObject
@@ -45,6 +46,7 @@ output.write_text('''#import <Foundation/Foundation.h>
 - (void)invalidateQQLiveDisplayInventory;
 - (BOOL)applyKeys:(NSArray *)keys rawCount:(NSUInteger)rawCount invalid:(NSUInteger)invalidCount special:(NSUInteger)specialCount;
 @end
+MF_RUNTIME_SELF_STUB(Harness)
 @implementation Harness
 - (void)invalidateQQLiveDisplayInventory { self.invalidations++; }
 - (BOOL)applyKeys:(NSArray *)keys rawCount:(NSUInteger)rawCount invalid:(NSUInteger)invalidCount special:(NSUInteger)specialCount {
@@ -95,7 +97,7 @@ int main(void) { @autoreleasepool {
 }return 0;}
 ''')
 PY
-cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -I "$MF_PROJECT_DIR/QuickReply/Shared" -I "$MF_PROJECT_DIR/QuickReply/SpringBoard" -I "$MF_PROJECT_DIR/QuickReply/WeChat" -I "$MF_PROJECT_DIR/QuickReply/App" -I "$MF_PROJECT_DIR/QuickReply/Extension" \
+cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -I "$MF_PROJECT_DIR/tests/fixtures" -I "$MF_PROJECT_DIR/QuickReply/Shared" -I "$MF_PROJECT_DIR/QuickReply/SpringBoard" -I "$MF_PROJECT_DIR/QuickReply/WeChat" -I "$MF_PROJECT_DIR/QuickReply/App" -I "$MF_PROJECT_DIR/QuickReply/Extension" \
     "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m" \
     "$MF_PROJECT_DIR/QuickReply/App/MFQQLiveDisplayNativeKey.m" \
     "$MF_PROJECT_DIR/QuickReply/App/MFQQStableSessionPseudonym.m" \

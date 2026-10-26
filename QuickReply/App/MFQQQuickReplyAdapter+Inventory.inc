@@ -1,5 +1,5 @@
 - (BOOL)installQQNotificationIdentityHandler {
-    if (self.platform != MFQuickReplyPlatformQQ) {
+    if (self.runtime.platform != MFQuickReplyPlatformQQ) {
         return NO;
     }
     __weak typeof(self) weakSelf = self;
@@ -11,7 +11,7 @@
                 completion) {
             typeof(self) strongSelf = weakSelf;
             if (strongSelf == nil ||
-                !strongSelf.liveDisplayHasCompletedPublication) {
+                !strongSelf.runtime.liveDisplayHasCompletedPublication) {
                 completion(nil, @"not-ready");
                 return;
             }
@@ -27,9 +27,9 @@
                 [NSMutableDictionary dictionary];
             NSUInteger identityCandidateCount = 0;
             for (MFPlatformQuickReplySession *session in
-                    strongSelf.sessionsByHandle.allValues) {
+                    strongSelf.runtime.sessionsByHandle.allValues) {
                 if (session.qqDisplayInventoryRevision !=
-                        strongSelf.qqDisplayInventoryRevision ||
+                        strongSelf.runtime.qqDisplayInventoryRevision ||
                     session.clientRecordID.length != 36 ||
                     session.notificationIdentityCandidates.count == 0) {
                     continue;
@@ -63,7 +63,7 @@
             NSString *recordID =
                 MFNotificationIdentityResolveUniqueClientRecordID(
                     challengeKey, candidateTokens, records,
-                    strongSelf.bundleIdentifier, &reason);
+                    strongSelf.runtime.bundleIdentifier, &reason);
             MFQQNotificationIdentityActivationDecision *decision =
                 MFQQNotificationIdentityActivationPolicyDecision(
                     recordID,
@@ -152,8 +152,8 @@
     if (!ready) {
         return NO;
     }
-    self.latestQQListPart = part;
-    self.latestQQCollection = collection;
+    self.runtime.latestQQListPart = part;
+    self.runtime.latestQQCollection = collection;
     if (partOut != NULL) {
         *partOut = part;
     }
@@ -353,8 +353,8 @@
         candidates.count == identities.count &&
         candidates.count == rows.count;
     if (!complete) {
-        [self.sessionsByIdentity removeAllObjects];
-        [self.sessionsByHandle removeAllObjects];
+        [self.runtime.sessionsByIdentity removeAllObjects];
+        [self.runtime.sessionsByHandle removeAllObjects];
     } else {
         NSArray<NSDictionary *> *nativeCandidates =
             [candidates sortedArrayUsingComparator:^NSComparisonResult(
@@ -364,8 +364,7 @@
         NSUInteger nativeOrder = 0;
         for (NSDictionary *candidate in nativeCandidates) {
             NSString *identity = candidate[@"identity"];
-            MFPlatformQuickReplySession *session = [self
-                upsertIdentity:identity
+            MFPlatformQuickReplySession *session = [self.runtime upsertIdentity:identity
                 nickname:candidate[@"nickname"]
                 avatarData:[candidate[@"avatarData"]
                     isKindOfClass:NSData.class] ?
@@ -405,7 +404,7 @@
                 NSString *bindingKey = [NSString stringWithFormat:@"%d|%@",
                     chatType, peerUIN ?: @""];
                 NSDictionary<NSString *, id> *observedProvider =
-                    self.qqObservedAvatarProvidersByBinding[bindingKey];
+                    self.runtime.qqObservedAvatarProvidersByBinding[bindingKey];
                 NSString *providerIdentity =
                     [observedProvider[@"identity"] isKindOfClass:
                         NSString.class] ? observedProvider[@"identity"] : nil;
@@ -421,14 +420,14 @@
                 }
             }
             nativeAvatarBindingCount += session.qqAvatarBindingKnown;
-            [self scheduleAvatarLoadForSession:session
+            [self.runtime scheduleAvatarLoadForSession:session
                                     URLStrings:[candidate[@"avatarURLs"]
                                          isKindOfClass:NSArray.class] ?
                                              candidate[@"avatarURLs"] : nil];
         }
-        for (NSString *identity in self.sessionsByIdentity.allKeys.copy) {
+        for (NSString *identity in self.runtime.sessionsByIdentity.allKeys.copy) {
             if (![identities containsObject:identity]) {
-                [self.sessionsByIdentity removeObjectForKey:identity];
+                [self.runtime.sessionsByIdentity removeObjectForKey:identity];
             }
         }
     }
@@ -466,22 +465,22 @@
     if (![controller isKindOfClass:
             NSClassFromString(MFObservedQQRecentControllerClass)]) {
         NSLog(@"[MeiFlow] qq-live-display event=inventory-unavailable stage=controller controllerPresent=%d controllerClass=%@ identityLogged=0", controller != nil, controller == nil ? @"" : NSStringFromClass(object_getClass(controller)));
-        [self invalidateQQLiveDisplayInventory];
+        [self.runtime invalidateQQLiveDisplayInventory];
         return NO;
     }
-    MFQQDisplayCapabilityRegistry *capabilities = self.qqDisplayCapabilities;
+    MFQQDisplayCapabilityRegistry *capabilities = self.runtime.qqDisplayCapabilities;
     BOOL frozenReady = capabilities.inventoryReady &&
         capabilities.identityReady &&
         (capabilities.localAvatarReady || capabilities.nativeAvatarReady);
     if (!frozenReady) {
         capabilities = [MFQQDisplayCapabilityRegistry resolveCurrentRuntime];
-        self.qqDisplayCapabilities = capabilities;
+        self.runtime.qqDisplayCapabilities = capabilities;
     }
     BOOL providerReady = capabilities.inventoryReady &&
         capabilities.identityReady &&
         (capabilities.localAvatarReady || capabilities.nativeAvatarReady);
-    if (providerReady && !self.qqDisplayCapabilitySummaryLogged) {
-        self.qqDisplayCapabilitySummaryLogged = YES;
+    if (providerReady && !self.runtime.qqDisplayCapabilitySummaryLogged) {
+        self.runtime.qqDisplayCapabilitySummaryLogged = YES;
         NSLog(@"[MeiFlow] qq-live-capability event=resolved inventory=%d identity=%d nickname=%d localAvatar=%d nativeAvatar=%d unread=%d listEvents=%d offsetDiagnosticOnly=1 versionRead=0 identityLogged=0 nicknameLogged=0",
               capabilities.inventoryReady, capabilities.identityReady,
               capabilities.nicknameReady,
@@ -491,7 +490,7 @@
     }
     if (!providerReady) {
         NSLog(@"[MeiFlow] qq-live-display event=inventory-unavailable stage=capability inventory=%d identity=%d localAvatar=%d nativeAvatar=%d identityLogged=0", capabilities.inventoryReady, capabilities.identityReady, capabilities.localAvatarReady, capabilities.nativeAvatarReady);
-        [self invalidateQQLiveDisplayInventory];
+        [self.runtime invalidateQQLiveDisplayInventory];
         return NO;
     }
 
@@ -511,7 +510,7 @@
     if (![contacts isKindOfClass:NSArray.class] || contacts.count == 0 ||
         contacts.count > MFQuickReplySessionCountSafetyLimit) {
         NSLog(@"[MeiFlow] qq-live-display event=inventory-unavailable stage=raw-inventory partPresent=%d partClass=%@ partExpected=%d rawArray=%d rawCount=%lu partDispatchMatches=%d rawDispatchMatches=%d identityLogged=0", part != nil, part == nil ? @"" : NSStringFromClass(object_getClass(part)), partClass != Nil && [part isKindOfClass:partClass], [contacts isKindOfClass:NSArray.class], (unsigned long)([contacts isKindOfClass:NSArray.class] ? contacts.count : 0), MFQQDisplayDispatchMatches(controller, partSelector, [capabilities implementationForCapability:MFQQDisplayCapabilityListPart]), MFQQDisplayDispatchMatches(part, rawSelector, [capabilities implementationForCapability:MFQQDisplayCapabilitySessionRawData]));
-        [self invalidateQQLiveDisplayInventory];
+        [self.runtime invalidateQQLiveDisplayInventory];
         return NO;
     }
 
@@ -585,7 +584,7 @@
     for (NSDictionary *row in rows) {
         MFQQLiveDisplayNativeKey *key = row[@"key"];
         NSData *pseudonym = MFQQStableSessionPseudonym(
-            self.qqPseudonymKeyMaterial.key, key.chatType, key.peerUID, key.peerUIN);
+            self.runtime.qqPseudonymKeyMaterial.key, key.chatType, key.peerUID, key.peerUIN);
         if (counts[key].unsignedIntegerValue != 1 || pseudonym.length != 32) {
             duplicateRejected = counts[key].unsignedIntegerValue != 1;
             pseudonymRejected = pseudonym.length != 32;
@@ -596,15 +595,15 @@
         pseudonymsByNativeKey[key] = pseudonym;
     }
     if (!projectionComplete ||
-        ![self.qqLiveClientRegistry replaceCurrentNativeSessionKeys:currentNativeKeys]) {
-        NSLog(@"[MeiFlow] qq-live-display event=inventory-unavailable stage=identity-projection rawCount=%lu normal=%lu special=%lu invalid=%lu firstInvalidChatType=%d firstInvalidUIDLength=%lu peerGetter=%d typeGetter=%d positiveUIN=%d duplicateRejected=%d pseudonymRejected=%d keyReady=%d projectionComplete=%d registryPresent=%d identityLogged=0", (unsigned long)contacts.count, (unsigned long)rows.count, (unsigned long)specialCount, (unsigned long)invalidCount, firstInvalidChatType, (unsigned long)firstInvalidUIDLength, firstInvalidPeerKnown, firstInvalidTypeKnown, firstInvalidPositiveUIN, duplicateRejected, pseudonymRejected, self.qqPseudonymKeyMaterial.key.length == 32, projectionComplete, self.qqLiveClientRegistry != nil);
-        [self invalidateQQLiveDisplayInventory];
+        ![self.runtime.qqLiveClientRegistry replaceCurrentNativeSessionKeys:currentNativeKeys]) {
+        NSLog(@"[MeiFlow] qq-live-display event=inventory-unavailable stage=identity-projection rawCount=%lu normal=%lu special=%lu invalid=%lu firstInvalidChatType=%d firstInvalidUIDLength=%lu peerGetter=%d typeGetter=%d positiveUIN=%d duplicateRejected=%d pseudonymRejected=%d keyReady=%d projectionComplete=%d registryPresent=%d identityLogged=0", (unsigned long)contacts.count, (unsigned long)rows.count, (unsigned long)specialCount, (unsigned long)invalidCount, firstInvalidChatType, (unsigned long)firstInvalidUIDLength, firstInvalidPeerKnown, firstInvalidTypeKnown, firstInvalidPositiveUIN, duplicateRejected, pseudonymRejected, self.runtime.qqPseudonymKeyMaterial.key.length == 32, projectionComplete, self.runtime.qqLiveClientRegistry != nil);
+        [self.runtime invalidateQQLiveDisplayInventory];
         return NO;
     }
-    self.qqDisplayInventoryRevision += 1;
-    uint64_t inventoryRevision = self.qqDisplayInventoryRevision;
-    self.qqLiveInventoryAvailable = YES;
-    [self.sessionsByHandle removeAllObjects];
+    self.runtime.qqDisplayInventoryRevision += 1;
+    uint64_t inventoryRevision = self.runtime.qqDisplayInventoryRevision;
+    self.runtime.qqLiveInventoryAvailable = YES;
+    [self.runtime.sessionsByHandle removeAllObjects];
 
     NSMutableSet<NSString *> *currentRecordIDs = [NSMutableSet set];
     NSUInteger nativeIndex = 0;
@@ -638,21 +637,21 @@
             pseudonymUnavailableCount += 1;
             continue;
         }
-        NSString *clientRecordID = [self.qqLiveClientRegistry
+        NSString *clientRecordID = [self.runtime.qqLiveClientRegistry
             clientRecordIDForNativeSessionKey:key createIfMissing:NO];
         if (clientRecordID.length == 0) {
             continue;
         }
         [currentRecordIDs addObject:clientRecordID];
         MFPlatformQuickReplySession *session =
-            self.sessionsByIdentity[clientRecordID];
+            self.runtime.sessionsByIdentity[clientRecordID];
         if (session == nil) {
             session = [MFPlatformQuickReplySession new];
             session.identity = clientRecordID;
             session.clientRecordID = clientRecordID;
             session.nickname = @"";
             session.avatarIsPlaceholder = YES;
-            self.sessionsByIdentity[clientRecordID] = session;
+            self.runtime.sessionsByIdentity[clientRecordID] = session;
         }
         id nickname = MFQQDisplayInvokeObjectGetter(
             contact, contactClass, peerNameSelector, peerNameImplementation);
@@ -675,12 +674,12 @@
         }
         NSData *notificationPseudonym =
             MFQQNotificationPeerUINPseudonym(
-                self.qqPseudonymKeyMaterial.key,
+                self.runtime.qqPseudonymKeyMaterial.key,
                 (uint64_t)key.peerUIN);
         NSString *notificationPseudonymCandidate =
             MFNotificationPseudonymCandidateString(
                 MFQuickReplyPlatformQQ,
-                self.qqPseudonymKeyMaterial.keyID,
+                self.runtime.qqPseudonymKeyMaterial.keyID,
                 notificationPseudonym);
         if (notificationPseudonymCandidate.length > 0) {
             [identityCandidates addObject:notificationPseudonymCandidate];
@@ -738,36 +737,36 @@
         unreadKnownCount += unreadKnown;
     }
 
-    for (NSString *recordID in self.sessionsByIdentity.allKeys.copy) {
+    for (NSString *recordID in self.runtime.sessionsByIdentity.allKeys.copy) {
         if (![currentRecordIDs containsObject:recordID]) {
             MFPlatformQuickReplySession *removed =
-                self.sessionsByIdentity[recordID];
+                self.runtime.sessionsByIdentity[recordID];
             if (removed.opaqueHandle.length > 0) {
-                [self.sessionsByHandle removeObjectForKey:
+                [self.runtime.sessionsByHandle removeObjectForKey:
                     removed.opaqueHandle];
             }
-            [self.sessionsByIdentity removeObjectForKey:recordID];
+            [self.runtime.sessionsByIdentity removeObjectForKey:recordID];
         }
     }
-    self.latestQQRecentController = controller;
+    self.runtime.latestQQRecentController = controller;
     MFVerboseLog(@"[MeiFlow] qq-live-display event=qq-live-inventory input=%lu normal=%lu unique=%lu invalid=%lu special=%lu duplicate=%lu pseudonymUnavailable=%lu pseudonymReady=%d realAvatarReady=%lu unreadKnown=%lu revision=%llu rowTopologyRead=0 indexMapRead=0 activationRequired=0 keyValueLogged=0 keyIDLogged=0 stablePseudonymLogged=0 identityLogged=0 pathLogged=0 avatarBytesLogged=0",
           (unsigned long)contacts.count, (unsigned long)rows.count,
           (unsigned long)currentRecordIDs.count,
           (unsigned long)invalidCount, (unsigned long)specialCount,
           (unsigned long)duplicateCount,
           (unsigned long)pseudonymUnavailableCount,
-          self.qqPseudonymKeyMaterial.key.length == 32,
+          self.runtime.qqPseudonymKeyMaterial.key.length == 32,
           (unsigned long)realAvatarReady,
           (unsigned long)unreadKnownCount,
           (unsigned long long)inventoryRevision);
-    [self publishQQLiveDisplaySessions];
+    [self.runtime publishQQLiveDisplaySessions];
     [self scheduleQQProductionAvatarLoadsIfPossible];
     return YES;
 }
 
 - (void)refreshQQInventoryFromController:(UIViewController *)controller
                                  attempt:(NSUInteger)attempt {
-    if (controller == nil || controller != self.latestQQRecentController ||
+    if (controller == nil || controller != self.runtime.latestQQRecentController ||
         controller.viewIfLoaded.window == nil) {
         return;
     }
@@ -797,9 +796,9 @@
     }
     UICollectionViewCell *cell =
         [collectionView cellForItemAtIndexPath:indexPath];
-    self.pendingAvatarData = MFObservedAvatarDataFromView(cell, @"qq");
-    self.pendingQQContact = nil;
-    UIViewController *controller = self.latestQQRecentController;
+    self.runtime.pendingAvatarData = MFObservedAvatarDataFromView(cell, @"qq");
+    self.runtime.pendingQQContact = nil;
+    UIViewController *controller = self.runtime.latestQQRecentController;
     id part = nil;
     NSArray *contacts = nil;
     NSDictionary *indexMap = nil;
@@ -819,19 +818,19 @@
             if (![candidate isEqual:indexPath]) {
                 continue;
             }
-            if (self.pendingQQContact != nil) {
-                self.pendingQQContact = nil;
+            if (self.runtime.pendingQQContact != nil) {
+                self.runtime.pendingQQContact = nil;
                 break;
             }
-            self.pendingQQContact = contact;
+            self.runtime.pendingQQContact = contact;
         }
     }
     MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-list-selection-observed section=%ld row=%ld cellClass=%@ avatarDataPresent=%d contactResolved=%d observerOnly=1 navigationMutated=0 identityLogged=0 avatarBytesLogged=0",
           (long)indexPath.section,
           (long)indexPath.item,
           cell == nil ? @"" : NSStringFromClass(cell.class),
-          self.pendingAvatarData.length > 0,
-          self.pendingQQContact != nil);
+          self.runtime.pendingAvatarData.length > 0,
+          self.runtime.pendingQQContact != nil);
 }
 
 - (BOOL)observeQQAvatarListBindForView:(id)view
@@ -841,7 +840,7 @@
     NSUInteger contactMatchCount = 0;
     NSDictionary<NSString *, id> *identitySources =
         MFObservedQQAvatarIdentitySourcesForBinding(
-            self.latestQQRecentController, peerValue, chatType,
+            self.runtime.latestQQRecentController, peerValue, chatType,
             &contactMatchCount);
     NSMutableDictionary<NSString *, id> *context = [@{
         @"peerValue": peerValue ?: NSNull.null,
@@ -862,16 +861,16 @@
         (unsigned long)peerValue.length,
         (unsigned long)contactMatchCount,
         identitySources != nil];
-    if ([self.qqAvatarDiagnosticBindSignatures containsObject:signature] ||
-        self.qqAvatarDiagnosticBindCount >=
+    if ([self.runtime.qqAvatarDiagnosticBindSignatures containsObject:signature] ||
+        self.runtime.qqAvatarDiagnosticBindCount >=
             MFObservedQQAvatarDiagnosticMaximumEvents) {
         return NO;
     }
-    [self.qqAvatarDiagnosticBindSignatures addObject:signature];
-    self.qqAvatarDiagnosticBindCount += 1;
+    [self.runtime.qqAvatarDiagnosticBindSignatures addObject:signature];
+    self.runtime.qqAvatarDiagnosticBindCount += 1;
     UIImage *shownImage = MFObservedQQShownImageForView(view);
     MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-bind uniqueSequence=%lu chatType=%d peerPresent=%d peerClass=%@ peerLength=%lu contactMatchCount=%lu contactResolved=%d shownImageBefore=%d deduplicatedBySignature=1 observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
-          (unsigned long)self.qqAvatarDiagnosticBindCount,
+          (unsigned long)self.runtime.qqAvatarDiagnosticBindCount,
           chatType,
           peerValue.length > 0,
           peerClass,
@@ -934,14 +933,14 @@
     if (providerObserved && boundPeer.length > 0) {
         NSString *bindingKey = [NSString stringWithFormat:@"%d|%@",
             chatType.intValue, boundPeer];
-        self.qqObservedAvatarProvidersByBinding[bindingKey] = @{
+        self.runtime.qqObservedAvatarProvidersByBinding[bindingKey] = @{
             @"identity": identityValue,
             @"type": @(type),
             @"size": @(size),
             @"shape": @(shape)
         };
         for (MFPlatformQuickReplySession *session in
-                self.sessionsByIdentity.allValues) {
+                self.runtime.sessionsByIdentity.allValues) {
             if (!session.qqAvatarBindingKnown ||
                 session.qqAvatarChatType != chatType.intValue ||
                 ![session.qqAvatarPeerUIN isEqualToString:boundPeer]) {
@@ -955,7 +954,7 @@
             if (session.opaqueHandle.length > 0 &&
                 session.avatarIsPlaceholder) {
                 session.avatarURLsExhausted = NO;
-                [self enqueueAvatarLoadForSession:session];
+                [self.runtime enqueueAvatarLoadForSession:session];
             }
         }
     }
@@ -970,16 +969,16 @@
         matchesPeerUID, matchesPeerUIN, matchesNativeID, matchesContactID,
         matchesDiffIdentifier, (long long)type, (long long)sceneID,
         (long long)size, (long long)shape, parameterClass];
-    if ([self.qqAvatarDiagnosticLoadSignatures containsObject:signature] ||
-        self.qqAvatarDiagnosticLoadCount >=
+    if ([self.runtime.qqAvatarDiagnosticLoadSignatures containsObject:signature] ||
+        self.runtime.qqAvatarDiagnosticLoadCount >=
             MFObservedQQAvatarDiagnosticMaximumEvents) {
         return NO;
     }
-    [self.qqAvatarDiagnosticLoadSignatures addObject:signature];
-    self.qqAvatarDiagnosticLoadCount += 1;
+    [self.runtime.qqAvatarDiagnosticLoadSignatures addObject:signature];
+    self.runtime.qqAvatarDiagnosticLoadCount += 1;
     UIImage *shownImage = MFObservedQQShownImageForView(view);
     MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-avatar-native-load uniqueSequence=%lu bindingPresent=%d chatTypeKnown=%d chatType=%d identityPresent=%d identityClass=%@ identityLength=%lu identityMatchesBoundPeer=%d matchesPeerUID=%d matchesPeerUIN=%d matchesNativeID=%d matchesContactID=%d matchesDiffIdentifier=%d type=%lld sceneID=%lld size=%lld shape=%lld parameterPresent=%d parameterClass=%@ shownImageBefore=%d deduplicatedBySignature=1 observerOnly=1 forceDownloadInvoked=0 identityLogged=0 avatarBytesLogged=0",
-          (unsigned long)self.qqAvatarDiagnosticLoadCount,
+          (unsigned long)self.runtime.qqAvatarDiagnosticLoadCount,
           context != nil,
           chatType != nil,
           chatType.intValue,

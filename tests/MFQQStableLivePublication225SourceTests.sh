@@ -4,6 +4,8 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+# Audit D6: the runtime's state is declared in its private header.
+MF_RUNTIME_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime+Private.h"
 MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
 MF_LIVE_STATE="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m"
@@ -21,11 +23,11 @@ require() {
 
 require "$MF_RUNTIME" '#import "MFQQStableSessionPseudonym.h"' \
     'runtime does not import the QQ pseudonym boundary'
-require "$MF_RUNTIME" 'MFQuickReplyPseudonymKeyMaterial *qqPseudonymKeyMaterial' \
+require "$MF_RUNTIME_PRIVATE" 'MFQuickReplyPseudonymKeyMaterial *qqPseudonymKeyMaterial' \
     'runtime does not own current QQ key material'
 require "$MF_RUNTIME" 'loadOrCreateNamedInCurrentContainer:@"qq" magic:@"MFQQKEY1"' \
     'QQ does not load its App-private persistent key (record name and magic unchanged since 225)'
-require "$MF_RUNTIME" '@property (nonatomic, copy, nullable) NSData *stableSessionPseudonym' \
+require "$MF_RUNTIME_PRIVATE" '@property (nonatomic, copy, nullable) NSData *stableSessionPseudonym' \
     'session model lacks the stable/current identity split'
 require "$MF_INVENTORY" 'MFQQStableSessionPseudonym(' \
     'inventory does not derive a stable pseudonym from its validated native key'

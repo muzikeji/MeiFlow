@@ -150,7 +150,8 @@ cat "$MF_NATIVE_ACCESS" \
     "$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyHookCoordinator.m" "$MF_PROJECT_DIR/Runtime/MFPrivateABI.m" \
     "$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPlatform.m" \
     > "$MF_PRODUCTION"
-sh "$MF_TEST_DIR/materialize_local_includes.sh" "$MF_RUNTIME" \
+# Audit D6: the adapters, the runtime and its private header as one text.
+sh "$MF_TEST_DIR/materialize_runtime_text.sh" \
     >> "$MF_PRODUCTION"
 sed '/^NSArray<NSDictionary<NSString \*, id> \*> \*$/,/^}/d' \
     "$MF_PRODUCTION" > "$MF_PRODUCTION_WITHOUT_TABLE"

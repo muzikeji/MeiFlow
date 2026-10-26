@@ -6,6 +6,9 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_CONTROL="$MF_PROJECT_DIR/control"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+# Audit D6: the runtime's state is declared in its private header.
+MF_RUNTIME_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime+Private.h"
+MF_QQ_ADAPTER="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter.m"
 MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc"
 MF_LOADER="$MF_PROJECT_DIR/QuickReply/App/MFQQAvatarProductionLoader.inc"
 MF_PIPELINE="$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyAvatarPipeline.inc"
@@ -43,7 +46,7 @@ for required in \
     'parameterValuesLogged=0' \
     'identityLogged=0' \
     'avatarBytesLogged=0'; do
-    grep -Fq "$required" "$MF_RUNTIME" "$MF_INVENTORY" \
+    grep -Fq "$required" "$MF_RUNTIME" "$MF_RUNTIME_PRIVATE" "$MF_QQ_ADAPTER" "$MF_INVENTORY" \
         "$MF_LOADER" "$MF_PIPELINE" ||
         fail "production loader evidence is missing: $required"
 done

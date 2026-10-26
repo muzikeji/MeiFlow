@@ -7,7 +7,11 @@ python3 - "$MF_ROOT" "$MF_TMP/test.m" <<'PYCODE'
 from pathlib import Path
 import sys
 root,out=map(Path,sys.argv[1:]);s=(root/'QuickReply/App/MFPlatformQuickReplyRuntime.m').read_text()
-a=s.index('static UIViewController *MFObservedCurrentVisibleController(void) {');b=s.index('static BOOL MFObservedQQControllerRouteValues',a);helpers=s[a:b]
+# Audit D6: the visible-controller helper lives in the runtime's private header,
+# the chat-controller predicate stays in the runtime unit.
+priv=(root/'QuickReply/App/MFPlatformQuickReplyRuntime+Private.h').read_text()
+a=priv.index('static inline UIViewController *MFObservedCurrentVisibleController(void) {');b=priv.index('static inline UIImage *MFObservedQQShownImageForView',a);helpers=priv[a:b]
+a=s.index('static BOOL MFObservedQQChatControllerIsCurrentVisible(');b=s.index('\n}\n',a)+3;helpers+=s[a:b]
 value_probe=(root/'QuickReply/App/MFQuickReplyRuntimeValues.m').read_text()
 value_probe='\n'.join([
     value_probe[value_probe.index('BOOL MFQuickReplyIdentityComponentIsValid'):value_probe.index('BOOL MFQuickReplyAvatarImageHasVisualDetail')]
@@ -21,7 +25,7 @@ if shared.exists():
  helpers=host+common[common.index('UIViewController *MFQuickReplyCurrentVisibleController'):]+helpers
 # Before the fix the existing helper is unused by the QQ predicate. Keep the
 # baseline compilable so the behavioral assertion, not a warning, fails.
-helpers=helpers.replace('static UIViewController *MFObservedCurrentVisibleController', 'static __attribute__((unused)) UIViewController *MFObservedCurrentVisibleController')
+helpers=helpers.replace('static inline UIViewController *MFObservedCurrentVisibleController', 'static inline __attribute__((unused)) UIViewController *MFObservedCurrentVisibleController')
 a=s.index('    UINavigationController *selectedNavigation =',s.index('- (void)publishQQLiveDisplaySessions {'));b=s.index('    BOOL c2cRouteCapabilityReady =',a);predicate=s[a:b]
 a=s.index('        BOOL selected = selectedRouteKeyReady',b);b=s.index('        BOOL c2cActivationAvailable',a);predicate+=s[a:b]
 p=(root/'QuickReply/App/MFQuickReplyActivationPipeline.inc').read_text();a=p.index('- (void)completePendingActivationWithIdentity:');b=p.index('\n- (',a+2)

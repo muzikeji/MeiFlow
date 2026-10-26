@@ -19,8 +19,8 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
 // Douyin pages its own list in (it loads about 20 first). The native list
 // updates each one as it loads; only an exhausted native list removes one.
 - (void)restoreDouyinInventoryCache {
-    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.douyinPseudonymKeyMaterial;
-    NSURL *directory = [self douyinInventoryCacheDirectory];
+    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.runtime.douyinPseudonymKeyMaterial;
+    NSURL *directory = [self.runtime douyinInventoryCacheDirectory];
     if (keyMaterial == nil || directory == nil) {
         return;
     }
@@ -30,11 +30,11 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
     for (NSDictionary<NSString *, id> *item in items) {
         NSString *identity = [NSString stringWithFormat:@"douyin|%@|%@",
             item[@"conversationID"], item[@"shortID"]];
-        if (self.sessionsByIdentity[identity] != nil) {
+        if (self.runtime.sessionsByIdentity[identity] != nil) {
             continue;
         }
         NSData *avatarData = item[@"avatarData"];
-        MFPlatformQuickReplySession *session = [self upsertIdentity:identity
+        MFPlatformQuickReplySession *session = [self.runtime upsertIdentity:identity
             nickname:item[@"nickname"] avatarData:avatarData realAvatar:avatarData.length > 0];
         if (session == nil) {
             break;
@@ -55,18 +55,18 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
     NSLog(@"[MeiFlow] douyin-inventory-cache event=restored items=%lu restored=%lu fileLeavesProcess=0 identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
           (unsigned long)items.count, (unsigned long)restored);
     if (restored > 0) {
-        self.douyinLiveInventoryKnown = YES;
-        [self publishSessions];
+        self.runtime.douyinLiveInventoryKnown = YES;
+        [self.runtime publishSessions];
     }
 }
 
 // The current list as Douyin will next restore it, written off the main
 // thread at most every two seconds.
 - (void)scheduleDouyinInventoryCacheSave {
-    if (self.douyinInventoryCacheSaveScheduled) {
+    if (self.runtime.douyinInventoryCacheSaveScheduled) {
         return;
     }
-    self.douyinInventoryCacheSaveScheduled = YES;
+    self.runtime.douyinInventoryCacheSaveScheduled = YES;
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
@@ -74,19 +74,19 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
         if (strongSelf == nil) {
             return;
         }
-        strongSelf.douyinInventoryCacheSaveScheduled = NO;
+        strongSelf.runtime.douyinInventoryCacheSaveScheduled = NO;
         [strongSelf saveDouyinInventoryCacheNow];
     });
 }
 
 - (void)saveDouyinInventoryCacheNow {
-    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.douyinPseudonymKeyMaterial;
-    NSURL *directory = [self douyinInventoryCacheDirectory];
+    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.runtime.douyinPseudonymKeyMaterial;
+    NSURL *directory = [self.runtime douyinInventoryCacheDirectory];
     if (keyMaterial == nil || directory == nil) {
         return;
     }
     NSArray<MFPlatformQuickReplySession *> *sessions =
-        [self.sessionsByIdentity.allValues sortedArrayUsingComparator:^NSComparisonResult(
+        [self.runtime.sessionsByIdentity.allValues sortedArrayUsingComparator:^NSComparisonResult(
             MFPlatformQuickReplySession *left, MFPlatformQuickReplySession *right) {
         if (left.nativeOrder != right.nativeOrder) {
             return left.nativeOrder < right.nativeOrder ? NSOrderedAscending : NSOrderedDescending;
@@ -127,7 +127,7 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
 }
 
 - (BOOL)installDouyinNotificationIdentityHandler {
-    if (self.platform != MFQuickReplyPlatformDouyin) {
+    if (self.runtime.platform != MFQuickReplyPlatformDouyin) {
         return NO;
     }
     __weak typeof(self) weakSelf = self;
@@ -139,14 +139,14 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
                 completion) {
             typeof(self) strongSelf = weakSelf;
             if (strongSelf == nil ||
-                !strongSelf.liveDisplayHasCompletedPublication) {
+                !strongSelf.runtime.liveDisplayHasCompletedPublication) {
                 completion(nil, @"not-ready");
                 return;
             }
             NSMutableArray<NSDictionary<NSString *, id> *> *records =
                 [NSMutableArray array];
             for (MFPlatformQuickReplySession *session in
-                    strongSelf.sessionsByIdentity.allValues) {
+                    strongSelf.runtime.sessionsByIdentity.allValues) {
                 if (session.clientRecordID.length != 36 ||
                     session.opaqueHandle.length == 0 ||
                     session.notificationIdentityCandidates.count == 0) {
@@ -160,7 +160,7 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
             NSString *reason = nil;
             NSString *recordID = MFNotificationIdentityResolveUniqueClientRecordID(
                 challengeKey, candidateTokens, records,
-                strongSelf.bundleIdentifier, &reason);
+                strongSelf.runtime.bundleIdentifier, &reason);
             NSLog(@"[MeiFlow] douyin-notification-identity event=resolution-result currentRecords=%lu challengeTokens=%lu resolverMatched=%d reason=%@ candidateValuesLogged=0 identityLogged=0 recordIDLogged=0 tokenLogged=0",
                   (unsigned long)records.count,
                   (unsigned long)candidateTokens.count,
@@ -170,21 +170,21 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
 }
 
 - (void)publishDouyinLiveDisplaySessions {
-    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.douyinPseudonymKeyMaterial;
+    MFQuickReplyPseudonymKeyMaterial *keyMaterial = self.runtime.douyinPseudonymKeyMaterial;
     if (keyMaterial.key.length != 32 ||
         [[NSUUID alloc] initWithUUIDString:keyMaterial.keyID] == nil) {
         NSLog(@"[MeiFlow] douyin-live-display event=publish-rejected reason=pseudonym-key-unavailable keyValueLogged=0 keyIDLogged=0 identityLogged=0 avatarBytesLogged=0");
         return;
     }
-    if (self.publishInFlight || self.unreadDeltaInFlight) {
-        self.publishPending = YES;
+    if (self.runtime.publishInFlight || self.runtime.unreadDeltaInFlight) {
+        self.runtime.publishPending = YES;
         return;
     }
-    if (!self.douyinLiveInventoryKnown) {
+    if (!self.runtime.douyinLiveInventoryKnown) {
         return;
     }
     NSArray<MFPlatformQuickReplySession *> *sessions =
-        [self.sessionsByIdentity.allValues
+        [self.runtime.sessionsByIdentity.allValues
             sortedArrayUsingComparator:^NSComparisonResult(
                 MFPlatformQuickReplySession *left,
                 MFPlatformQuickReplySession *right) {
@@ -232,7 +232,7 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
             @"avatarData": session.avatarIsPlaceholder ? [NSData data] :
                 (session.avatarData ?: [NSData data]),
             @"nickname": session.nickname ?: @"",
-            @"selected": @([session.identity isEqualToString:self.selectedIdentity]),
+            @"selected": @([session.identity isEqualToString:self.runtime.selectedIdentity]),
             @"hasUnread": session.unreadStateKnown && session.hasUnread ? @YES : @NO,
             @"activationAvailable": @(activationAvailable)
         }];
@@ -242,12 +242,12 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
     NSUInteger submittedItemCount = items.count;
     NSArray<MFPlatformQuickReplySession *> *publishedSessions = submittedSessions.allValues;
     __weak typeof(self) weakSelf = self;
-    [self submitLiveDisplayItems:items
+    [self.runtime submitLiveDisplayItems:items
                         sessions:submittedSessions
                   pseudonymKeyID:pseudonymKeyID
               inventoryAvailable:YES
                     stillCurrent:^BOOL {
-        return [weakSelf.douyinPseudonymKeyMaterial.keyID isEqualToString:pseudonymKeyID];
+        return [weakSelf.runtime.douyinPseudonymKeyMaterial.keyID isEqualToString:pseudonymKeyID];
     }
              sessionStillCurrent:nil
                        onCurrent:^{

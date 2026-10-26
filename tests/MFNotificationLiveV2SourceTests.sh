@@ -9,6 +9,8 @@ MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationL
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
 MF_TRANSPORT_HEADER="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.h"
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+# Audit D6: the runtime's state is declared in its private header.
+MF_RUNTIME_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime+Private.h"
 MF_QQ_INVENTORY="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc"
 MF_WECHAT="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatLiveDisplayProducer.m"
 MF_DOUYIN="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter.inc"
@@ -47,7 +49,7 @@ require "$MF_TRANSPORT" '@"notification-lookup"' \
     'transport has no authenticated notification lookup command phase'
 require "$MF_TRANSPORT" 'currentOpaqueHandleForClientRecordID:' \
     'lookup response is not rebound through the current live-state mapping'
-require "$MF_RUNTIME" 'notificationIdentityCandidates' \
+require "$MF_RUNTIME_PRIVATE" 'notificationIdentityCandidates' \
     'QQ does not expose current process-local identity candidates to its resolver'
 require "$MF_QQ_INVENTORY" '@"identityCandidates"' \
     'QQ current resolver does not build value-only identity candidate records'

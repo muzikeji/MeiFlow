@@ -7,9 +7,8 @@ MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/App/MFGlobalDockActivationCoordinator
 MF_WECHAT="$MF_PROJECT_DIR/QuickReply/WeChat/MFWeChatSourceRelativeRouter.m"
 MF_PLATFORM=$(mktemp /private/tmp/mf-platform-global-dock.XXXXXX)
 trap 'rm -f "$MF_PLATFORM"' EXIT HUP INT TERM
-sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m" \
-    > "$MF_PLATFORM"
+# Audit D6: the adapters, the runtime and its private header as one text.
+sh "$MF_TEST_DIR/materialize_runtime_text.sh" > "$MF_PLATFORM"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
 MF_HEADER="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.h"
 MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"

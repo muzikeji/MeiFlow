@@ -4,6 +4,8 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+# Audit D6: the runtime's state is declared in its private header.
+MF_RUNTIME_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime+Private.h"
 MF_HOOK="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyHookCoordinator.m"
 MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
@@ -54,11 +56,11 @@ require "$MF_LIVE_SLICE" 'MFQQLiveDisplayNativeKey' \
 require "$MF_LIVE_SLICE" 'activationRequired=0' \
     'QQ display is still coupled to activation'
 require "$MF_LIVE_SLICE" \
-    'MFQQDisplayCapabilityRegistry *capabilities = self.qqDisplayCapabilities;' \
+    'MFQQDisplayCapabilityRegistry *capabilities = self.runtime.qqDisplayCapabilities;' \
     'QQ live inventory re-resolves an already frozen registry'
-require "$MF_RUNTIME" 'qqLiveRefreshBatchSequence' \
+require "$MF_RUNTIME_PRIVATE" 'qqLiveRefreshBatchSequence' \
     'QQ live refresh lacks a batch identity'
-require "$MF_RUNTIME" 'qqLiveRefreshDirtySequence' \
+require "$MF_RUNTIME_PRIVATE" 'qqLiveRefreshDirtySequence' \
     'QQ live refresh lacks a trailing dirty sequence'
 require "$MF_RUNTIME" 'MFObservedQQLiveRefreshMaximumLatency' \
     'QQ continuous avatar events lack a maximum-latency debounce bound'

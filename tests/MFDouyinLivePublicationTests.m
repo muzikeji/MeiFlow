@@ -2,6 +2,7 @@
 // MFDouyinQuickReplyAdapter+Live.inc and the shared live publication (434)
 // with a stand-in transport.
 #import <Foundation/Foundation.h>
+#import "MFQuickReplyRuntimeStub.h"
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 
 #import "../QuickReply/App/MFDouyinInventoryCache.h"
@@ -65,6 +66,7 @@ static MFPlatformQuickReplyClientNotificationIdentityHandler MFHandler;
 - (void)restoreDouyinInventoryCache;
 - (void)saveDouyinInventoryCacheNow;
 @end
+MF_RUNTIME_SELF_STUB(Probe)
 @implementation Probe
 - (void)rememberServerHandleMappings:(NSArray *)mappings { self.rememberedMappings = mappings; }
 - (NSURL *)douyinInventoryCacheDirectory { return self.cacheDirectory; }

@@ -13,9 +13,9 @@ s=open(sys.argv[1]).read()
 a=s.index('- (BOOL)commitDouyinAuthoritativeEmptyIfPossibleForKnownEmptyDictionary:')
 body=s[a:s.index('\n- (',a+2)]
 assert 'clearLegacyPublicationForCurrentGenerationWithCompletion' not in body
-clear=body.index('[self.sessionsByIdentity removeAllObjects];')
-known=body.index('self.douyinLiveInventoryKnown = YES;')
-publish=body.index('[self publishSessions];')
+clear=body.index('[self.runtime.sessionsByIdentity removeAllObjects];')
+known=body.index('self.runtime.douyinLiveInventoryKnown = YES;')
+publish=body.index('[self.runtime publishSessions];')
 assert clear < known < publish
 PY
 contains "$ADAPTER" 'authoritative-empty' \

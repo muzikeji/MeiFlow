@@ -4,7 +4,10 @@ set -eu
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+# Audit D6: the runtime's state is declared in its private header.
+MF_RUNTIME_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime+Private.h"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter.inc"
+MF_LIVE="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter+Live.inc"
 MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
 MF_LIVE_STATE="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m"
 
@@ -24,9 +27,9 @@ for file in "$MF_RUNTIME" "$MF_ADAPTER" "$MF_TRANSPORT"; do
     [ -s "$file" ] || fail "required source is missing: $file"
 done
 
-require "$MF_RUNTIME" 'douyinCurrentPrefixPublished' \
+require "$MF_RUNTIME_PRIVATE" 'douyinCurrentPrefixPublished' \
     'the process has no one-shot current-prefix state'
-require "$MF_RUNTIME" 'publishDouyinCurrentPrefixIfPossibleFromBaseController:' \
+require "$MF_ADAPTER" 'publishDouyinCurrentPrefixIfPossibleFromBaseController:' \
     'the runtime does not declare the current-prefix publisher'
 
 require "$MF_ADAPTER" 'phase=current-prefix' \
@@ -95,7 +98,7 @@ fi
 
 require "$MF_RUNTIME" 'if (self.publishInFlight)' \
     'prefix/final publication lost the shared single-flight guard'
-require "$MF_RUNTIME" 'self.publishPending = YES;' \
+require "$MF_LIVE" 'self.runtime.publishPending = YES;' \
     'prefix/final overlap no longer retains the latest publication'
 # Douyin publishes live-v2 (425); the record Store path is gone (429).
 require "$MF_LIVE_STATE" '@"rebindComplete": @(inventoryAvailable)' \

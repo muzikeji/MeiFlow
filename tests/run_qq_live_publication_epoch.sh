@@ -22,7 +22,7 @@ for needed in (
 ):
     assert needed in qq, needed
 douyin = (root / 'QuickReply/App/MFDouyinQuickReplyAdapter+Live.inc').read_text()
-assert douyin.count('[self submitLiveDisplayItems:items') == 1
+assert douyin.count('[self.runtime submitLiveDisplayItems:items') == 1  # audit D6: the Douyin adapter publishes through the runtime
 for path in ('QuickReply/App/MFPlatformQuickReplyRuntime.m', 'QuickReply/App/MFDouyinQuickReplyAdapter+Live.inc'):
     assert 'publishLiveDisplayItems:' not in (root / path).read_text(), path + ' must publish through the shared method'
 print('PASS QQ and Douyin publish through the shared live publication')

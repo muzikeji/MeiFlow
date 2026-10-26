@@ -83,7 +83,7 @@
     self.unreadDiagnosticScheduled = NO;
 
     if ([self.platformIdentifier isEqualToString:@"qq"]) {
-        BOOL refreshed = [self refreshQQLiveDisplayInventoryFromController:
+        BOOL refreshed = [self.qqAdapter refreshQQLiveDisplayInventoryFromController:
             self.latestQQRecentController];
         MFVerboseLog(@"[MeiFlow] qq-live-display event=event-refresh source=%@ sourceEvents=%lu refreshed=%d fullReplacement=1 unreadDeltaPublished=0 identityLogged=0",
               source, (unsigned long)sourceEventCount, refreshed);
@@ -121,7 +121,7 @@
                 continue;
             }
             eligibleModelCount += 1;
-            NSDictionary *values = [self douyinIdentityValuesFromModel:model];
+            NSDictionary *values = [self.douyinAdapter douyinIdentityValuesFromModel:model];
             NSString *identity = values == nil ? nil :
                 [NSString stringWithFormat:@"douyin|%@|%@",
                     values[@"conversationID"], values[@"shortID"]];

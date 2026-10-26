@@ -73,7 +73,7 @@ output.write_text(generated)
 PYCODE
 
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
-    -I "$MF_ROOT/QuickReply/Shared" -I "$MF_ROOT/QuickReply/SpringBoard" -I "$MF_ROOT/QuickReply/WeChat" -I "$MF_ROOT/QuickReply/App" -I "$MF_ROOT/QuickReply/Extension" \
+    -I "$MF_ROOT/tests/fixtures" -I "$MF_ROOT/QuickReply/Shared" -I "$MF_ROOT/QuickReply/SpringBoard" -I "$MF_ROOT/QuickReply/WeChat" -I "$MF_ROOT/QuickReply/App" -I "$MF_ROOT/QuickReply/Extension" \
     "$MF_TMP/test.m" \
     "$MF_ROOT/QuickReply/App/MFDouyinInventoryRefreshPolicy.c" \
     -o "$MF_TMP/test"

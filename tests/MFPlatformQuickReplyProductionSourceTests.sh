@@ -14,9 +14,8 @@ trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE" "$MF_TRANSPORT_MUTATION"' EXIT HUP INT T
 cat "$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyRuntimeValues.m" \
     "$MF_PROJECT_DIR/QuickReply/App/MFPlatformObservedABIContracts.m" \
     "$MF_PROJECT_DIR/QuickReply/App/MFPlatformNativeAccess.m" > "$MF_ADAPTER"
-sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m" \
-    >> "$MF_ADAPTER"
+# Audit D6: the adapters, the runtime and its private header as one text.
+sh "$MF_TEST_DIR/materialize_runtime_text.sh" >> "$MF_ADAPTER"
 cat "$MF_HOOK_COORDINATOR" >> "$MF_ADAPTER"
 MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
 MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
@@ -384,7 +383,7 @@ awk '
 }
 awk '
     /- \(void\)hookCoordinator:\(id\)coordinator/ { inMethod = 1 }
-    inMethod && /\[self observeControllerDidAppear:controller\]/ { runtime = NR }
+    inMethod && /\[self\.douyinAdapter observeControllerDidAppear:controller\]/ { runtime = NR }
     inMethod && /observeViewControllerDidAppear:controller/ { passive = NR }
     inMethod && /^}/ && runtime > 0 { exit !(passive > runtime) }
     END { exit !(runtime > 0 && passive > runtime) }
@@ -679,9 +678,9 @@ require "$MF_ADAPTER" 'MFObservedDouyinLoadSessionsOffset = 517997384' \
     'Douyin one-shot native session load ABI is not pinned'
 require "$MF_ADAPTER" 'MFObservedDouyinDidLoadAllOffset = 518020480' \
     'Douyin native load completion event is not pinned'
-require "$MF_ADAPTER" '!self.douyinLoadSessionsInvoked' \
+require "$MF_ADAPTER" '!self.runtime.douyinLoadSessionsInvoked' \
     'Douyin native session load is not process-bounded to one invocation'
-require "$MF_ADAPTER" 'self.douyinLoadSessionsInvoked = YES;' \
+require "$MF_ADAPTER" 'self.runtime.douyinLoadSessionsInvoked = YES;' \
     'Douyin one-shot gate is not committed before native invocation'
 require "$MF_ADAPTER" 'event=douyin-native-load-completed' \
     'Douyin native load completion cannot refresh the homepage seed'
@@ -989,12 +988,12 @@ require "$MF_ADAPTER" 'session.nativeOrder = (NSUInteger)indexPath.row;' \
     'Douyin visible native list cannot refresh the initial homepage order'
 require "$MF_ADAPTER" 'event=douyin-visible-selection-reconciled' \
     'Douyin selected ring is not reconciled with the current visible surface'
-require "$MF_ADAPTER" 'strongSelf.selectedIdentity = visibleIdentity;' \
+require "$MF_ADAPTER" 'strongSelf.runtime.selectedIdentity = visibleIdentity;' \
     'Douyin selected ring cannot clear when the chat surface disappears'
 # Opening counts were never used for ordering and are gone (429).
 reject "$MF_ADAPTER" 'activationCount' \
     'platform runtime still counts conversation opens'
-require "$MF_ADAPTER" 'if (![self.selectedIdentity isEqualToString:identity] ||' \
+require "$MF_ADAPTER" 'if (![self.runtime.selectedIdentity isEqualToString:identity] ||' \
     'Douyin conversation observation must compare the current selected identity'
 require "$MF_ADAPTER" 'observedSession.unreadPublicationDirty)' \
     'Douyin selected conversation must also publish a newly observed read state'
@@ -1059,7 +1058,7 @@ if grep -Fq 'douyin-headless-pagination' "$MF_ADAPTER" ||
     echo 'MFPlatform QuickReply production source test failed: superseded Douyin 93 diagnostic remains active' >&2
     exit 1
 fi
-require "$MF_ADAPTER" 'self.pendingAvatarData = MFObservedDouyinAvatarDataFromExactCell(cell);' \
+require "$MF_ADAPTER" 'self.runtime.pendingAvatarData = MFObservedDouyinAvatarDataFromExactCell(cell);' \
     'manual Douyin list selection does not use the exact avatar container'
 if grep -Fq 'MFObservedAvatarDataFromView(cell, @"douyin")' "$MF_ADAPTER"; then
     echo 'MFPlatform QuickReply production source test failed: generic Douyin cell image scanning still precedes the native provider' >&2
