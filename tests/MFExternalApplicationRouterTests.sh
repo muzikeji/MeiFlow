@@ -62,15 +62,20 @@ static void Original(id obj,SEL sel,id request,id options,id settings,id origin,
  assert(NSThread.currentThread.threadDictionary[MFExternalDiagnosticScope]);
  if(throwOriginal)[NSException raise:@"test-original" format:@"unchanged"];
 }
+// Audit R5: the three open routes reach the router through the Workspace open hub's subscriber; the test drives the subscriber the way the hub does.
+static void TestOpen(void){
+ SEL none=NULL; // a hook called without a selector logs route=test, as before
+ [[MFExternalApplicationRouterSubscriber new] workspaceOpenRoute:@"generic" selector:none receiver:expected[0] request:expected[1] options:expected[2] activationSettings:expected[3] origin:expected[4] result:expected[5] next:^{Original(expected[0],NULL,expected[1],expected[2],expected[3],expected[4],expected[5]);}];
+}
 int main(void){@autoreleasepool{
- logs=[NSMutableArray new];MFExternalOriginal=Original;
+ logs=[NSMutableArray new];MFExternalRouteValid[0]=YES;
  assert([MFExternalBundle(@"com.example.receiver")isEqual:@"com.example.receiver"]);
  assert([MFExternalBundle(@"https://example.com/secret")length]==0);
  Application *target=[Application new];target.bundleIdentifier=@"target";
  NSDictionary *options=@{@"__PayloadURL":[NSURL URLWithString:@"https://example.com/private-file?secret=private-token"],@"__PayloadOptions":@{@"UIApplicationLaunchOptionsSourceApplicationKey":@"source",@"secret":@"private-token"},@"__Actions":@[[NSObject new]]};
  expected[0]=[NSObject new];expected[1]=target;expected[2]=options;expected[3]=[NSObject new];expected[4]=[NSObject new];expected[5]=[NSObject new];
  NSDictionary *prior=@{@"previous":@YES};NSThread.currentThread.threadDictionary[MFExternalDiagnosticScope]=prior;
- MFExternalOpen(expected[0],NULL,target,options,expected[3],expected[4],expected[5]);assert(calls==1&&NSThread.currentThread.threadDictionary[MFExternalDiagnosticScope]==prior);
+ TestOpen();assert(calls==1&&NSThread.currentThread.threadDictionary[MFExternalDiagnosticScope]==prior);
  Entity *entity=[Entity new];entity.application=target;
  Transition *context=[Transition new];context.activatingEntity=entity;
  NSThread.currentThread.threadDictionary[MFExternalDiagnosticScope]=@{@"token":@"parent",@"target":@"target"};
@@ -80,7 +85,7 @@ int main(void){@autoreleasepool{
  NSDictionary *nested=MFExternalScope(@{@"token":@"child",@"target":@"target"});
  assert([nested[@"parentToken"]isEqual:@"parent"]&&[nested[@"rootToken"]isEqual:@"root"]);
  NSThread.currentThread.threadDictionary[MFExternalDiagnosticScope]=prior;
- throwOriginal=YES;BOOL raised=NO;@try{MFExternalOpen(expected[0],NULL,target,options,expected[3],expected[4],expected[5]);}@catch(NSException*e){raised=[e.name isEqual:@"test-original"];}assert(raised&&calls==2&&NSThread.currentThread.threadDictionary[MFExternalDiagnosticScope]==prior);
+ throwOriginal=YES;BOOL raised=NO;@try{TestOpen();}@catch(NSException*e){raised=[e.name isEqual:@"test-original"];}assert(raised&&calls==2&&NSThread.currentThread.threadDictionary[MFExternalDiagnosticScope]==prior);
  throwOriginal=NO;SourceRouter *router=[SourceRouter new];router.scoped=[NSObject new];
  id originalSettings=expected[3];expected[3]=router.scoped;
  [MFExternalApplicationRouter setNativeRouter:(id)router];MFUserActionOriginal=Original;
@@ -92,5 +97,5 @@ int main(void){@autoreleasepool{
  puts("PASS universal external request probe preserves every original object, callback, nesting and exception; payload/URL values omitted");
 }}
 EOF
-cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" -I "$MF_TMP" "$MF_TMP/test.m" "$MF_ROOT/Runtime/MFNativeApplicationRouter.m" "$MF_ROOT/Runtime/MFPrivateABI.m" -o "$MF_TMP/test"
+cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" -I "$MF_TMP" "$MF_TMP/test.m" "$MF_ROOT/Runtime/MFNativeApplicationRouter.m" "$MF_ROOT/Runtime/MFPrivateABI.m" "$MF_ROOT/Runtime/MFWorkspaceOpenHub.m" -o "$MF_TMP/test"
 "$MF_TMP/test"

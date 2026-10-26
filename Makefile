@@ -37,7 +37,8 @@ MF_RUNTIME_FILES = \
 	Runtime/MFLauncherOrbImageStore.m \
 	Runtime/MFLiveObjects.m \
 	Runtime/MFNativeApplicationRouter.m \
-	Runtime/MFExternalApplicationRouter.m
+	Runtime/MFExternalApplicationRouter.m \
+	Runtime/MFWorkspaceOpenHub.m
 
 MF_BARRAGE_FILES = \
 	Barrage/MFAppRegistry.m \

@@ -1,14 +1,12 @@
 #import "MFExternalApplicationRouter.h"
 #import "MFPrivateABI.h"
+#import "MFWorkspaceOpenHub.h"
 #import "MFContentLayout.h"
 #import "MFVerboseLogging.h"
 #import <objc/runtime.h>
 #import <substrate.h>
 
 static NSString * const MFExternalDiagnosticScope=@"com.xcode.meiflow.external-diagnostic-scope";
-static void (*MFExternalOriginal)(id,SEL,id,id,id,id,id);
-static void (*MFTrustedOriginal)(id,SEL,id,id,id,id,id);
-static void (*MFUntrustedOriginal)(id,SEL,id,id,id,id,id);
 static void (*MFUserActionOriginal)(id,SEL,id,id,id,id,id);
 static void (*MFURLCoreOriginal)(id,SEL,id,id,BOOL,id,id,id);
 static void (*MFBackgroundOriginal)(id,SEL,BOOL);
@@ -37,7 +35,10 @@ static NSDictionary *MFExternalScope(NSDictionary *fields) {
     scope[@"rootToken"]=parent[@"rootToken"] ?: parent[@"token"] ?: fields[@"token"];
     return scope;
 }
-static void MFExternalOpenWithOriginal(id self,SEL sel,id request,id options,id settings,id origin,id result,void (*original)(id,SEL,id,id,id,id,id),BOOL settingsScoped) {
+// The diagnostic scope around a Workspace open: `invoke` runs the native route (the
+// hub's continuation for the three open routes, the captured original for the user-action one).
+static void MFExternalOpenScoped(id self,SEL sel,id request,id options,id settings,id origin,id result,void (^invoke)(void),BOOL settingsScoped) {
+    (void)self;(void)settings;(void)result;
     id raw=[options isKindOfClass:NSDictionary.class]?options:MFContentLayoutObject(options,@"dictionary");
     NSDictionary *dictionary=[raw isKindOfClass:NSDictionary.class]?raw:@{};
     id payload=dictionary[@"__PayloadOptions"];if(![payload isKindOfClass:NSDictionary.class])payload=@{};
@@ -57,15 +58,25 @@ static void MFExternalOpenWithOriginal(id self,SEL sel,id request,id options,id 
         @"mainThread":@(NSThread.isMainThread),@"resultPreserved":@YES,@"argumentsMutated":@(settingsScoped),@"activationSettingsCopied":@(settingsScoped)});
     MFExternalLog(@"request",scope);
     NSMutableDictionary *thread=NSThread.currentThread.threadDictionary;id previous=thread[MFExternalDiagnosticScope];thread[MFExternalDiagnosticScope]=scope;
-    @try {original(self,sel,request,options,settings,origin,result);}
+    @try {invoke();}
     @finally {if(previous)thread[MFExternalDiagnosticScope]=previous;else[thread removeObjectForKey:MFExternalDiagnosticScope];}
 }
-static void MFExternalOpen(id self,SEL sel,id request,id options,id settings,id origin,id result){MFExternalOpenWithOriginal(self,sel,request,options,settings,origin,result,MFExternalOriginal,NO);}
-static void MFExternalTrusted(id self,SEL sel,id request,id options,id settings,id origin,id result){MFExternalOpenWithOriginal(self,sel,request,options,settings,origin,result,MFTrustedOriginal,NO);}
-static void MFExternalUntrusted(id self,SEL sel,id request,id options,id settings,id origin,id result){MFExternalOpenWithOriginal(self,sel,request,options,settings,origin,result,MFUntrustedOriginal,NO);}
+// The three open routes come through the Workspace open hub (audit R5): the router
+// is one subscriber, the SmallWindow route observer another; the user-action route
+// stays the router's own hook.
+static BOOL MFExternalRouteValid[3];
+@interface MFExternalApplicationRouterSubscriber : NSObject <MFWorkspaceOpenSubscriber>
+@end
+@implementation MFExternalApplicationRouterSubscriber
+- (void)workspaceOpenRoute:(NSString *)route selector:(SEL)selector receiver:(id)receiver request:(id)request options:(id)options activationSettings:(id)settings origin:(id)origin result:(id)result next:(MFWorkspaceOpenContinuation)next {
+    NSUInteger index=[route isEqualToString:@"generic"]?0:([route isEqualToString:@"trusted"]?1:([route isEqualToString:@"untrusted"]?2:3));
+    if(index>2||!MFExternalRouteValid[index]){next();return;}
+    MFExternalOpenScoped(receiver,selector,request,options,settings,origin,result,next,NO);
+}
+@end
 static void MFExternalUserAction(id self,SEL sel,id request,id options,id settings,id origin,id result) {
     id scoped=MFNativeRouter?[MFNativeRouter activationSettingsForUserAction:settings origin:origin target:MFExternalBundle(request)]:settings;
-    MFExternalOpenWithOriginal(self,sel,request,options,scoped,origin,result,MFUserActionOriginal,scoped!=settings);
+    MFExternalOpenScoped(self,sel,request,options,scoped,origin,result,^{MFUserActionOriginal(self,sel,request,options,scoped,origin,result);},scoped!=settings);
 }
 static void MFExternalURLCore(id self,SEL sel,id URL,id display,BOOL animated,id settings,id origin,id result) {
     id parsed=[URL isKindOfClass:NSString.class]?[NSURL URLWithString:URL]:URL;
@@ -142,13 +153,12 @@ static void MFExternalNativeResult(id self,SEL sel,id error) {
           MFNativeRouter != nil);
     Class cls=NSClassFromString(@"SBMainWorkspace");
     NSArray *names=@[@"_handleOpenApplicationRequest:options:activationSettings:origin:withResult:",@"_handleTrustedOpenRequestForApplication:options:activationSettings:origin:withResult:",@"_handleUntrustedOpenRequestForApplication:options:activationSettings:origin:withResult:"];
-    IMP replacements[]={(IMP)MFExternalOpen,(IMP)MFExternalTrusted,(IMP)MFExternalUntrusted};
-    IMP *originals[]={(IMP*)&MFExternalOriginal,(IMP*)&MFTrustedOriginal,(IMP*)&MFUntrustedOriginal};
+    static MFExternalApplicationRouterSubscriber *subscriber;
     for(NSUInteger i=0;i<names.count;i++) {
         if(installed[i])continue;
         SEL selector=NSSelectorFromString(names[i]);Method m=class_getInstanceMethod(cls,selector);
         BOOL valid=m&&strcmp(method_getTypeEncoding(m),"v56@0:8@16@24@32@40@?48")==0;
-        if(valid){MFPrivateABIInstallHook(@"external-application-router", cls,selector,replacements[i],originals[i]);installed[i]=YES;}
+        if(valid){MFExternalRouteValid[i]=YES;if(!subscriber)subscriber=[MFExternalApplicationRouterSubscriber new];[[MFWorkspaceOpenHub sharedHub] addSubscriber:subscriber];installed[i]=YES;}
         NSLog(@"[MeiFlow] external-app-diagnostic hook=%@ valid=%d types=%s",names[i],valid,m?method_getTypeEncoding(m):"");
     }
     cls=NSClassFromString(@"SpringBoard");SEL selector=NSSelectorFromString(@"_openURLCore:display:animating:activationSettings:origin:withResult:");Method m=class_getInstanceMethod(cls,selector);

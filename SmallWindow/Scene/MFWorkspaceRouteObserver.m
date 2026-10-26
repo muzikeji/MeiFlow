@@ -1,5 +1,6 @@
 #import "MFWorkspaceRouteObserver.h"
 #import "../../Runtime/MFPrivateABI.h"
+#import "../../Runtime/MFWorkspaceOpenHub.h"
 
 #import "MFSceneOrientationAuthorityProbe.h"
 
@@ -7,19 +8,6 @@
 #import <objc/runtime.h>
 #import <substrate.h>
 
-typedef void (*MFWorkspaceOpenRouteImplementation)(
-    id receiver,
-    SEL selector,
-    id requestOrApplication,
-    id options,
-    id activationSettings,
-    id origin,
-    id result
-);
-
-static MFWorkspaceOpenRouteImplementation MFWorkspaceOriginalGeneric = NULL;
-static MFWorkspaceOpenRouteImplementation MFWorkspaceOriginalTrusted = NULL;
-static MFWorkspaceOpenRouteImplementation MFWorkspaceOriginalUntrusted = NULL;
 static __weak MFWorkspaceRouteObserver *MFWorkspaceObserverInstance = nil;
 
 static char MFWorkspaceUnqualifiedType(const char *types) {
@@ -32,26 +20,6 @@ static char MFWorkspaceUnqualifiedType(const char *types) {
         types += 1;
     }
     return *types;
-}
-
-static NSString *MFWorkspaceMethodTypes(Method method) {
-    const char *types = method == NULL ? NULL : method_getTypeEncoding(method);
-    return types == NULL ? @"" : [NSString stringWithUTF8String:types];
-}
-
-static BOOL MFWorkspaceOpenRouteContract(Method method) {
-    if (method == NULL || method_getNumberOfArguments(method) != 7) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    BOOL safe = MFWorkspaceUnqualifiedType(returnType) == 'v';
-    free(returnType);
-    for (unsigned int index = 2; safe && index < 7; index += 1) {
-        char *argumentType = method_copyArgumentType(method, index);
-        safe = MFWorkspaceUnqualifiedType(argumentType) == '@';
-        free(argumentType);
-    }
-    return safe;
 }
 
 static BOOL MFWorkspaceObjectGetterContract(Method method) {
@@ -220,7 +188,7 @@ static NSDictionary<NSString *, id> *MFWorkspaceObjectSnapshot(id object) {
     };
 }
 
-@interface MFWorkspaceRouteObserver ()
+@interface MFWorkspaceRouteObserver () <MFWorkspaceOpenSubscriber>
 
 @property (nonatomic, assign) BOOL hooksInstalled;
 @property (nonatomic, copy) NSDictionary<NSString *, id> *hookContracts;
@@ -241,77 +209,6 @@ static NSDictionary<NSString *, id> *MFWorkspaceObjectSnapshot(id object) {
 
 @end
 
-
-static void MFWorkspaceEmit(SEL selector,
-                            NSString *route,
-                            NSString *stage,
-                            id request,
-                            id options,
-                            id activation,
-                            id origin,
-                            id result) {
-    MFWorkspaceRouteObserver *observer = MFWorkspaceObserverInstance;
-    if (observer == nil) {
-        return;
-    }
-    @try {
-        [observer recordSelector:selector
-                           route:route
-                           stage:stage
-                         request:request
-                         options:options
-                      activation:activation
-                          origin:origin
-                          result:result];
-    } @catch (__unused NSException *exception) {
-        // Observation must never change the native Workspace route.
-    }
-}
-
-static void MFWorkspaceHookGeneric(id receiver,
-                                   SEL selector,
-                                   id request,
-                                   id options,
-                                   id activation,
-                                   id origin,
-                                   id result) {
-    MFWorkspaceEmit(selector, @"generic", @"will-handle", request, options,
-                    activation, origin, result);
-    MFWorkspaceOriginalGeneric(receiver, selector, request, options,
-                               activation, origin, result);
-    MFWorkspaceEmit(selector, @"generic", @"returned", request, options,
-                    activation, origin, result);
-}
-
-static void MFWorkspaceHookTrusted(id receiver,
-                                   SEL selector,
-                                   id application,
-                                   id options,
-                                   id activation,
-                                   id origin,
-                                   id result) {
-    MFWorkspaceEmit(selector, @"trusted", @"will-handle", application, options,
-                    activation, origin, result);
-    MFWorkspaceOriginalTrusted(receiver, selector, application, options,
-                               activation, origin, result);
-    MFWorkspaceEmit(selector, @"trusted", @"returned", application, options,
-                    activation, origin, result);
-}
-
-static void MFWorkspaceHookUntrusted(id receiver,
-                                     SEL selector,
-                                     id application,
-                                     id options,
-                                     id activation,
-                                     id origin,
-                                     id result) {
-    MFWorkspaceEmit(selector, @"untrusted", @"will-handle", application, options,
-                    activation, origin, result);
-    MFWorkspaceOriginalUntrusted(receiver, selector, application, options,
-                                 activation, origin, result);
-    MFWorkspaceEmit(selector, @"untrusted", @"returned", application,
-                    options, activation, origin, result);
-}
 
 @implementation MFWorkspaceRouteObserver
 
@@ -335,6 +232,9 @@ static void MFWorkspaceHookUntrusted(id receiver,
             return;
         }
         MFWorkspaceObserverInstance = self;
+        // Audit R5: the three open routes are hooked once by the Workspace open
+        // hub; this observer is a subscriber. Its own typed contract is the
+        // hub's, so a route the hub could not install is one it does not see.
         Class workspaceClass = NSClassFromString(@"SBMainWorkspace");
         NSArray<NSDictionary<NSString *, id> *> *routes = @[
             @{@"name": @"generic", @"selector":
@@ -344,47 +244,65 @@ static void MFWorkspaceHookUntrusted(id receiver,
             @{@"name": @"untrusted", @"selector":
                 @"_handleUntrustedOpenRequestForApplication:options:activationSettings:origin:withResult:"}
         ];
+        MFWorkspaceOpenHub *hub = [MFWorkspaceOpenHub sharedHub];
+        BOOL anySafe = NO;
+        for (NSDictionary<NSString *, id> *route in routes) {
+            SEL selector = NSSelectorFromString(route[@"selector"]);
+            Method method = workspaceClass == Nil ? NULL :
+                class_getInstanceMethod(workspaceClass, selector);
+            anySafe = anySafe || [MFWorkspaceOpenHub routeContractForMethod:method];
+        }
+        if (anySafe) {
+            [hub addSubscriber:self];
+        }
         NSMutableDictionary<NSString *, id> *contracts =
             [NSMutableDictionary dictionary];
+        BOOL anyInstalled = NO;
         for (NSDictionary<NSString *, id> *route in routes) {
             NSString *name = route[@"name"];
             NSString *selectorName = route[@"selector"];
             SEL selector = NSSelectorFromString(selectorName);
             Method method = workspaceClass == Nil ? NULL :
                 class_getInstanceMethod(workspaceClass, selector);
-            BOOL safe = MFWorkspaceOpenRouteContract(method);
-            IMP replacement = NULL;
-            MFWorkspaceOpenRouteImplementation *original = NULL;
-            if ([name isEqualToString:@"generic"]) {
-                replacement = (IMP)MFWorkspaceHookGeneric;
-                original = &MFWorkspaceOriginalGeneric;
-            } else if ([name isEqualToString:@"trusted"]) {
-                replacement = (IMP)MFWorkspaceHookTrusted;
-                original = &MFWorkspaceOriginalTrusted;
-            } else {
-                replacement = (IMP)MFWorkspaceHookUntrusted;
-                original = &MFWorkspaceOriginalUntrusted;
-            }
-            if (safe && original != NULL) {
-                *original = (MFWorkspaceOpenRouteImplementation)
-                    method_getImplementation(method);
-                MFPrivateABIInstallHook(@"workspace-route-observer", workspaceClass, selector, replacement,
-                                (IMP *)original);
-            }
+            BOOL safe = [MFWorkspaceOpenHub routeContractForMethod:method];
+            BOOL installed = safe && [hub.contracts[name][@"installed"] boolValue];
+            anyInstalled = anyInstalled || installed;
             contracts[name] = @{
                 @"selector": selectorName,
-                @"types": MFWorkspaceMethodTypes(method),
+                @"types": [MFWorkspaceOpenHub methodTypes:method],
                 @"contractComplete": @(safe),
-                @"installed": @(safe && original != NULL &&
-                    *original != NULL),
+                @"installed": @(installed),
                 @"observerOnly": @YES
             };
         }
         self.hookContracts = [contracts copy];
-        self.hooksInstalled =
-            MFWorkspaceOriginalGeneric != NULL ||
-            MFWorkspaceOriginalTrusted != NULL ||
-            MFWorkspaceOriginalUntrusted != NULL;
+        self.hooksInstalled = anyInstalled;
+    }
+}
+
+// The subscriber side (audit R5): the observation before and after the native
+// route, which must never change it.
+- (void)workspaceOpenRoute:(NSString *)route
+                  selector:(SEL)selector
+                  receiver:(id)receiver
+                   request:(id)request
+                   options:(id)options
+        activationSettings:(id)settings
+                    origin:(id)origin
+                    result:(id)result
+                      next:(MFWorkspaceOpenContinuation)next {
+    (void)receiver;
+    @try {
+        [self recordSelector:selector route:route stage:@"will-handle" request:request
+                     options:options activation:settings origin:origin result:result];
+    } @catch (__unused NSException *exception) {
+        // Observation must never change the native Workspace route.
+    }
+    next();
+    @try {
+        [self recordSelector:selector route:route stage:@"returned" request:request
+                     options:options activation:settings origin:origin result:result];
+    } @catch (__unused NSException *exception) {
     }
 }
 
