@@ -2,7 +2,7 @@
 set -eu
 MF_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 PRESENTER="$MF_ROOT/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
-HANDOFF="$MF_ROOT/SmallWindow/Service/MFSmallWindowService+FullscreenHandoff.inc"
+HANDOFF="$MF_ROOT/SmallWindow/Service/MFSmallWindowBundleSession+FullscreenHandoff.inc"
 TRANS="$MF_ROOT/SmallWindow/Scene/MFWorkspaceHandoffTransaction.m"
 VISUAL="$MF_ROOT/SmallWindow/Presentation/MFSmallWindowVisualTransition.m"
 LIFECYCLE="$MF_ROOT/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"

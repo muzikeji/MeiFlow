@@ -60,7 +60,8 @@ require "$MF_PROVIDER" 'target-native-aspect-from-fixed-display' \
     "Provider must report the target-native frame policy"
 require "$MF_PROVIDER" 'targetAspectAppliedToSceneFrame' \
     "target aspect must be applied instead of remaining diagnostic-only"
-require "$MF_SERVICE" 'BOOL ready = windowGeometryReady;' \
+# Audit D1: the geometry witness helper lives in the internal header the service units share.
+require "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowServiceInternal.h" 'BOOL ready = windowGeometryReady;' \
     "exact active target-window bounds must be the native surface geometry authority"
 reject "$MF_SERVICE" 'BOOL ready = windowGeometryReady && orientationMatches;' \
     "a lagging UIWindowScene orientation enum must not reject matching native bounds"

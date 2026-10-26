@@ -3,7 +3,8 @@
 # 2026-10-26). The admission controller comes first: it compiles the Router
 # slice, and a guard that slices the first method of a selector must see the
 # slice body, not the service's one-line forwarder. Then the service with its
-# slices, then the internal header both units share (the constants and
+# slices, then the bundle session (the worker-only slices, audit D1), then the
+# internal header the units share (the constants and
 # helpers the Router slice used from the service file).
 set -eu
 
@@ -14,4 +15,6 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_SERVICE_DIR/MFSmallWindowAdmissionController.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_SERVICE_DIR/MFSmallWindowService.m"
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_SERVICE_DIR/MFSmallWindowBundleSession.m"
 cat "$MF_SERVICE_DIR/MFSmallWindowServiceInternal.h"

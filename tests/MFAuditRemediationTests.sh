@@ -7,7 +7,7 @@ python3 - "$MF_ROOT" "$MF_TMP" <<'PY'
 from pathlib import Path
 import sys
 r,out=map(Path,sys.argv[1:])
-s=(r/'SmallWindow/Service/MFSmallWindowService+FullscreenHandoff.inc').read_text()
+s=(r/'SmallWindow/Service/MFSmallWindowBundleSession+FullscreenHandoff.inc').read_text()
 a=s.index('- (void)awaitFullscreenVisualForCoordinator:');b=s.index('\n- (void)issueFullscreenWorkspaceForCoordinator:',a)
 fixture=r'''#import <Foundation/Foundation.h>
 #import "MFSmallWindowSurfaceLease.h"

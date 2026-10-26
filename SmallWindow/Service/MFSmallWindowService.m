@@ -82,121 +82,18 @@ static NSString * const MFSmallWindowProductionReportPath =
     @"/var/mobile/Library/Preferences/com.xcode.meiflow.production-report.plist";
 static NSString * const MFSmallWindowProductionReportHistoryPath =
     @"/var/mobile/Library/Preferences/com.xcode.meiflow.production-history.plist";
-static NSUInteger const MFSmallWindowMaximumOwnerResolutionRetries = 5;
-static NSTimeInterval const MFSmallWindowOwnerResolutionRetryInterval = 0.04;
 static NSString * const MFSmallWindowWeChatBundleIdentifier = MF_NS(MF_BUNDLE_ID_WECHAT);
 static NSString * const MFSmallWindowQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);
 static NSString * const MFSmallWindowDouyinBundleIdentifier =
     MF_NS(MF_BUNDLE_ID_DOUYIN);
-static NSTimeInterval const MFBootstrapHandoffMaximumDuration = 8.0;
-static NSTimeInterval const MFBootstrapHandoffPollInterval = 0.05;
-static NSTimeInterval const MFBootstrapHandoffReservationDuration = 10.0;
 static NSTimeInterval const
     MFRootActiveSessionIndexPersistCoalescingInterval = 0.05;
-
-static NSString *MFSmallWindowNativeLayerSignature(
-    NSDictionary<NSString *, id> *sessionSnapshot
-) {
-    NSDictionary<NSString *, id> *readiness =
-        [sessionSnapshot[@"presentationReadiness"]
-            isKindOfClass:NSDictionary.class] ?
-            sessionSnapshot[@"presentationReadiness"] : @{};
-    NSArray *layers = [readiness[@"layers"] isKindOfClass:NSArray.class] ?
-        readiness[@"layers"] : @[];
-    NSMutableArray<NSString *> *contextIdentifiers = [NSMutableArray array];
-    for (id candidate in layers) {
-        if (![candidate isKindOfClass:NSDictionary.class]) {
-            continue;
-        }
-        NSDictionary *values = [candidate[@"values"]
-            isKindOfClass:NSDictionary.class] ? candidate[@"values"] : @{};
-        NSDictionary *context = [values[@"contextID"]
-            isKindOfClass:NSDictionary.class] ? values[@"contextID"] : @{};
-        NSNumber *value = [context[@"value"] isKindOfClass:NSNumber.class] ?
-            context[@"value"] : nil;
-        if ([context[@"available"] boolValue] && value != nil) {
-            [contextIdentifiers addObject:value.stringValue];
-        }
-    }
-    [contextIdentifiers sortUsingSelector:@selector(compare:)];
-    return contextIdentifiers.count == 0 ? @"" :
-        [contextIdentifiers componentsJoinedByString:@","];
-}
-
-static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
-    id<MFHostedSceneSession> session,
-    NSString *bundleIdentifier,
-    MFSmallWindowOrientationAspect requiredAspect
-) {
-    NSDictionary<NSString *, id> *sample =
-        [MFSceneStateBridge latestForegroundState] ?: @{};
-    NSString *sampleBundle = [sample[@"bundleIdentifier"]
-        isKindOfClass:NSString.class] ? sample[@"bundleIdentifier"] : @"";
-    NSString *sampleScene = [sample[@"sceneIdentifier"]
-        isKindOfClass:NSString.class] ? sample[@"sceneIdentifier"] : @"";
-    NSString *expectedScene =
-        [session respondsToSelector:@selector(sceneIdentifierValue)] ?
-            session.sceneIdentifierValue : @"";
-    NSDate *receivedAt = [sample[@"receivedAt"] isKindOfClass:NSDate.class] ?
-        sample[@"receivedAt"] : nil;
-    NSTimeInterval receiveAge = receivedAt == nil ? DBL_MAX :
-        -receivedAt.timeIntervalSinceNow;
-    NSInteger interfaceOrientation =
-        [sample[@"interfaceOrientation"] integerValue];
-    BOOL orientationMatches = requiredAspect ==
-            MFSmallWindowOrientationAspectLandscape ?
-        UIInterfaceOrientationIsLandscape(
-            (UIInterfaceOrientation)interfaceOrientation) :
-        (requiredAspect == MFSmallWindowOrientationAspectPortrait &&
-         UIInterfaceOrientationIsPortrait(
-            (UIInterfaceOrientation)interfaceOrientation));
-    MFSmallWindowOrientationSize clientSize = {
-        [sample[@"width"] doubleValue],
-        [sample[@"height"] doubleValue]
-    };
-    BOOL boundsMatch = MFSmallWindowOrientationAspectMatchesSize(
-        requiredAspect, clientSize);
-    BOOL exactIdentity = bundleIdentifier.length > 0 &&
-        [sampleBundle isEqualToString:bundleIdentifier] &&
-        expectedScene.length > 0 &&
-        [sampleScene isEqualToString:expectedScene];
-    BOOL fresh = isfinite(receiveAge) && receiveAge >= 0.0 &&
-        receiveAge <= 2.0;
-    BOOL windowGeometryReady = [sample[@"active"] boolValue] &&
-        exactIdentity && boundsMatch;
-    // The target UIWindow bounds are the rendered client coordinate space.
-    // UIWindowScene.interfaceOrientation may lag that geometry while a Scene
-    // is hosted by an external presenter (observed on iOS 17 as 852x393 with
-    // interfaceOrientation still reporting portrait).  Keep the semantic
-    // orientation as diagnostics, but never reject an exact active Scene whose
-    // native window bounds already match the target App aspect.
-    BOOL ready = windowGeometryReady;
-    return @{
-        @"ready": @(ready),
-        @"windowGeometryReady": @(windowGeometryReady),
-        @"active": @([sample[@"active"] boolValue]),
-        @"exactIdentity": @(exactIdentity),
-        @"fresh": @(fresh),
-        @"receiveAgeSeconds": isfinite(receiveAge) ? @(receiveAge) : @(-1),
-        @"expectedSceneIdentifier": expectedScene,
-        @"sampleSceneIdentifier": sampleScene,
-        @"interfaceOrientation": @(interfaceOrientation),
-        @"orientationMatches": @(orientationMatches),
-        @"orientationIsAdvisory": @YES,
-        @"geometryAuthority": @"exact-active-window-bounds",
-        @"boundsMatches": @(boundsMatch),
-        @"width": sample[@"width"] ?: @0,
-        @"height": sample[@"height"] ?: @0,
-        @"geometryGeneration": sample[@"geometryGeneration"] ?: @0
-    };
-}
 
 #import "MFSmallWindowService+Private.h"
 #import "MFSmallWindowServiceInternal.h"
 
 @implementation MFSmallWindowLockRecoveryWitness
 @end
-
 
 @implementation MFSmallWindowService
 
@@ -227,6 +124,16 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
     (void)router;
     (void)generation;
     (void)worker;
+}
+
+// Audit D9: the Router's MFFullscreenShrinkTransition owns the live Full ->
+// Mini interaction and the finger-tracked progress; it asks the root to begin
+// the shrink of a bundle, which the Router slice admits as usual.
+- (void)fullscreenShrinkTransition:(MFFullscreenShrinkTransition *)transition
+      beginShrinkOfBundleIdentifier:(NSString *)bundleIdentifier
+                   toMiniAnchorSide:(MFSmallWindowMiniAnchorSide)side {
+    (void)transition;
+    [self shrinkFullscreenBundleIdentifier:bundleIdentifier toMiniAnchorSide:side];
 }
 
 - (MFSmallWindowSessionContext *)context {
@@ -291,7 +198,6 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wnullability-completeness"
 #include "MFSmallWindowService+LockRecovery.inc"
-#include "MFSmallWindowService+SurfaceReadiness.inc"
 #include "MFSmallWindowService+Reporting.inc"
 #include "MFSmallWindowService+Diagnostics.inc"
 #include "MFSmallWindowService+Lifecycle.inc"
@@ -518,15 +424,10 @@ static NSDictionary<NSString *, id> *MFSmallWindowClientGeometryWitness(
 #include "MFSmallWindowService+NativeApplication.inc"
 #include "MFSmallWindowService+ExternalHandoff.inc"
 #include "MFSmallWindowService+RoleContracts.inc"
-#include "MFSmallWindowService+BootstrapWorkspaceLaunch.inc"
 #include "MFSmallWindowService+UnderlayHandoff.inc"
-#include "MFSmallWindowService+ColdBootstrapHandoff.inc"
-#include "MFSmallWindowService+BootstrapHandoff.inc"
 #include "MFSmallWindowService+OpenPipeline.inc"
 #include "MFSmallWindowService+RoleInteraction.inc"
 #include "MFSmallWindowService+RolePresentation.inc"
-#include "MFSmallWindowService+FullscreenHandoff.inc"
-#include "MFSmallWindowService+HandoffNormalization.inc"
 #include "MFSmallWindowService+Close.inc"
 #pragma clang diagnostic pop
 @end

@@ -8,7 +8,7 @@ MF_PRESENTER_H="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPrese
 MF_PRESENTER_M="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
 MF_LIFECYCLE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+Lifecycle.inc"
 MF_CONTRACTS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+RoleContracts.inc"
-MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
+MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
 
 fail() {
     echo "MFCrossAspectPresentation183SourceTests failed: $1" >&2

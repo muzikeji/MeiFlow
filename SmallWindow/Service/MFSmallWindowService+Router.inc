@@ -1606,7 +1606,7 @@
                                                  reason:@"admission-failed"];
         return;
     }
-    MFSmallWindowService *worker = [[MFSmallWindowService alloc]
+    MFSmallWindowService *worker = [[MFSmallWindowBundleSession alloc]
         initWorkerWithBundleIdentifier:bundleIdentifier router:self.rootService];
     record.sessionContext = worker.context;
     record.openTransaction = worker.context.openTransaction;

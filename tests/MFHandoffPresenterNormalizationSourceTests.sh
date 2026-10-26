@@ -8,7 +8,7 @@ set -eu
 MF_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 fail() { echo "$1" >&2; exit 1; }
 contains() { grep -Fq -- "$2" "$1" || fail "missing in $(basename "$1"): $3"; }
-NORMALIZATION="$MF_ROOT/SmallWindow/Service/MFSmallWindowService+HandoffNormalization.inc"
+NORMALIZATION="$MF_ROOT/SmallWindow/Service/MFSmallWindowBundleSession+HandoffNormalization.inc"
 ROLE="$MF_ROOT/SmallWindow/Service/MFSmallWindowService+RoleContracts.inc"
 COORDINATOR="$MF_ROOT/SmallWindow/Core/MFSmallWindowCoordinator.m"
 SESSION="$MF_ROOT/SmallWindow/Scene/MFSceneSurfaceHandoffSession.m"
@@ -53,5 +53,5 @@ contains "$COORDINATOR" 'replacementSession.sceneObject == expectedScene &&' 'Sc
 contains "$COORDINATOR" '[replacementProcessToken isEqualToString:expectedProcessToken];' 'the client process token must match'
 contains "$COORDINATOR" 'self.sessionProvider = provider;' 'later rebinds use the replacement provider'
 contains "$SESSION" '- (id)clientProcessObject { return self.clientProcess; }' 'the hand-over session exposes its client process'
-contains "$SERVICE" '#include "MFSmallWindowService+HandoffNormalization.inc"' 'the normalization is compiled into the service'
+contains "$MF_ROOT/SmallWindow/Service/MFSmallWindowBundleSession.m" '#include "MFSmallWindowBundleSession+HandoffNormalization.inc"' 'the normalization is compiled into the bundle session (audit D1)'
 echo "PASS handoff presenter normalization: a landed hand-over window swaps to the standard whole-Scene presenter once, behind a frozen snapshot, with exact identity, protection and keyboard reconciliation"

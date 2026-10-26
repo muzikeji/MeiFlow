@@ -6,8 +6,9 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_SERVICE=$(mktemp /private/tmp/mf-small-window-performance.XXXXXX)
 MF_PLATFORM_ADAPTER=$(mktemp /private/tmp/mf-platform-performance.XXXXXX)
 trap 'rm -f "$MF_SERVICE" "$MF_PLATFORM_ADAPTER"' EXIT HUP INT TERM
-sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
+# Audit D14 / D1: the service text the pins read is the admission controller, the
+# service, the bundle session and the internal header they share.
+sh "$MF_TEST_DIR/materialize_service_text.sh" > "$MF_SERVICE"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m" \
     > "$MF_PLATFORM_ADAPTER"

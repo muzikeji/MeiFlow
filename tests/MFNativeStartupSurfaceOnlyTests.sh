@@ -12,7 +12,7 @@ production='\n'.join(p.read_text() for p in (r/'SmallWindow').rglob('*') if p.su
 for retired in ['startupPlaceholderController','showStartupPlaceholderForBundleIdentifier:','reconcileStartupPlaceholderForBundleIdentifier:','hideStartupPlaceholder','MFStartupPlaceholderProvider','MFStartupPlaceholderController']:
     assert retired not in production, retired
 opening=(r/'SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc').read_text()
-readiness=(r/'SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc').read_text()
+readiness=(r/'SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc').read_text()
 assert 'initForNativeColdStart' in opening
 assert 'presenter.defersInitialRevealUntilClientLayer = YES;' in opening
 assert 'presenter.initialRevealPreservesGeometry = nativeColdPresentation;' in opening

@@ -41,7 +41,6 @@ for include_name in \
     MFSmallWindowService+RoleContracts.inc \
     MFSmallWindowService+OpenPipeline.inc \
     MFSmallWindowService+RolePresentation.inc \
-    MFSmallWindowService+FullscreenHandoff.inc \
     MFSmallWindowService+Close.inc; do
     require_include "$MF_SERVICE_ROOT" "$include_name"
 done
@@ -49,6 +48,16 @@ done
 # the Router owns; the service keeps one-line forwarders to it.
 require_include "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowAdmissionController.m" \
     "MFSmallWindowService+Router.inc"
+# Audit D1: the worker-only slices compile into the bundle session.
+for include_name in \
+    MFSmallWindowBundleSession+BootstrapHandoff.inc \
+    MFSmallWindowBundleSession+BootstrapWorkspaceLaunch.inc \
+    MFSmallWindowBundleSession+ColdBootstrapHandoff.inc \
+    MFSmallWindowBundleSession+FullscreenHandoff.inc \
+    MFSmallWindowBundleSession+HandoffNormalization.inc \
+    MFSmallWindowBundleSession+SurfaceReadiness.inc; do
+    require_include "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession.m" "$include_name"
+done
 
 [ "$(wc -l < "$MF_PLATFORM_ROOT")" -lt 3000 ] ||
     fail 'platform composition root regrew platform responsibility bodies'

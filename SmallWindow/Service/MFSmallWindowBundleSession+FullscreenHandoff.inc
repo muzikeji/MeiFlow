@@ -147,16 +147,6 @@ static BOOL MFHostedSceneClientHidesStatusBar(id<MFHostedSceneSession> session) 
 // The transaction, not a replaceable animation completion, owns continuation.
 // Every touch of a latched, uncommitted candidate: the system card is sampled
 // so the commit continues its motion (handed over by the composition root).
-// Audit D9: the Router's MFFullscreenShrinkTransition owns the live Full ->
-// Mini interaction and the finger-tracked progress; it asks the root to begin
-// the shrink of a bundle, which the Router slice admits as usual.
-- (void)fullscreenShrinkTransition:(MFFullscreenShrinkTransition *)transition
-      beginShrinkOfBundleIdentifier:(NSString *)bundleIdentifier
-                   toMiniAnchorSide:(MFSmallWindowMiniAnchorSide)side {
-    (void)transition;
-    [self shrinkFullscreenBundleIdentifier:bundleIdentifier toMiniAnchorSide:side];
-}
-
 - (void)awaitFullscreenVisualForCoordinator:(MFSmallWindowCoordinator *)coordinator
                                transaction:(MFWorkspaceHandoffTransaction *)transaction
                                   deadline:(NSDate *)deadline {

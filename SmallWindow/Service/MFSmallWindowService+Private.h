@@ -6,6 +6,7 @@
 #import "MFSmallWindowRouter.h"
 #import "MFSmallWindowWorker.h"
 #import "MFSmallWindowAdmissionController.h"
+#import "MFSmallWindowBundleSession.h"
 #import "MFFullscreenShrinkTransition.h"
 
 // The extension carries the slices' declarations as the implementation file
@@ -436,6 +437,123 @@
 // The worker initializer (defined in the Lifecycle slice), declared for the
 // admission controller which creates workers.
 - (instancetype)initWorkerWithBundleIdentifier:(NSString *)bundleIdentifier router:(MFSmallWindowService *)router;
+@end
+
+// Defined in MFSmallWindowService.m, declared for the bundle session (audit D1).
+@interface MFSmallWindowService (PresenterReplacement)
+- (void)replacePresenter:(MFSmallWindowShellPresenter *)presenter
+              inContext:(MFSmallWindowSessionContext *)context;
+@end
+
+// The worker-only slices live in MFSmallWindowBundleSession (audit D1, first
+// step). The base declares their selectors because the five worker slices
+// that still compile into the base call them on `self`, which is a worker
+// (an MFSmallWindowBundleSession) whenever those methods run.
+@interface MFSmallWindowService (BundleSessionSlices)
+- (void)resetBootstrapHandoffStateCancellingReservation:(NSString *)reservation
+                                                  reason:(NSString *)reason
+                                       issuanceCancelled:(BOOL *)issuanceCancelledOut
+                                           issuanceBegan:(BOOL *)issuanceBeganOut;
+- (BOOL)cancelBootstrapHandoffWithReason:(NSString *)reason;
+- (void)beginBootstrapHandoffForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                          fromSource:
+        (MFSmallWindowRequestSource)source;
+- (BOOL)prepareExactBootstrapClaimForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                                scene:(id)scene
+                                               handle:(id)handle
+                                        clientProcess:(id)clientProcess
+                                reservationIdentifier:
+        (NSString *)reservationIdentifier
+                                           fromSource:
+        (MFSmallWindowRequestSource)source
+                                           generation:(NSUInteger)generation;
+- (void)handleBootstrapHandoffAssignmentSourceOfferForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                                     generation:
+        (NSUInteger)generation
+                                          reservationIdentifier:
+        (NSString *)reservationIdentifier;
+- (void)scheduleBootstrapHandoffForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                           generation:(NSUInteger)generation
+                                                delay:(NSTimeInterval)delay;
+- (void)pollBootstrapHandoffForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                          generation:(NSUInteger)generation
+                                           pollIndex:(NSUInteger)pollIndex;
+- (void)failBootstrapHandoffForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                              reason:(NSString *)reason
+                                             details:
+        (NSDictionary<NSString *, id> *)details;
+- (void)finishFailedBootstrapHandoffForBundleIdentifier:(NSString *)bundleIdentifier
+                                                  reason:(NSString *)reason
+                                                 details:(NSDictionary<NSString *, id> *)details
+                                     underlayClearReason:(NSString *)underlayClearReason
+                                             reportEvent:(NSString *)reportEvent
+                                                logStage:(NSString *)logStage
+                                             logMutation:(NSString *)logMutation;
+- (void)issueBootstrapWorkspaceOpenForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                                generation:
+        (NSUInteger)generation
+                                     reservationIdentifier:
+        (NSString *)reservationIdentifier
+                                                completion:
+        (void (^)(BOOL attempted,
+                  BOOL issued,
+                  NSTimeInterval duration,
+                  NSException *exception))completion;
+- (void)beginColdBootstrapHandoffForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                              fromSource:
+        (MFSmallWindowRequestSource)source;
+- (void)handleColdBootstrapCandidate:
+        (MFSceneSurfaceColdCandidate *)candidate
+                            bundleIdentifier:(NSString *)bundleIdentifier
+                                  generation:(NSUInteger)generation
+                                     attempt:(NSUInteger)attempt;
+- (BOOL)cancelColdBootstrapHandoffWithReason:(NSString *)reason;
+- (BOOL)cancelAnyBootstrapHandoffWithReason:(NSString *)reason;
+- (void)failColdBootstrapHandoffForBundleIdentifier:
+        (NSString *)bundleIdentifier
+                                                  reason:(NSString *)reason
+                                                 details:
+        (NSDictionary<NSString *, id> *)details;
+- (void)enterFullscreen;
+- (void)fullscreenShrinkTransition:(MFFullscreenShrinkTransition *)transition
+      beginShrinkOfBundleIdentifier:(NSString *)bundleIdentifier
+                   toMiniAnchorSide:(MFSmallWindowMiniAnchorSide)side;
+- (void)awaitFullscreenVisualForCoordinator:(MFSmallWindowCoordinator *)coordinator
+                               transaction:(MFWorkspaceHandoffTransaction *)transaction
+                                  deadline:(NSDate *)deadline;
+- (void)issueFullscreenWorkspaceForCoordinator:(MFSmallWindowCoordinator *)coordinator
+                                   transaction:(MFWorkspaceHandoffTransaction *)transaction;
+- (BOOL)yieldFullscreenCanvasWithEvidence:(NSDictionary *)visual
+                              transaction:(MFWorkspaceHandoffTransaction *)transaction
+                                   reason:(NSString *)reason;
+- (void)pollFullscreenOwnerAdoptionForCoordinator:
+        (MFSmallWindowCoordinator *)coordinator
+                                      transaction:
+        (MFWorkspaceHandoffTransaction *)transaction
+                                         pollIndex:(NSUInteger)pollIndex;
+- (void)logFullscreenTargetAfterRelease:(id<MFHostedSceneSession>)session
+                         expectedTarget:(NSString *)expectedTarget
+                          expectedScene:(NSString *)expectedScene
+                                handoff:(NSString *)handoff
+                                  stage:(NSString *)stage;
+- (void)normalizeHandoffPresenterAfterLandingWithReason:(NSString *)reason;
+- (void)scheduleSurfaceReadinessForCoordinator:
+        (MFSmallWindowCoordinator *)coordinator
+                               bundleIdentifier:(NSString *)bundleIdentifier
+                                     generation:(NSUInteger)generation
+                                          delay:(NSTimeInterval)delay;
+- (void)waitForSurfaceForCoordinator:(MFSmallWindowCoordinator *)coordinator
+                    bundleIdentifier:(NSString *)bundleIdentifier
+                          generation:(NSUInteger)generation
+                           pollIndex:(NSUInteger)pollIndex;
 @end
 
 @interface MFSmallWindowService (AdmissionController)

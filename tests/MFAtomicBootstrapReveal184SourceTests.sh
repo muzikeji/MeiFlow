@@ -7,8 +7,8 @@ MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.h"
 MF_PRESENTER_H="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.h"
 MF_PRESENTER_M="$MF_PROJECT_DIR/SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
-MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
-MF_BOOTSTRAP="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+BootstrapHandoff.inc"
+MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
+MF_BOOTSTRAP="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+BootstrapHandoff.inc"
 
 fail() {
     echo "MFAtomicBootstrapReveal184SourceTests failed: $1" >&2

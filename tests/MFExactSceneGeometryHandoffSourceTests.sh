@@ -7,7 +7,7 @@ MF_PROVIDER="$MF_PROJECT_DIR/SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
 MF_ENVIRONMENT="$MF_PROJECT_DIR/SmallWindow/System/MFSmallWindowSystemAdaptation.m"
 MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
 MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenFailure.inc"
-MF_REPORTING="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
+MF_REPORTING="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
 
 fail() {
     echo "MFExactSceneGeometryHandoffSourceTests failed: $1" >&2

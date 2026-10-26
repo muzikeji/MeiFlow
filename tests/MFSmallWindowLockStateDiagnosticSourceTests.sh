@@ -7,8 +7,9 @@ MF_SOURCE=$(mktemp /private/tmp/mf-small-window-lock-state.XXXXXX)
 MF_LOCK_REGION=$(mktemp /private/tmp/mf-small-window-lock-region.XXXXXX)
 MF_REBIND_REGION=$(mktemp /private/tmp/mf-small-window-rebind-region.XXXXXX)
 trap 'rm -f "$MF_SOURCE" "$MF_LOCK_REGION" "$MF_REBIND_REGION"' EXIT HUP INT TERM
-sh "$MF_TEST_DIR/materialize_local_includes.sh" \
-    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SOURCE"
+# Audit D14 / D1: the service text the pins read is the admission controller, the
+# service, the bundle session and the internal header they share.
+sh "$MF_TEST_DIR/materialize_service_text.sh" > "$MF_SOURCE"
 
 fail() {
     echo "MFSmallWindow lock-state diagnostic source test failed: $1" >&2
@@ -24,7 +25,9 @@ grep -Fq 'sampleIndex <= 2' "$MF_SOURCE" ||
     fail 'bounded 0/250/750ms sampling contract is missing'
 grep -Fq 'stateSemanticsApplied=1 behaviorMutated=0' "$MF_SOURCE" ||
     fail 'candidate 32 must label the verified lock-state semantics'
-sed -n '/- (void)handleLockStateDiagnosticNotification/,/- (void)waitForSurfaceForCoordinator:/p' \
+# Audit D1: the lock-recovery slice is followed by the Reporting slice in the
+# service text (the surface-readiness slice moved to the bundle session).
+sed -n '/- (void)handleLockStateDiagnosticNotification/,/- (void)persistActiveReport/p' \
     "$MF_SOURCE" > "$MF_LOCK_REGION"
 grep -Fq 'surfaceBindingSnapshotForSession:' "$MF_LOCK_REGION" ||
     fail 'lockstate diagnostics must capture exact live-surface binding'

@@ -5,16 +5,16 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_SERVICE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m"
 MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenPipeline.inc"
-MF_BOOTSTRAP="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+BootstrapHandoff.inc"
+MF_BOOTSTRAP="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+BootstrapHandoff.inc"
 MF_UNDERLAY="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+UnderlayHandoff.inc"
-MF_WORKSPACE_LAUNCH="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+BootstrapWorkspaceLaunch.inc"
+MF_WORKSPACE_LAUNCH="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+BootstrapWorkspaceLaunch.inc"
 MF_CONTEXT="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSessionContext.h"
 MF_POLICY="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c"
 MF_REGISTRY_H="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneSurfaceHandoffRegistry.h"
 MF_REGISTRY_M="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneSurfaceHandoffRegistry.m"
 MF_OWNER="$MF_PROJECT_DIR/SmallWindow/Scene/MFSceneOwnerHandoffController.m"
 MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenFailure.inc"
-MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+SurfaceReadiness.inc"
+MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
 
 fail() {
     echo "MFBootstrapHandoff182SourceTests failed: $1" >&2
@@ -33,9 +33,9 @@ reject() {
 
 require "$MF_SERVICE" '#import "MFSceneSurfaceHandoffRegistry.h"' \
     "the worker must use the exact handoff registry"
-require "$MF_SERVICE" \
-    '#include "MFSmallWindowService+BootstrapHandoff.inc"' \
-    "scheme A must remain a dedicated Service responsibility slice"
+require "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession.m" \
+    '#include "MFSmallWindowBundleSession+BootstrapHandoff.inc"' \
+    "scheme A must remain a dedicated bundle-session responsibility slice (audit D1)"
 
 for required in \
     'MFSmallWindowOpenRouteCrossAspectBootstrapHandoff' \
