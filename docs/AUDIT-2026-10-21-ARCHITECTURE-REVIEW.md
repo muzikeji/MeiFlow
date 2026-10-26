@@ -221,12 +221,12 @@ M21–M32 改正；本文取代 2026-10-19 审查。另一项需要产品决定�
 
 ### 阶段 3：拆万能对象（分多包，先建行为测试）
 
-1. **D14 第一刀**（在阶段 1 第 1 项之后）：`Service+Router.inc` → `MFSmallWindowAdmissionController`，Router 的 `pending*` / `transition*` / `activeNotification*` 属性随之搬走；三条回归路径（Mini ↔ 轻量、全屏 ↔ 浮窗、普通关闭）验收。之后按 OpenPipeline、SurfaceReadiness、各 Handoff、Close 逐片进行。（后记：切片编进控制器与 32 个转发器已做；属性搬移 2026-10-26 第二批已做；worker 实例已是子类 `MFSmallWindowBundleSession`，六个无根分支的切片已搬入，其余见 §11。）
-2. **D3 通知模块独立**、**D15 QuickReply 按进程分目录**、**D2 拆 Environment**（并入 D18 的 `MFPreferences`）、**D16 搬 `MFAppSceneStatePublisher` 与改名 `MFExternalApplicationDiagnostics`**、**D6 拆 QQ / 抖音适配器**、**D9 / D4**：与上轮计划相同。（后记：D3、D15、D2 + D18、D16 已做；D4 两步、D9、D6 第一刀 2026-10-26 第二批已做，见 §11。）
+1. **D14 第一刀**（在阶段 1 第 1 项之后）：`Service+Router.inc` → `MFSmallWindowAdmissionController`，Router 的 `pending*` / `transition*` / `activeNotification*` 属性随之搬走；三条回归路径（Mini ↔ 轻量、全屏 ↔ 浮窗、普通关闭）验收。之后按 OpenPipeline、SurfaceReadiness、各 Handoff、Close 逐片进行。（后记：切片编进控制器与 32 个转发器已做；属性搬移 2026-10-26 第二批已做；D1 第三批做完——五个带根分支的切片搬入子类、Lifecycle / Reporting 分半、`routerMode` 删除；Router 命令接口与 SessionRecord 留，见 §11。）
+2. **D3 通知模块独立**、**D15 QuickReply 按进程分目录**、**D2 拆 Environment**（并入 D18 的 `MFPreferences`）、**D16 搬 `MFAppSceneStatePublisher` 与改名 `MFExternalApplicationDiagnostics`**、**D6 拆 QQ / 抖音适配器**、**D9 / D4**：与上轮计划相同。（后记：D3、D15、D2 + D18、D16 已做；D4 两步、D9、D6 第一刀 2026-10-26 第二批已做；D6 第二步、D4 第三步（分锁）、R5、D17 / R2 第三批已做，见 §11。）
 
 ### 阶段 4：测试改造（与阶段 3 同步）
 
-100 个切片测试按模块改为链接真实编译单元的行为测试（优先 Transport、Dock 协调器、通知查找、SessionRegistry、OpenRoutePolicy、弹幕合成 / 合并）；109 个文本检查只保留“禁止回退”护栏；测试名与 reason 去掉候选号（D11，100 个字符串、24 个文件名）。`tools/audit_tests.py` 的 `slices` 数应逐包下降。（后记：D11 2026-10-26 第二批已做，101 个字面量、24 个文件；切片测试的改造未动，见 §11。）
+100 个切片测试按模块改为链接真实编译单元的行为测试（优先 Transport、Dock 协调器、通知查找、SessionRegistry、OpenRoutePolicy、弹幕合成 / 合并）；109 个文本检查只保留“禁止回退”护栏；测试名与 reason 去掉候选号（D11，100 个字符串、24 个文件名）。`tools/audit_tests.py` 的 `slices` 数应逐包下降。（后记：D11 2026-10-26 第二批已做，101 个字面量、24 个文件；切片测试与文本守卫的改造第三批仍未动，理由见 §11。）
 
 ### 不建议做的事
 
@@ -382,3 +382,32 @@ sh tests/run.sh
 - **阶段 4 测试改造**：未动（D11 已单独完成）。
 
 本批以一个包 `1.0.4-005`（代码提交 `e69d964`）发布到越狱源（2026-10-26，用户放行全部剩余项、一次出包，未上机）：总包验收清单见 HISTORY 该行。
+
+2026-10-26 用户在第二批之后要求：第三批把剩下的结构项做完，接着做阶段 4 测试改造与 D4 按族分锁，一起出一个包。第三批同日在工作树完成，以 `1.0.4-006`（代码提交 `dcd16de`）出包、未上机。逐项（每项一个提交，每个提交前 Theos 构建通过、300 余个脚本逐个跑一遍找齐失败、再跑完整 `tests/run.sh`，结果见 BASELINE）：
+
+**D1 第二步**（2026-10-26）：角色由类决定——根是 `MFSmallWindowService`，每个 bundle 的 worker 是子类 `MFSmallWindowBundleSession`，子类覆写三个解析器 `isRootService`（NO）、`rootService`（`self.router`）、`routingComponent`（`self.router.routerComponent`）；由 `router == nil` 推导的实例标志 `routerMode` 与 `isRouterFacade` 删除。五个仍带根分支的 worker 切片编进子类（改名 `MFSmallWindowBundleSession+{OpenPipeline,OpenFailure,UnderlayHandoff,RolePresentation,Close}.inc`）：`performOpenBundleIdentifier:` 的 `routerMode` 拒绝、`validateCallbackContext:` 的 `routerMode` 拒绝随之消失（worker 由构造保证）；`closeActiveWindowWithReason:` 的根分支留在基类的 `MFSmallWindowService+Close.inc`（关闭聚焦的或全部记录），worker 分支成为子类的覆写。Lifecycle 与 Reporting 按方法分两半：worker 半（`handleFrontDisplayDidChange:`、`handleWorkspaceRouteObservation:`、`handleLandscapeWorkspaceExitForReason:`、worker 版 `handleSceneHandle:didDestroyScene:`；`beginReportForBundleIdentifier:source:`、`recordReportEvent:…`、`recordReportEventDirect:…`、`persistActiveReport` / `Terminal:`、`sampleSurfaceTimelineForCoordinator:…`）编进 `MFSmallWindowBundleSession+Lifecycle.inc` / `+Reporting.inc`，根半留在基类；`persistRootActiveSessionIndex` 的 worker 分支（转给 router）成为子类覆写；`start` 只被根调用（`Tweak.xm` 的 `sharedService`），两个 `if (self.routerMode)` 包装拆掉；`initWorkerWithBundleIdentifier:router:` 留在基类（它初始化基类自己的存储）。17 处 `root = routerMode ? self : self.router` 改 `self.rootService`，控制器切片里 7 处 `typeof(self) root = …` 改 `root = self`、8 处恒真守卫删掉；剩下的 31 处根专用守卫改读 `isRootService`。基类类别 `(BundleSessionSlices)` 声明子类切片的 60 个 selector（根切片在 worker 实例上调用它们）。数字：基类本体 433 → 412 行 + 11 个切片 6,700 行（含控制器 include 的 `Router.inc` 1,984）、子类 108 行 + 13 个切片 6,831 行；`routerMode` 73 → 0。测试：夹具宏 `MF_ROUTER_STATE_STUB` 用桩的 `routerMode` 回答 `isRootService`；20 个守卫改钉——改从子类切片取方法体（CloseVisualDeadline、ScenePreservationResult、WorkspaceRestoration、CloseIntent 把根关闭重新裹进桩的 `routerMode` 分支）、按子类文本读 worker 版 `closeActiveWindowWithReason:`（HardBoundary 五处、ImmediateClose；合成文本里同名 selector 的第一个是根版）、LockStateDiagnostic 的区域终点改为根半的第一个方法、ResponsibilitySlice 的 include 清单、VersionIdentity 的两处 `packageVersion` 分在两半；`run.sh` 的内联检查改读 `materialize_service_text.sh` 的全文。
+
+**D1 第三步**（2026-10-26）：“Service façade”这个名字退役——`MFSmallWindowWorker.serviceFacade`（`id`）改为 `bundleSession`（`MFSmallWindowBundleSession *`），绑定 `bindBundleSession:`；Router 的查找改名 `bundleSessionForBundleIdentifier:` / `bundleSessionsSnapshot` / `bundleSessionBundleIdentifiersSnapshot`，调用点保持原来的基类类型。13 个文件；夹具宏、一个桩、一个守卫跟进。
+
+**D6 第二步**（2026-10-26）：24 个 `qq*` 属性归 `MFQQQuickReplyAdapter`、24 个 `douyin*` 归 `MFDouyinQuickReplyAdapter`（各自的类扩展在 `<Adapter>+Private.h`，运行时私有头文件 import 它们），运行时 init 里的 6 个 QQ 可变集合与 live 客户端注册表改在 QQ 适配器 init 建、抖音的刷新状态初值改在抖音适配器 init 设。QQ 切片 48 处 `self.runtime.qq…` 改 `self.qq…`，抖音切片 131 处改 `self.douyin…`（读 QQ 的一处改 `self.runtime.qqAdapter.…`），运行时与共享管线 58 处 `self.qq…` / `self.douyin…` 改 `self.qqAdapter.…` / `self.douyinAdapter.…`。`observeControllerDidAppear:` 拆开：QQ 半（最近列表 / 聊天 / 数据线三种控制器）进新切片 `MFQQQuickReplyAdapter+Observation.inc`，抖音半留在 `MFDouyinQuickReplyAdapter.inc`，共同的尾段（已观察会话的未读标记、选中身份、发布、激活完成）各带自己平台原来的顺序；运行时的 hook 回调按 `platformIdentifier` 分派。未做：两个适配器与运行时之间仍是互相调用（`self.runtime …` 37 处、`self.qqAdapter` / `douyinAdapter …` 19 处），运行时的共享管线仍直接读平台属性。测试：`materialize_runtime_text.sh` 末尾追加两个适配器私有头文件；14 个守卫改钉；`MFQQVisibleConversationTests` 与 `MFLiveMemberAssetsTests` 的桩加 `MF_RUNTIME_SELF_STUB`。
+
+**import 收窄**（2026-10-26，D1 / D6 的遗留）：`MFSmallWindowBundleSession.m` 删 8 个、`MFSmallWindowService.m` 删 11 个正文不点名任何声明的头文件；两个 QuickReply 适配器单元删 31 个运行时私有头文件已经带来的头文件，各留自己的头文件、运行时私有头文件与自己的扩展（45 → 11 个 import）。
+
+**MFRuntimeServer**（2026-10-26，计划 M1 / D4 后续）：`Runtime/MFRuntimeServer`（`+start` → `[MFInterprocessBridgeCore startServer]`）是组合根启动 SpringBoard 端全局端口的入口；`MFBarrageEventBridge startSpringBoardServer`（弹幕桥只是端口的一个客户端）删除，`Tweak.xm` 改调它。端口、run-loop source、按族状态对象与 handler 注册表仍在核心里。
+
+**D17 / R2 合同表**（2026-10-26）：`Runtime/MFPrivateABI.m` 内一张静态表，45 行——owner、类（运行时才解析的填空）、selector、该 owner 自己的校验接受的签名形状（去掉偏移量的类型码，`|` 分隔多种，`*` 表示任意返回类型；按别的方式校验的填空）、所在 image、用途。`MFPrivateABIRecordHookInstallation` 按 owner + selector（+ 类）查表，把方法的形状与裁决（matched / mismatch / unlisted / unchecked）记进安装记录与详细日志；调用点的校验原样不动，表只记录、不拒绝（零行为变化）。presentation-abi 快照加 `hookContracts`，类清单由表里的类 + 原来的 display-layout 集合生成。38 个安装点全部有行；QQ 头像两条按能力注册表的编码填，场景所有权交接的 setter 与 QQ 列表选择的 owner 填空。
+
+**D4 第三步**（2026-10-26）：`MFInterprocessBridgeCore.m` 的 19 个 `@synchronized (MFInterprocessBridgeCore.class)` 改为各自族的状态对象——Port 2、Foreground 7、Barrage 4、Keyboard 5、Diagnostics 1；脚本核对每块只碰一个族（按块内的 `MFBridge<族>()` 访问器与两个辅助函数判定），没有一块嵌套另一族的锁。行为夹具 `MFSceneStateDeliveryTests.m` 里“加载 profile 时不能持有状态锁”的检查改锁 Port 族。
+
+**R5**（2026-10-26）：`SBMainWorkspace` 三个打开入口（generic / trusted / untrusted）原来有两套 hook——`MFExternalApplicationRouter`（诊断作用域、用户动作设置）在 `Tweak.xm` 启动时装，`MFWorkspaceRouteObserver`（will-handle / returned 观察）在 Service 启动时装，后装的在外层。改为 `Runtime/MFWorkspaceOpenHub` 只装一次：订阅者实现 `MFWorkspaceOpenSubscriber`，拿到路线名、receiver 与五个参数和一个 `next`，必须同步调用一次（没调用时枢纽替它调，原生路线不会丢）；后订阅者包在外层，调用顺序与原来两套 hook 的嵌套完全一致（路由器先订阅、观察者后订阅）。枢纽自己的安装合同是观察者原来的按类型校验（返回 void、五个对象参数）；路由器保留它逐个 selector 的精确编码校验（`v56@0:8@16@24@32@40@?48`），只参与通过校验的路线；观察者的 `hookContracts` / `hooksInstalled` 由枢纽的合同推导、字段形状不变。路由器的 `_handleUserActionRequest…`、`_openURLCore…`、过渡上下文与执行 hook 不动；路由器的三个 original 指针与观察者的三个 hook 函数、两份合同校验删除（观察者保留 `MFWorkspaceMethodTypes` 给诊断快照）。合同表里两个 owner 的六行合成 `workspace-open-hub` 三行。测试：`MFExternalApplicationRouterTests` 的夹具多链接枢纽单元。
+
+**阶段 4**（未做）：100 个切片测试把生产文本切进各自的桩里编译——改为链接真实编译单元，要么单元需要 UIKit（Service、Presenter、Scene、Launcher、Dock 视图，macOS 的 Foundation 夹具编不了），要么要先给单元开测试缝（Transport 的客户端命令 `MFPlatformClientFinishCommand` 等是 static 函数，4 个 ack / 命令测试切的就是它们；OpenRoutePolicy 的 `.c` 已经是真实链接，切的是旁边的 OpenPipeline 方法）。每个测试都是一次重写而不是机械改动，这一批做不完，也不做一半。116 个文本守卫“只留禁止回退”要逐条判断钉的是事实（日志 token、常量、禁止的调用）还是实现文本（include、方法在哪个文件、某一行代码），约 2,000 条断言，脚本判不了。两者留给下一批，按审查 §10 的顺序（Transport、Dock 协调器、通知查找、SessionRegistry、OpenRoutePolicy、弹幕合成）一次一个模块。
+
+**本批数字**（工具复算）：主 dylib 编译单元 191 → 193（`MFRuntimeServer`、`MFWorkspaceOpenHub`）、四目标去重 209 → 211、主 dylib 编译单元行数 78,229 → 78,421、闭包 484 / 113,779 → 494 / 114,078、`.inc` 32 → 36 个（Service 21 → 24：Close / Lifecycle / Reporting 各分两份；QuickReply/App 10 → 11：QQ 的 Observation）、Service 基类本体 433 → 401 行 + 10 个切片 4,718、子类 93 → 100 + 13 个切片 6,831、`routerMode` 73 → 0（`isRootService` 31 处）、Router 公开属性 42 不变、跨模块边 486 → 465（SW/Service → Core 41、→ Scene 41、→ Runtime 33；QuickReply → Runtime 40）、`MFPrivateABI.h` import 35 → 34、`MFInterprocessBridgeCore.m` 1,947 行（常量 17、静态函数 36、按族锁 19 块）、运行时本体 1,179 → 1,174 行、类扩展 113 → 65 个属性、QQ 适配器 4 个切片 1,577 行、抖音 3 个 2,459 行、切片读运行时 402 → 221 处；测试 497 个文件、303 个脚本（编译 187、切片 100、文本 116、模板 62，`run.sh` 外 0 个）。
+
+**本批未做与理由**：
+- **阶段 4 测试改造**：见上，按模块一次一个，下一批开始。
+- **Router 命令接口**：下一步是把 Router 的 20 个 `lockStateRecovery*` 属性与 `pendingLockStateRecoveryWitnesses` 收成一个状态对象（LockRecovery 切片 158 处、Reporting 17、Lifecycle 16 处读写，6 个夹具按名字赋值），D14 第二步同一套做法；本批时间给了 D1 / D6 / D4 / R5。
+- **SessionRecord 不持有运行时对象**：记录对 `coordinator` / `presenter` / `openTransaction` / `sessionContext` 的强引用（RoleContracts 634 / 704 / 1135、ExternalHandoff 759、Router 切片 1607 处写）兜着对象的生命周期——Worker 在 `detachWorker:` 的下一轮主循环才拆环；改为经 Router 按 bundle 查找会改变释放时机，不是零行为变化，要先定设计、建行为测试。
+
+本批以一个包 `1.0.4-006`（代码提交 `dcd16de`）发布到越狱源（2026-10-26，未上机）：总包验收清单见 HISTORY 该行。
