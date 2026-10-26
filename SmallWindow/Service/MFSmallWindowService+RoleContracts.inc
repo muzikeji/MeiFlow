@@ -1109,7 +1109,7 @@
     BOOL keepaliveClosed = [event isEqualToString:@"closed-keepalive"];
     BOOL presentationClosed = keepaliveClosed ||
         [event isEqualToString:
-            @"closed-system-background-failed-after-visual-detach-v167"] ||
+            @"closed-system-background-failed-after-visual-detach"] ||
         [event isEqualToString:
             @"closed-keepalive-system-background-rejected-failed-closed"] ||
         [event isEqualToString:@"closed"] ||

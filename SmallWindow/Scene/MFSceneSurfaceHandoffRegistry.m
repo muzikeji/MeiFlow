@@ -185,10 +185,10 @@ typedef NS_ENUM(NSUInteger, MFSceneSurfaceHandoffReservationMode) {
         MFSceneSurfaceHandoff *reservedHandoff = reservation.handoff;
         if (reservedHandoff != nil && !reservedHandoff.claimed) {
             [self.handoffs removeObjectIdenticalTo:reservedHandoff];
-            [reservedHandoff closeWithReason:@"reservation-expired-v181"
+            [reservedHandoff closeWithReason:@"reservation-expired"
                                   completion:^(__unused NSError *error) {}];
         }
-        NSLog(@"[MeiFlow] small-window handoff stage=reservation-expired-v181 scene=%p reservation=%@ waiterCount=%lu reservationCount=%lu businessMutation=0",
+        NSLog(@"[MeiFlow] small-window handoff stage=reservation-expired scene=%p reservation=%@ waiterCount=%lu reservationCount=%lu businessMutation=0",
               (__bridge void *)scene,
               reservation.identifier,
               (unsigned long)self.waiters.count,
@@ -234,7 +234,7 @@ typedef NS_ENUM(NSUInteger, MFSceneSurfaceHandoffReservationMode) {
     [self.reservations addObject:reservation];
 
     NSTimeInterval boundedTimeout = MIN(MAX(timeout, 0.5), 10.0);
-    NSLog(@"[MeiFlow] small-window handoff stage=cold-bootstrap-reservation-armed-v185 bundle=%@ generation=%lu reservation=%@ targetAspect=%ld timeout=%.3f waiterCount=%lu reservationCount=%lu businessMutation=0",
+    NSLog(@"[MeiFlow] small-window handoff stage=cold-bootstrap-reservation-armed bundle=%@ generation=%lu reservation=%@ targetAspect=%ld timeout=%.3f waiterCount=%lu reservationCount=%lu businessMutation=0",
           reservation.bundleIdentifier,
           (unsigned long)reservation.openGeneration,
           reservation.identifier,
@@ -259,7 +259,7 @@ typedef NS_ENUM(NSUInteger, MFSceneSurfaceHandoffReservationMode) {
         if (reservedHandoff != nil && !reservedHandoff.claimed) {
             [self.handoffs removeObjectIdenticalTo:reservedHandoff];
             [reservedHandoff closeWithReason:
-                @"cold-bootstrap-reservation-expired-v185"
+                @"cold-bootstrap-reservation-expired"
                                   completion:^(__unused NSError *error) {}];
         }
         NSLog(@"[MeiFlow] small-window handoff stage=cold-bootstrap-timeout-v185 bundle=%@ generation=%lu reservation=%@ candidateOffered=%d identityBound=%d waiterCount=%lu reservationCount=%lu businessMutation=bounded-reservation-cleanup",
@@ -314,7 +314,7 @@ typedef NS_ENUM(NSUInteger, MFSceneSurfaceHandoffReservationMode) {
                            openGeneration:matched.openGeneration
                                     scene:scene
                          nativeSourceSize:nativeSourceSize];
-    NSLog(@"[MeiFlow] small-window handoff stage=cold-bootstrap-candidate-offered-v185 bundle=%@ generation=%lu reservation=%@ scene=%p nativeSourceWidth=%.3f nativeSourceHeight=%.3f activationDeferredUntilWaiter=1 identityBound=0 businessMutation=0",
+    NSLog(@"[MeiFlow] small-window handoff stage=cold-bootstrap-candidate-offered bundle=%@ generation=%lu reservation=%@ scene=%p nativeSourceWidth=%.3f nativeSourceHeight=%.3f activationDeferredUntilWaiter=1 identityBound=0 businessMutation=0",
           matched.bundleIdentifier,
           (unsigned long)matched.openGeneration,
           matched.identifier,
@@ -612,7 +612,7 @@ typedef NS_ENUM(NSUInteger, MFSceneSurfaceHandoffReservationMode) {
             return;
         }
         [self.waiters removeObjectAtIndex:index];
-        [waiter.preparedHandoff closeWithReason:@"prepared-receiver-timeout-v353" completion:^(__unused NSError *error) {}];
+        [waiter.preparedHandoff closeWithReason:@"prepared-receiver-timeout" completion:^(__unused NSError *error) {}];
         NSError *error = [NSError errorWithDomain:
             MFSceneSurfaceHandoffRegistryErrorDomain
             code:1
@@ -666,7 +666,7 @@ typedef NS_ENUM(NSUInteger, MFSceneSurfaceHandoffReservationMode) {
         if (succeeded && handoff != nil && handoff.claimed && !handoff.closed) {
             waiter.completion(handoff, nil);
         } else {
-            [handoff closeWithReason:@"prepared-activation-failed-v353" completion:^(__unused NSError *error) {}];
+            [handoff closeWithReason:@"prepared-activation-failed" completion:^(__unused NSError *error) {}];
             waiter.completion(nil, [NSError errorWithDomain:MFSceneSurfaceHandoffRegistryErrorDomain code:4
                 userInfo:@{NSLocalizedDescriptionKey:@"Prepared activation did not publish an exact live handoff."}]);
         }

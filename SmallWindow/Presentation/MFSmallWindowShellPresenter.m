@@ -1278,7 +1278,7 @@ static NSString *MFSmallWindowInputContractName(
             transitionActive,
             self.displayWorkspaceReflowPending)) {
         [self reconcileDisplayWorkspaceForReason:
-            @"transition-deferral-cleared-v183"];
+            @"transition-deferral-cleared"];
     }
     [self updateQuickSessionDockVisibilityAndLayout];
 }
@@ -3382,7 +3382,7 @@ static NSString *MFSmallWindowInputContractName(
     self.hiddenBootstrapDisplayReflowAuthorized = YES;
     @try {
         [self reconcileDisplayWorkspaceForReason:
-            @"bootstrap-hidden-final-geometry-v184"];
+            @"bootstrap-hidden-final-geometry"];
     } @finally {
         self.hiddenBootstrapDisplayReflowAuthorized = NO;
     }
@@ -3535,7 +3535,7 @@ static NSString *MFSmallWindowInputContractName(
                 @"displayBounds": NSStringFromCGRect(displayBounds),
                 @"sceneSize": NSStringFromCGSize(size)
             }];
-            MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=0 orientationResolved=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ failure=orientation-bounds-transitional clientSurfaceRotationApplied=0 businessMutation=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow reason=%@ committed=0 stableDisplayBasis=0 orientationResolved=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ failure=orientation-bounds-transitional clientSurfaceRotationApplied=0 businessMutation=0",
                   reason ?: @"unknown",
                   orientationResolved,
                   (long)orientation,
@@ -3582,7 +3582,7 @@ static NSString *MFSmallWindowInputContractName(
                 @"panTransition": @(panTransitionActive),
                 @"miniTransition": @(miniTransitionActive)
             }];
-            MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ presentation=%lu compact=%d edgeHidden=%d clientSurfaceFrozen=%d quickDockTransition=%d panTransition=%d miniTransition=%d failure=presentation-role-defers-reflow clientSurfaceRotationApplied=0 businessMutation=0",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ presentation=%lu compact=%d edgeHidden=%d clientSurfaceFrozen=%d quickDockTransition=%d panTransition=%d miniTransition=%d failure=presentation-role-defers-reflow clientSurfaceRotationApplied=0 businessMutation=0",
                   reason ?: @"unknown",
                   (long)orientation,
                   NSStringFromCGRect(displayBounds),
@@ -3724,7 +3724,7 @@ static NSString *MFSmallWindowInputContractName(
                     @"sceneSize": NSStringFromCGSize(size),
                     @"mapping": mappingDetails ?: @{}
                 }];
-                MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ geometryReady=%d mappingReady=%d mapping=%@ failure=landscape-geometry-or-coordinate-mapping-unavailable clientSurfaceRotationApplied=0 businessMutation=0",
+                MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow reason=%@ committed=0 stableDisplayBasis=1 displayOrientation=%ld displayBounds=%@ sceneSize=%@ geometryReady=%d mappingReady=%d mapping=%@ failure=landscape-geometry-or-coordinate-mapping-unavailable clientSurfaceRotationApplied=0 businessMutation=0",
                       reason ?: @"unknown",
                       (long)orientation,
                       NSStringFromCGRect(displayBounds),
@@ -3979,7 +3979,7 @@ static NSString *MFSmallWindowInputContractName(
     // authorized. Reflow must not blank it while waiting for the first layer.
     self.shellView.alpha = (self.hostRevealed || self.nativeStartupContentView != nil) && !self.edgeHidden ? 1.0 : 0.0;
     [self layoutNativeStartupView];
-    self.lastInteraction = @"native-presentation-reflow-v129";
+    self.lastInteraction = @"native-presentation-reflow";
     [self updateInteractionRegions];
     [self applyWindowLevelForCurrentPresentationRole];
     self.displayWorkspaceReflowPending = NO;
@@ -4027,7 +4027,7 @@ static NSString *MFSmallWindowInputContractName(
         @"mappingChanged": @(mappingChanged),
         @"keyboardDisplayChangeScheduled": @(keyboardDisplayChangeScheduled)
     }];
-    MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow-v129 reason=%@ committed=1 stableDisplayBasis=1 oldLandscapeWorkspace=%d newLandscapeWorkspace=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ targetContentSize=%@ nativeHostSize=%@ shellBefore=%@ shellAfter=%@ contentBefore=%@ contentAfter=%@ presentationScale=%.6f mappingReady=%d shellIdentityPreserved=%d hostIdentityPreserved=%d inputContractSatisfied=%d clientSurfaceRotationApplied=0 businessMutation=presenter-layout-only",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=native-presentation-reflow reason=%@ committed=1 stableDisplayBasis=1 oldLandscapeWorkspace=%d newLandscapeWorkspace=%d displayOrientation=%ld displayBounds=%@ sceneSize=%@ targetContentSize=%@ nativeHostSize=%@ shellBefore=%@ shellAfter=%@ contentBefore=%@ contentAfter=%@ presentationScale=%.6f mappingReady=%d shellIdentityPreserved=%d hostIdentityPreserved=%d inputContractSatisfied=%d clientSurfaceRotationApplied=0 businessMutation=presenter-layout-only",
           reason ?: @"unknown",
           oldLandscapeWorkspace,
           desiredLandscapeWorkspace,
@@ -4512,7 +4512,7 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     self.preparedHandoffRequestIdentifier = request.requestIdentifier;
     // Geometry and attachment are staged while the native source still owns
     // its layer. No launch image, visible empty card or input is authorized.
-    MFLogPresentationContinuity(@"inactive-receiver-mounted-v353", MFPresentationContinuityEvidence(self));
+    MFLogPresentationContinuity(@"inactive-receiver-mounted", MFPresentationContinuityEvidence(self));
     return YES;
 }
 
@@ -4945,7 +4945,7 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     self.clientSurfaceFrozen = NO;
     if (self.displayWorkspaceReflowPending) {
         [self reconcileDisplayWorkspaceForReason:
-            @"client-surface-resumed-v183"];
+            @"client-surface-resumed"];
     }
     [self updateInteractionRegions];
     self.lastInteraction = @"client-surface-resumed";

@@ -18,7 +18,7 @@ MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_RUN="$MF_PROJECT_DIR/tests/run.sh"
 
 fail() {
-    echo "MFColdBootstrapHandoff185SourceTests failed: $1" >&2
+    echo "MFColdBootstrapHandoffSourceTests failed: $1" >&2
     exit 1
 }
 
@@ -71,7 +71,7 @@ require "$MF_CONTEXT" 'coldBootstrapReservationIdentifier' "pre-bind reservation
 require "$MF_CONTEXT" 'coldBootstrapIdentityResolutionAttempt' "bounded identity stabilization must be observable"
 require "$MF_CONTEXT" 'bootstrapWorkspaceIssuanceGate' "queued Workspace launch must have an explicit cancellable gate"
 require "$MF_COLD" 'reserveColdHandoffForBundleIdentifier:' "cold consumer must arm by bundle before launch"
-require "$MF_COLD" 'cold-bootstrap-reservation-armed-v185' "reservation ordering needs a production marker"
+require "$MF_COLD" 'cold-bootstrap-reservation-armed' "reservation ordering needs a production marker"
 require "$MF_COLD" 'issueBootstrapWorkspaceOpenForBundleIdentifier:' "cold route must enter the shared cancellable Workspace launch"
 require "$MF_COLD" 'MFResolveUniqueApplicationSceneIdentity(' "Service must re-resolve authoritative exact identity"
 require "$MF_COLD" 'MFSmallWindowClassifyColdIdentityResolution(' "identity retry/reject must use the pure policy"
@@ -94,7 +94,7 @@ reject "$MF_COLD" 'dispatch_async(self.context.workspaceOpenQueue' "cold route m
 reject "$MF_BOOTSTRAP" 'dispatch_async(self.context.workspaceOpenQueue' "warm route must not own an uncancellable queue block"
 
 reserve_line=$(line_of "$MF_COLD" 'reserveColdHandoffForBundleIdentifier:')
-armed_line=$(line_of "$MF_COLD" 'cold-bootstrap-reservation-armed-v185')
+armed_line=$(line_of "$MF_COLD" 'cold-bootstrap-reservation-armed')
 launch_line=$(line_of "$MF_COLD" 'issueBootstrapWorkspaceOpenForBundleIdentifier:')
 resolve_line=$(line_of "$MF_COLD" 'MFResolveUniqueApplicationSceneIdentity(')
 transaction_bind_line=$(line_of "$MF_COLD" 'bindExpectedSceneIdentifier:')
@@ -130,20 +130,20 @@ require "$MF_OPEN" 'usesColdBootstrapHandoff' "cold entry fact must be explicit"
 require "$MF_OPEN" 'usesAnyBootstrapHandoff' "shared lease/reveal behavior must use one aggregate fact"
 require "$MF_OPEN" 'workspaceColdLaunchRequired' "reports must identify a real cold Workspace launch"
 require "$MF_OPEN" 'beginColdBootstrapHandoffForBundleIdentifier:' "cold route must enter the dedicated pre-bind slice"
-require "$MF_OPEN" 'cold-bootstrap-target-acquired-v185' "cold route must identify the shared target-acquired boundary"
+require "$MF_OPEN" 'cold-bootstrap-target-acquired' "cold route must identify the shared target-acquired boundary"
 require "$MF_UNDERLAY" 'MFSmallWindowResolveBootstrapUnderlayDisposition(' "underlay restoration must revalidate current Workspace authority"
-require "$MF_UNDERLAY" 'bootstrap-underlay-unexpected-owner-abort-v186' "a newer App/Home owner must be preserved"
+require "$MF_UNDERLAY" 'bootstrap-underlay-unexpected-owner-abort' "a newer App/Home owner must be preserved"
 require "$MF_UNDERLAY" 'abortBootstrapUnderlayForBundleIdentifier:' "underlay failures must enter one Coordinator cleanup helper"
-require "$MF_UNDERLAY" 'bootstrap-home-post-target-abort-v185' "185 Home abort evidence must remain available through the shared helper"
+require "$MF_UNDERLAY" 'bootstrap-home-post-target-abort' "185 Home abort evidence must remain available through the shared helper"
 require "$MF_FAILURE" 'cancelAnyBootstrapHandoffWithReason:' "open failure must clean either reservation owner once"
 require "$MF_CLOSE" 'cancelAnyBootstrapHandoffWithReason:' "close must clean either reservation owner once"
 require "$MF_READINESS" 'cancelAnyBootstrapHandoffWithReason:' "commit/readiness cleanup must clear cold and warm state"
-require "$MF_READINESS" 'cold-bootstrap-floating-committed-v185' "cold success must be distinguishable before shared cleanup"
+require "$MF_READINESS" 'cold-bootstrap-floating-committed' "cold success must be distinguishable before shared cleanup"
 require "$MF_MAKEFILE" 'SmallWindow/Core/MFSmallWindowColdBootstrapPolicy.c' "production package must link the cold policy"
 require "$MF_MAKEFILE" 'SmallWindow/Core/MFSmallWindowWorkspaceIssuanceGate.m' "production package must link the cancellable issuance gate"
 require "$MF_MAKEFILE" 'SmallWindow/Scene/MFSceneSurfaceColdCandidate.m' "production package must link the immutable candidate"
 require "$MF_RUN" 'MFSmallWindowColdBootstrapPolicyTests.c' "full suite must execute the cold policy behavior test"
 require "$MF_RUN" 'MFSmallWindowWorkspaceIssuanceGateTests.m' "full suite must execute the issuance race test"
 require "$MF_RUN" 'MFSceneSurfaceColdReservationTests.m' "full suite must execute the Registry behavior test"
-require "$MF_RUN" 'MFColdBootstrapHandoff185SourceTests.sh' "full suite must enforce the 185 architecture boundary"
-echo "MFColdBootstrapHandoff185SourceTests passed"
+require "$MF_RUN" 'MFColdBootstrapHandoffSourceTests.sh' "full suite must enforce the 185 architecture boundary"
+echo "MFColdBootstrapHandoffSourceTests passed"

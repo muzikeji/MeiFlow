@@ -21,7 +21,7 @@
 }
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot {
     return @{
-        @"resultContract": @"exact-session-preservation-v330",
+        @"resultContract": @"exact-session-preservation",
         @"disposition": self.disposition == MFScenePreservationDispositionBackgrounded ? @"backgrounded" :
             (self.disposition == MFScenePreservationDispositionWorkspaceRetained ? @"workspace-retained" : @"failed"),
         @"backgroundCommitted": @(self.backgroundCommitted),

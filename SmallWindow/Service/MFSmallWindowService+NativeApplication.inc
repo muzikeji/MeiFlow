@@ -10,7 +10,7 @@
         context.sceneDestructionInvalidated || context.coordinator.activeSession==nil ||
         !context.presenter.liveFullscreenPresentation || !context.presenter.fullscreenVisualReady) return;
     NSDictionary *decision=[handoff prepareNativeFullscreenRequest:request metadata:metadata];
-    [worker recordReportEvent:@"fullscreen-native-animation-policy-v352"
+    [worker recordReportEvent:@"fullscreen-native-animation-policy"
         details:@{@"handoff":[handoff diagnosticSnapshot],@"nativeAnimationPolicy":decision} terminal:NO];
 }
 

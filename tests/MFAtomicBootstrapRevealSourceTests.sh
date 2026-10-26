@@ -11,7 +11,7 @@ MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+Sur
 MF_BOOTSTRAP="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+BootstrapHandoff.inc"
 
 fail() {
-    echo "MFAtomicBootstrapReveal184SourceTests failed: $1" >&2
+    echo "MFAtomicBootstrapRevealSourceTests failed: $1" >&2
     exit 1
 }
 
@@ -51,7 +51,7 @@ require "$MF_PRESENTER_M" 'presentationCanvasReady' \
     "display contract must reject a stale overlay/root layout canvas"
 require "$MF_READINESS" 'MFSmallWindowResolveBootstrapRevealDisposition' \
     "Surface readiness must consume the tested reveal policy"
-require "$MF_READINESS" 'bootstrap-client-layer-held-hidden-v184' \
+require "$MF_READINESS" 'bootstrap-client-layer-held-hidden' \
     "the first native layer must remain hidden before final admission"
 require "$MF_READINESS" 'bootstrap-atomic-reveal-v184' \
     "the final reveal must have an explicit success marker"
@@ -110,4 +110,4 @@ reject "$MF_READINESS" 'snapshotViewAfterScreenUpdates:' \
 reject "$MF_READINESS" 'CGAffineTransformMakeRotation' \
     "184 must not rotate App pixels"
 
-echo "MFAtomicBootstrapReveal184SourceTests passed"
+echo "MFAtomicBootstrapRevealSourceTests passed"

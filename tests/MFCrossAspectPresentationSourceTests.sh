@@ -11,7 +11,7 @@ MF_CONTRACTS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+RoleContr
 MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
 
 fail() {
-    echo "MFCrossAspectPresentation183SourceTests failed: $1" >&2
+    echo "MFCrossAspectPresentationSourceTests failed: $1" >&2
     exit 1
 }
 
@@ -32,9 +32,9 @@ require "$MF_PRESENTER_H" 'displayWorkspaceContractDiagnosticSnapshot' \
     "the Presenter must publish an executable display-workspace contract"
 require "$MF_PRESENTER_M" 'displayWorkspaceReflowPending = YES' \
     "a deferred display reflow must be remembered"
-require "$MF_PRESENTER_M" 'transition-deferral-cleared-v183' \
+require "$MF_PRESENTER_M" 'transition-deferral-cleared' \
     "clearing the transition must replay a deferred reflow"
-require "$MF_PRESENTER_M" 'client-surface-resumed-v183' \
+require "$MF_PRESENTER_M" 'client-surface-resumed' \
     "thawing a frozen client must consume its own deferred reflow"
 require "$MF_CONTRACTS" 'displayWorkspaceStable' \
     "the settled floating contract must reject stale display geometry"
@@ -58,7 +58,7 @@ MF_AWAIT_LINE=$(grep -n -m 1 \
     "$MF_READINESS" | cut -d: -f1 || true)
 MF_STABLE_LINE=$(grep -n -m 1 'BOOL stableReady' "$MF_READINESS" |
     cut -d: -f1 || true)
-MF_TIMEOUT_LINE=$(grep -n -m 1 'bootstrap-display-basis-timeout-v183' \
+MF_TIMEOUT_LINE=$(grep -n -m 1 'bootstrap-display-basis-timeout' \
     "$MF_READINESS" | cut -d: -f1 || true)
 MF_SCHEDULE_LINE=$(grep -n 'scheduleSurfaceReadinessForCoordinator' \
     "$MF_READINESS" | tail -n 1 | cut -d: -f1 || true)
@@ -88,4 +88,4 @@ if [ -z "$MF_TRANSITION_LINE" ] || [ -z "$MF_INPUT_LINE" ] ||
     fail "display reflow settlement must precede final input reconciliation"
 fi
 
-echo "MFCrossAspectPresentation183SourceTests passed"
+echo "MFCrossAspectPresentationSourceTests passed"

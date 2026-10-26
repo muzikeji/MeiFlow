@@ -38,7 +38,7 @@ printf '%s\n' "$REPLACE" | grep -Fq '[session releasePresenterForReplacementWith
 # "in background" for mediaserverd (VideoDeviceNotAvailableInBackground, device 2026-10-20).
 printf '%s\n' "$REPLACE" | awk '/prepareSessionForRequest:request/{p=NR} /releasePresenter\(\^\(NSError \*preserveError\)/{r=NR} END{exit !(p && r && p<r)}' || fail 'the replacement presenter must be prepared before the old presenter is released (447)'
 REPLACEMENT=$(sed -n '/^- (void)releasePresenterForReplacementWithCompletion:/,/^- (void)relinquishFloatingPresenterAfterWorkspaceCommitWithCompletion:/p' "$SESSION")
-printf '%s\n' "$REPLACEMENT" | grep -Fq 'presenter-replacement-v442' || fail 'the session closes the hand-off with the replacement reason'
+printf '%s\n' "$REPLACEMENT" | grep -Fq 'presenter-replacement' || fail 'the session closes the hand-off with the replacement reason'
 if printf '%s\n' "$REPLACEMENT" | grep -Fq 'MFSceneSystemBackgroundTransitionPerform('; then fail 'a presenter replacement must never commit the Scene to system background'; fi
 if grep -Fq 'resumeClientSurfaceWithReason:@"handoff-presenter-normalization"' "$NORMALIZATION"; then fail 'nothing to resume without a freeze (446)'; fi
 if printf '%s\n' "$REPLACEMENT" | grep -Fq '[self.hostView removeFromSuperview];'; then fail 'the replacement close leaves the old host mounted for the shell to swap (446)'; fi

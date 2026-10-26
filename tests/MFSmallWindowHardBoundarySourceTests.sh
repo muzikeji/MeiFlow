@@ -1471,7 +1471,7 @@ assert_method_sequence "$MF_SERVICE_SOURCE" \
     'if (!makeBeforeBreak)' \
     'MFSmallWindowSurfaceLeaseReleaseSource(' \
     'MFSmallWindowSurfaceLeaseCancelTransfer(' \
-    'bootstrap-underlay-owner-release-timeout-v186' \
+    'bootstrap-underlay-owner-release-timeout' \
     "165 timeout must not fake source release on make-before-break"
 assert_file_contains "$MF_SURFACE_LEASE_SOURCE" \
     'MFSmallWindowSurfaceCommitDispositionWaitForSourceRelease' \
@@ -1480,7 +1480,7 @@ assert_method_sequence "$MF_SERVICE_SOURCE" \
     'waitForSurfaceForCoordinator:' \
     'MFSmallWindowSurfaceLeaseCommitDisposition(' \
     'MFSmallWindowSurfaceCommitDispositionWaitForSourceRelease' \
-    'floating-surface-awaiting-source-release-v164' \
+    'floating-surface-awaiting-source-release' \
     'MFSmallWindowSurfaceLeaseCommitTarget(' \
     "164 must wait for source release before committing the ready Surface"
 assert_method_sequence "$MF_PRESENTER_OWNER_OBSERVER_SOURCE" \
@@ -1906,7 +1906,7 @@ assert_method_sequence "$MF_PRESENTER_SOURCE" "handleEdgeHiddenDrag:" \
 # is terminal and may not restore an empty Shell or publish retained provenance.
 assert_method_sequence "$MF_SERVICE_SOURCE" \
     "beginKeepAliveCloseForCoordinator:" \
-    '@"closed-system-background-failed-after-visual-detach-v167"' \
+    '@"closed-system-background-failed-after-visual-detach"' \
     '@"visualShellDetachedSynchronously": @YES' \
     '@"retainedProvenancePublished": @NO' \
     'terminal:YES];' \

@@ -17,7 +17,7 @@ MF_FAILURE="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService+OpenFailure
 MF_READINESS="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
 
 fail() {
-    echo "MFBootstrapHandoff182SourceTests failed: $1" >&2
+    echo "MFBootstrapHandoffSourceTests failed: $1" >&2
     exit 1
 }
 
@@ -81,7 +81,7 @@ for required in \
 done
 for required in \
     'reservation-armed-v181' \
-    'reservation-expired-v181' \
+    'reservation-expired' \
     'assignment-source-offered-v182' \
     'reservation-promoted-to-waiter-v182' \
     'assignmentActivationScheduled' \
@@ -103,22 +103,22 @@ for required in \
 done
 
 for required in \
-    'bootstrap-handoff-prearmed-v182' \
+    'bootstrap-handoff-prearmed' \
     'reservationPrecedesWorkspaceActivation' \
-    'bootstrap-handoff-activation-returned-v182' \
-    'bootstrap-handoff-watchdog-sample-v182' \
+    'bootstrap-handoff-activation-returned' \
+    'bootstrap-handoff-watchdog-sample' \
     'bridgeBelongsToActivation' \
     'exactIdentity' \
     'workspacePrimary' \
     'mainDisplayAspectMatches' \
-    'bootstrap-handoff-assignment-source-ready-v182' \
+    'bootstrap-handoff-assignment-source-ready' \
     'waitedForMainDisplayReady' \
     'waitedForBridgeReady' \
     'MFSmallWindowSurfaceOwnerWorkspaceFull' \
     'MFSmallWindowSurfaceOwnerMeiFlowFloating' \
     'self.context.activeOpenUsesSceneSurfaceHandoff = YES' \
     'exactSceneOnly:YES' \
-    'bootstrap-handoff-assignment-source-timeout-v182' \
+    'bootstrap-handoff-assignment-source-timeout' \
     'fullScreenCoverUsed' \
     'largeStartupPlaceholderUsed' \
     'genericDirectPresenterAllowed'; do
@@ -131,19 +131,19 @@ require "$MF_BOOTSTRAP" 'issueBootstrapWorkspaceOpenForBundleIdentifier:' \
     "warm Bootstrap must enter the shared cancellable issuance slice"
 
 for required in \
-    'bootstrap-handoff-target-acquired-v182' \
+    'bootstrap-handoff-target-acquired' \
     'underlayRestoreAfterTargetAcquired' \
     'beginBootstrapUnderlayRestorationForBundleIdentifier:'; do
     require "$MF_OPEN" "$required" \
         "the expected underlay must be restored only after target acquisition: $required"
 done
-require "$MF_UNDERLAY" 'bootstrap-underlay-restore-requested-v186' \
+require "$MF_UNDERLAY" 'bootstrap-underlay-restore-requested' \
     "186 must restore Home or the exact App through the shared underlay slice"
 
 require "$MF_FAILURE" 'restoreBootstrapHandoffUnderlay' \
     "a post-activation failure must restore the expected underlay rather than target fullscreen"
 require "$MF_READINESS" \
-    'bootstrap-handoff-floating-committed-v182' \
+    'bootstrap-handoff-floating-committed' \
     "a successful handoff must have an explicit final marker"
 
 reject "$MF_BOOTSTRAP" 'CGAffineTransformMakeRotation' \
@@ -159,4 +159,4 @@ reject "$MF_BOOTSTRAP" 'showStartupPlaceholderForBundleIdentifier:' \
 reject "$MF_BOOTSTRAP" 'warm-handoff-evidence-source-ready-v181' \
     "the old Main Display/Bridge ready path must not remain as a fallback"
 
-echo "MFBootstrapHandoff182SourceTests passed"
+echo "MFBootstrapHandoffSourceTests passed"

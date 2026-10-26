@@ -36,8 +36,8 @@ for required in \
     'exact-owner-lifecycle-ready-v135' \
     'exact-presenter-preflight-rejected-v135' \
     'exact-presenter-host-staged-v135' \
-    'exact-presenter-scene-geometry-rejected-v135' \
-    'exact-presenter-stale-host-staged-v135' \
+    'exact-presenter-scene-geometry-rejected' \
+    'exact-presenter-stale-host-staged' \
     'stage=geometry-authority-frames-v137' \
     'stage=geometry-authority-orientation-v137' \
     'stage=geometry-authority-abi-v137' \

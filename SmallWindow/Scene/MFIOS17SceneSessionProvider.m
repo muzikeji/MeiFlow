@@ -2177,15 +2177,15 @@ MF_LIVE_OBJECTS_TRACK(MFHostedSceneSessionIOS17)
                 self.presentationManager = nil;
                 self.phase = MFHostedSceneSessionPhaseBackgrounded;
                 [self captureLifecycleSnapshotWithStage:
-                    @"keepalive-system-background-committed-owner-retained-v167"];
+                    @"keepalive-system-background-committed-owner-retained"];
             } else {
                 self.phase = MFHostedSceneSessionPhaseFailed;
                 [self captureLifecycleSnapshotWithStage:
-                    @"keepalive-system-background-rejected-v167"];
+                    @"keepalive-system-background-rejected"];
             }
             NSLog(@"[MeiFlow] small-window scene-background stage=%@ bundle=%@ route=%@ attempt=%@ elapsed=%@ exactIdentity=%d systemBackground=%d systemLifecycle=%d verificationPerformed=%d settingsRouteAccepted=%d error=%@",
-                  backgroundError == nil ? @"committed-v167" :
-                      @"rejected-v167",
+                  backgroundError == nil ? @"committed" :
+                      @"rejected",
                   self.bundleIdentifier ?: @"",
                   details[@"route"] ?: @"",
                   details[@"verificationAttempt"] ?: @0,
@@ -6745,7 +6745,7 @@ MF_LIVE_OBJECTS_TRACK(MFIOS17SceneSessionProvider)
         MFSceneSessionInvalidateSceneViewController(
             sceneViewController, NULL
         );
-        [self appendEvent:@"exact-presenter-scene-geometry-rejected-v135"
+        [self appendEvent:@"exact-presenter-scene-geometry-rejected"
                    details:@{
             @"geometry": postPresenterGeometry ?: @{},
             @"targetFrame": NSStringFromCGRect(
@@ -6771,7 +6771,7 @@ MF_LIVE_OBJECTS_TRACK(MFIOS17SceneSessionProvider)
         return;
     }
     if (requiresOpeningPresenterRefresh) {
-        [self appendEvent:@"exact-presenter-stale-host-staged-v135"
+        [self appendEvent:@"exact-presenter-stale-host-staged"
                    details:@{
             @"geometry": postPresenterGeometry ?: @{},
             @"targetFrame": NSStringFromCGRect(

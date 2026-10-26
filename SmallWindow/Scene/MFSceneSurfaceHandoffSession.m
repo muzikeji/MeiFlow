@@ -147,7 +147,7 @@ MF_LIVE_OBJECTS_TRACK(MFSceneSurfaceHandoffSession)
         @"hostBounds": self.hostView == nil ? @"" :
             NSStringFromCGRect(self.hostView.bounds),
         @"hostDetails": @{
-            @"route": @"scene-surface-handoff-v163",
+            @"route": @"scene-surface-handoff",
             @"directNativeSceneViewHost": @NO,
             @"sceneSurfaceContainerView": @YES,
             @"remoteSurfaceRevealAllowed": @YES,
@@ -176,7 +176,7 @@ MF_LIVE_OBJECTS_TRACK(MFSceneSurfaceHandoffSession)
         },
         @"handoff": [self.handoff diagnosticSnapshot] ?: @{},
         @"runtimeContracts": @{
-            @"implementation": @"transition-handoff-v163",
+            @"implementation": @"transition-handoff",
             @"exactSceneIdentity": @YES,
             @"presentationLease": @YES,
             @"executionLease": @YES,
@@ -213,7 +213,7 @@ MF_LIVE_OBJECTS_TRACK(MFSceneSurfaceHandoffSession)
     self.phase = MFHostedSceneSessionPhaseClosing;
     self.preservationResult = nil;
     [self.hostView removeFromSuperview];
-    [self.handoff closeWithReason:@"keepalive-close-v166"
+    [self.handoff closeWithReason:@"keepalive-close"
                       completion:^(NSError *handoffError) {
         if (handoffError != nil) {
             self.phase = MFHostedSceneSessionPhaseFailed;
@@ -242,8 +242,8 @@ MF_LIVE_OBJECTS_TRACK(MFSceneSurfaceHandoffSession)
                     MFHostedSceneSessionPhaseFailed;
                 NSLog(@"[MeiFlow] small-window handoff-close stage=%@ bundle=%@ route=%@ attempt=%@ elapsed=%@ exactIdentity=%d systemBackground=%d systemLifecycle=%d verificationPerformed=%d settingsRouteAccepted=%d error=%@",
                       backgroundError == nil ?
-                          @"background-committed-v167" :
-                          @"background-rejected-v167",
+                          @"background-committed" :
+                          @"background-rejected",
                       self.bundleIdentifier ?: @"",
                       details[@"route"] ?: @"",
                       details[@"verificationAttempt"] ?: @0,
@@ -289,7 +289,7 @@ MF_LIVE_OBJECTS_TRACK(MFSceneSurfaceHandoffSession)
     self.preservationResult = nil;
     // 446: the host stays in the shell until replaceHostView: swaps it for the
     // new presenter's host in one transaction (no blank frame, no hidden host).
-    [self.handoff closeWithReason:@"presenter-replacement-v442"
+    [self.handoff closeWithReason:@"presenter-replacement"
                       completion:^(NSError *handoffError) {
         if (handoffError != nil) {
             self.phase = MFHostedSceneSessionPhaseFailed;
@@ -367,7 +367,7 @@ MF_LIVE_OBJECTS_TRACK(MFSceneSurfaceHandoffSession)
     }
     self.phase = MFHostedSceneSessionPhaseClosing;
     [self.hostView removeFromSuperview];
-    [self.handoff closeWithReason:@"hosted-session-close-v163"
+    [self.handoff closeWithReason:@"hosted-session-close"
                       completion:^(NSError *error) {
         if (error == nil) [[MFSceneOwnerHandoffController sharedController] forgetClosedHandoff:self.handoff];
         self.hostView = nil;

@@ -275,7 +275,7 @@ static BOOL MFHostedSceneClientHidesStatusBar(id<MFHostedSceneSession> session) 
                 observed.coordinator != owner || observed.activeWorkspaceHandoff != transfer ||
                 observed.workspaceHandoffGeneration != transfer.generation) return YES;
             return [current yieldFullscreenCanvasWithEvidence:MFWorkspaceVisualHandoffSnapshot(owner.activeSession)
-                transaction:transfer reason:@"display-refresh-v353"];
+                transaction:transfer reason:@"display-refresh"];
         }];
     [self pollFullscreenOwnerAdoptionForCoordinator:coordinator
                                        transaction:transaction
@@ -291,7 +291,7 @@ static BOOL MFHostedSceneClientHidesStatusBar(id<MFHostedSceneSession> session) 
     if (![facts[@"workspaceRouteObserved"] boolValue] || ![visual[@"targetDrawable"] boolValue] ||
         [visual[@"sourceDrawable"] boolValue] ||
         ![self.context.presenter yieldEmptyFullscreenCanvasToNativeTarget]) return NO;
-    [self recordReportEvent:@"fullscreen-empty-source-canvas-yielded-v351"
+    [self recordReportEvent:@"fullscreen-empty-source-canvas-yielded"
         details:@{@"visualHandoff":visual,@"handoff":facts,@"trigger":reason ?: @"",
             @"sceneClosed":@NO,@"executionProtectionReleased":@NO} terminal:NO];
     return YES;
@@ -327,7 +327,7 @@ static BOOL MFHostedSceneClientHidesStatusBar(id<MFHostedSceneSession> session) 
                             details:@{
                 @"handoff": [transaction diagnosticSnapshot],
                 @"visualHandoff": visual,
-                @"readinessSource":@"paired-native-target-and-floating-view-v351",
+                @"readinessSource":@"paired-native-target-and-floating-view",
                 @"floatingCleanupMayNotRollback": @NO
             }
                            terminal:NO];
@@ -341,7 +341,7 @@ static BOOL MFHostedSceneClientHidesStatusBar(id<MFHostedSceneSession> session) 
             return;
         }
         if (!visualReleaseReady) {
-            [self recordReportEvent:@"fullscreen-visual-evidence-deadline-v351"
+            [self recordReportEvent:@"fullscreen-visual-evidence-deadline"
                 details:@{@"visualHandoff":visual,@"ownerConfirmed":@YES,@"visualSuccessClaimed":@NO}
                 terminal:NO];
         }

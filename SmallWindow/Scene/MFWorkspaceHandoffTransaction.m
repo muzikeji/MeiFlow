@@ -315,7 +315,7 @@ MF_LIVE_OBJECTS_TRACK(MFWorkspaceHandoffTransaction)
 - (NSDictionary<NSString *, id> *)prepareNativeFullscreenRequest:(id)request
                                                        metadata:(NSDictionary *)metadata {
     NSMutableDictionary *facts=[@{@"handoffIdentifier":self.handoffIdentifier ?: @"",
-        @"generation":@(self.generation),@"policy":@"exact-live-fullscreen-no-second-animation-v352",
+        @"generation":@(self.generation),@"policy":@"exact-live-fullscreen-no-second-animation",
         @"applied":@NO,@"setterInvoked":@NO,@"originalRequestPreserved":@YES,
         @"backgroundMutated":@NO,@"sceneMutated":@NO,@"additionalActivationIssued":@NO} mutableCopy];
     NSDictionary *(^finish)(NSString *, BOOL)=^NSDictionary *(NSString *reason, BOOL applied) {

@@ -271,7 +271,7 @@ static NSString *MFNativeTarget(id context) {
             [self.host prepareOwnedFullscreenTransitionRequest:request metadata:metadata];
         } @catch (NSException *exception) {
             // Preparation must not suppress delivery of the original request.
-            NSLog(@"[MeiFlow] fullscreen-native-animation-policy-v352 preparationException=%@ originalRequestPreserved=1", exception.name);
+            NSLog(@"[MeiFlow] fullscreen-native-animation-policy preparationException=%@ originalRequestPreserved=1", exception.name);
         }
     }
     if([self.seenRequests containsObject:request])return YES;

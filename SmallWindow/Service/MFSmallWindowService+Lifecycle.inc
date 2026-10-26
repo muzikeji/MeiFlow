@@ -333,7 +333,7 @@
         [MFHomeGestureContinuation armForBundleIdentifier:bundleIdentifier];
     NSString *leaseToken = continuesHome ? [[MFSceneTaskLifecycleBridge sharedBridge]
         beginProtectingSceneObject:scene sceneIdentifier:sceneIdentifier
-                            reason:@"fullscreen-shrink-home-continuation-v358"] : nil;
+                            reason:@"fullscreen-shrink-home-continuation"] : nil;
     if (continuesHome && leaseToken.length == 0) {
         [MFHomeGestureContinuation disarmWithReason:@"scene-protection-unavailable"];
         continuesHome = NO;
@@ -598,7 +598,7 @@
         return;
     }
     [self.context.presenter reconcileDisplayWorkspaceForReason:
-        @"front-display-event-v129"];
+        @"front-display-event"];
     if (self.context.activeReport == nil) {
         return;
     }
@@ -629,12 +629,12 @@
             @"sticky": @YES
         };
         [self recordReportEvent:
-            @"bootstrap-underlay-competing-owner-observed-v186"
+            @"bootstrap-underlay-competing-owner-observed"
                         details:competingOwnerDetails
                        terminal:NO];
         [self abortBootstrapUnderlayForBundleIdentifier:activeTarget
                                                  reason:
-            @"bootstrap-underlay-competing-owner-observed-v186"
+            @"bootstrap-underlay-competing-owner-observed"
                                                 details:
             competingOwnerDetails];
         return;
@@ -722,7 +722,7 @@
             continue;
         }
         [worker.context.presenter reconcileDisplayWorkspaceForReason:
-            @"foreground-bridge-state-v129"];
+            @"foreground-bridge-state"];
         MFOpenTimelineMark(@"foreground-bridge:reconciled");
         MFSmallWindowCoordinator *coordinator =
             worker.context.coordinator;

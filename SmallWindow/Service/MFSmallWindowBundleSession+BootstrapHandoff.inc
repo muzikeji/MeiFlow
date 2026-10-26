@@ -149,7 +149,7 @@
     if (!expectedDisplayBasisValid) {
         [self failBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                  reason:
-            @"bootstrap-final-display-basis-unresolved-v184"
+            @"bootstrap-final-display-basis-unresolved"
                                                 details:@{
             @"mainOrientationResolved": @(mainOrientationResolved),
             @"mainOrientation": @(mainOrientation),
@@ -179,10 +179,10 @@
         @"createsSecondScene": @NO,
         @"bootstrapUnderlay": [self bootstrapUnderlaySnapshot]
     };
-    [self recordReportEvent:@"bootstrap-handoff-prearmed-v182"
+    [self recordReportEvent:@"bootstrap-handoff-prearmed"
                     details:startDetails
                    terminal:NO];
-    MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-prearmed-v182 bundle=%@ generation=%lu scene=%@ handle=%@ process=%@ reservation=%@ mainOrientationResolved=%d mainOrientation=%ld displayBounds=%@ reservationPrecedesWorkspaceActivation=1 fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 busyIndicatorPolicy=launcher-owned-only genericDirectPresenterAllowed=0 createsSecondScene=0 businessMutation=system-warm-activation-plus-assignment-time-handoff",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-prearmed bundle=%@ generation=%lu scene=%@ handle=%@ process=%@ reservation=%@ mainOrientationResolved=%d mainOrientation=%ld displayBounds=%@ reservationPrecedesWorkspaceActivation=1 fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 busyIndicatorPolicy=launcher-owned-only genericDirectPresenterAllowed=0 createsSecondScene=0 businessMutation=system-warm-activation-plus-assignment-time-handoff",
           bundleIdentifier,
           (unsigned long)generation,
           MFSmallWindowObjectToken(scene),
@@ -208,7 +208,7 @@
             return;
         }
         [self recordReportEvent:
-            @"bootstrap-handoff-activation-returned-v182"
+            @"bootstrap-handoff-activation-returned"
                         details:@{
             @"attempted": @(attempted),
             @"issued": @(issued),
@@ -218,7 +218,7 @@
             @"methodReturnIsOwnerCompletion": @NO
         }
                        terminal:NO];
-        MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-activation-returned-v182 bundle=%@ generation=%lu attempted=%d issued=%d duration=%.3f exception=%@ ownerCompletion=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-activation-returned bundle=%@ generation=%lu attempted=%d issued=%d duration=%.3f exception=%@ ownerCompletion=0 businessMutation=0",
               bundleIdentifier,
               (unsigned long)generation,
               attempted,
@@ -311,10 +311,10 @@
         @"largeStartupPlaceholderUsed": @NO
     };
     [self recordReportEvent:
-        @"bootstrap-handoff-assignment-source-ready-v182"
+        @"bootstrap-handoff-assignment-source-ready"
                     details:readyDetails
                    terminal:NO];
-    MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-assignment-source-ready-v182 bundle=%@ generation=%lu elapsed=%.3f scene=%@ handle=%@ process=%@ reservation=%@ exactIdentity=1 coldBootstrap=%d identityWasDeferred=%d surfaceLeasePrepared=1 waitedForMainDisplayReady=0 waitedForBridgeReady=0 largeStartupPlaceholderUsed=0 nextStep=provider-waiter-authorizes-assignment-owner businessMutation=make-before-break-bootstrap",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-assignment-source-ready bundle=%@ generation=%lu elapsed=%.3f scene=%@ handle=%@ process=%@ reservation=%@ exactIdentity=1 coldBootstrap=%d identityWasDeferred=%d surfaceLeasePrepared=1 waitedForMainDisplayReady=0 waitedForBridgeReady=0 largeStartupPlaceholderUsed=0 nextStep=provider-waiter-authorizes-assignment-owner businessMutation=make-before-break-bootstrap",
           bundleIdentifier,
           (unsigned long)generation,
           elapsed,
@@ -371,7 +371,7 @@
     if (!exactIdentity) {
         [self failBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                  reason:
-            @"bootstrap-handoff-assignment-identity-rejected-v182"
+            @"bootstrap-handoff-assignment-identity-rejected"
                                                 details:@{
             @"identity": identity ?: @{},
             @"elapsedSeconds": @(MAX(0.0, elapsed)),
@@ -392,7 +392,7 @@
     if (!prepared) {
         [self failBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                  reason:
-            @"bootstrap-handoff-exact-claim-prepare-rejected-v185"
+            @"bootstrap-handoff-exact-claim-prepare-rejected"
                                                 details:@{
             @"identity": identity ?: @{},
             @"elapsedSeconds": @(MAX(0.0, elapsed)),
@@ -540,10 +540,10 @@
         @"ready": @(ready)
     };
     if (pollIndex == 0 || pollIndex % 10 == 0 || ready) {
-        [self recordReportEvent:@"bootstrap-handoff-watchdog-sample-v182"
+        [self recordReportEvent:@"bootstrap-handoff-watchdog-sample"
                         details:sample
                        terminal:NO];
-        MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-watchdog-sample-v182 bundle=%@ generation=%lu poll=%lu elapsed=%.3f exactIdentity=%d workspacePrimary=%d lifecycleReady=%d exactBridge=%d bridgeBounds=%@ bridgeAspectMatch=%d mainOrientationResolved=%d mainOrientation=%ld mainDisplayBounds=%@ mainDisplayAspectMatch=%d ready=%d reservation=%@ assignmentSourceOffered=%d fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 businessMutation=0",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-watchdog-sample bundle=%@ generation=%lu poll=%lu elapsed=%.3f exactIdentity=%d workspacePrimary=%d lifecycleReady=%d exactBridge=%d bridgeBounds=%@ bridgeAspectMatch=%d mainOrientationResolved=%d mainOrientation=%ld mainDisplayBounds=%@ mainDisplayAspectMatch=%d ready=%d reservation=%@ assignmentSourceOffered=%d fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 businessMutation=0",
               bundleIdentifier,
               (unsigned long)generation,
               (unsigned long)pollIndex,
@@ -566,14 +566,14 @@
     if (unique && !exactIdentity) {
         [self failBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                  reason:
-            @"bootstrap-handoff-exact-identity-drift-v182"
+            @"bootstrap-handoff-exact-identity-drift"
                                                 details:sample];
         return;
     }
     if (ready && !self.context.bootstrapHandoffAssignmentSourceOffered) {
         [self failBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                  reason:
-            @"bootstrap-handoff-assignment-source-missed-v182"
+            @"bootstrap-handoff-assignment-source-missed"
                                                 details:@{
             @"sample": sample,
             @"legacySourceReadyFallbackUsed": @NO,
@@ -584,7 +584,7 @@
     if (elapsed >= MFBootstrapHandoffMaximumDuration) {
         [self failBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                  reason:
-            @"bootstrap-handoff-assignment-source-timeout-v182"
+            @"bootstrap-handoff-assignment-source-timeout"
                                                 details:@{
             @"lastSample": sample,
             @"timeoutSeconds": @(MFBootstrapHandoffMaximumDuration)
@@ -606,8 +606,8 @@
                                                    reason:reason
                                                   details:details
                                       underlayClearReason:@"bootstrap-handoff-failed"
-                                              reportEvent:@"bootstrap-handoff-failed-v182"
-                                                 logStage:@"bootstrap-handoff-failed-v182"
+                                              reportEvent:@"bootstrap-handoff-failed"
+                                                 logStage:@"bootstrap-handoff-failed"
                                               logMutation:@"bounded-bootstrap-rollback"];
 }
 

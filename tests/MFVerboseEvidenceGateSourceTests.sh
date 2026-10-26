@@ -88,7 +88,7 @@ gated = [
 ]
 outcome = re.compile(r'small-window evidence stage=[a-z0-9-]*(failed|cancelled|abort|rejected|exception|committed|route-decision)')
 # Audit R11: the bootstrap failure path both hand-offs share logs under its
-# callers' stages (bootstrap-handoff-failed-v182 / cold-bootstrap-failed-v185),
+# callers' stages (bootstrap-handoff-failed / cold-bootstrap-failed),
 # both outcomes; this is the one parameterized stage the gate accepts.
 outcome_shared = re.compile(r'small-window evidence stage=%@ bundle=%@ reason=%@ wasActive=%d underlayRestoreIssued=%d')
 offenders, kept = [], 0

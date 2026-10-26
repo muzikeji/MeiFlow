@@ -152,7 +152,7 @@ if grep -Fq 'pollKeepAliveCloseForSession:' "$MF_SERVICE"; then
     fail "keepalive close must not retain the recurring owner poll"
 fi
 for required in \
-    '@"closed-system-background-failed-after-visual-detach-v167"' \
+    '@"closed-system-background-failed-after-visual-detach"' \
     '[root.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier]' \
     '@"visualShellDetachedSynchronously": @YES' \
     '@"applicationTaskRetentionClaimed": @NO' \

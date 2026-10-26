@@ -176,7 +176,7 @@ int main(int argc,const char **argv){@autoreleasepool{
   visualOverride=@{@"sourceDrawable":@NO,@"targetPrepared":@NO,@"targetDrawable":@NO};
   first.adopted=YES;[s pollFullscreenOwnerAdoptionForCoordinator:coordinator transaction:first pollIndex:deadline?299:1];
   assert((coordinator.cleanup!=nil)==deadline);
-  if(deadline)assert([s.events containsObject:@"fullscreen-visual-evidence-deadline-v351"]);
+  if(deadline)assert([s.events containsObject:@"fullscreen-visual-evidence-deadline"]);
   else s.context.activeWorkspaceHandoff=nil;
  }
  else if([mode isEqual:@"early-yield"]){

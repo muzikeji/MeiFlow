@@ -33,7 +33,7 @@
 ## 验证入口（项目根运行）
 
 ```sh
-sh tests/MFPreparedReceiver353Tests.sh
+sh tests/MFPreparedReceiverTests.sh
 sh tests/MFHandoffWorkspaceLifecycleTests.sh
 sh tests/MFFullscreenShrinkReplicaTests.sh
 sh tests/MFHomeGestureContinuationTests.sh

@@ -81,7 +81,7 @@ NSDictionary<NSString *,id> *MFWorkspaceVisualHandoffSnapshot(id session) {
             @"targetPresenter":MFVisualToken(target),@"source":src,@"target":dst,
             @"sourceDrawable":src[@"drawable"] ?: @NO,@"sourceVisible":src[@"visible"] ?: @NO,
             @"targetPrepared":@(prepared),@"targetDrawable":@(prepared&&[dst[@"drawable"] boolValue]),
-            @"targetFirstFrameProven":@NO,@"route":@"exact-native-setter-shadow-paired-view-contexts-v351"};
+            @"targetFirstFrameProven":@NO,@"route":@"exact-native-setter-shadow-paired-view-contexts"};
     } @catch (NSException *exception) {
         NSMutableDictionary *failure=[unavailable mutableCopy];failure[@"exception"]=exception.name ?: @"";return failure;
     }

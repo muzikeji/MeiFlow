@@ -343,7 +343,7 @@ MF_LIVE_OBJECTS_TRACK(MFExistingHostedSceneSession)
         @"sceneIdentifier":self.sceneIdentifierValue,@"sceneToken":MFExistingSceneToken(self.scene),
         @"handleToken":MFExistingSceneToken(self.handle),@"clientProcessToken":MFExistingSceneToken(self.process),
         @"nativeGeometry":self.nativeGeometry ?: @{},
-        @"hostDetails":@{ @"route":@"direct-existing-scene-v288",@"directNativeSceneViewHost":@NO,
+        @"hostDetails":@{ @"route":@"direct-existing-scene",@"directNativeSceneViewHost":@NO,
             @"sceneSurfaceContainerView":@YES,@"workspaceActivation":@NO },
         @"runtimeContracts":@{ @"targetOrientationPolicy":@{
             @"resolved":@YES,@"constrained":@YES,@"aspectValue":@(landscape?2:1),

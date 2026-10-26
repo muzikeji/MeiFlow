@@ -99,7 +99,7 @@ int main(void) { @autoreleasepool {
     __block NSError *keepAliveError = nil; __block BOOL keepAliveDone = NO;
     [keepAlive preserveApplicationTaskWithCompletion:^(NSError *error) { keepAliveError = error; keepAliveDone = YES; }];
     assert(keepAliveDone && keepAliveError == nil);
-    assert([closeReasons.lastObject isEqualToString:@"keepalive-close-v166"] && backgroundTransitions == 1);
+    assert([closeReasons.lastObject isEqualToString:@"keepalive-close"] && backgroundTransitions == 1);
     assert(keepAlive.phase == MFHostedSceneSessionPhaseBackgrounded && keepAlive.preservationResult.disposition == MFScenePreservationDispositionBackgrounded);
     assert(hostRemovals == 1 && "the keep-alive close detaches its host");
     // 2. A presenter replacement releases the leases but never backgrounds the Scene.
@@ -109,7 +109,7 @@ int main(void) { @autoreleasepool {
     [replaced releasePresenterForReplacementWithCompletion:^(NSError *error) { replaceError = error; replaceDone = YES; }];
     assert(replaceDone && replaceError == nil && "the replacement close completes without error");
     assert(backgroundTransitions == 1 && "a presenter replacement performs no system background transition");
-    assert([closeReasons.lastObject isEqualToString:@"presenter-replacement-v442"] && replaced.handoff.closed && forgotten == 2);
+    assert([closeReasons.lastObject isEqualToString:@"presenter-replacement"] && replaced.handoff.closed && forgotten == 2);
     assert(replaced.phase == MFHostedSceneSessionPhaseClosed && replaced.hostView == nil && replaced.preservationResult == nil);
     assert(hostRemovals == 1 && "446: the replacement close leaves the old host mounted for the shell to swap in one transaction");
     assert(replaced.scene == scene && replaced.sceneHandle == handle && replaced.clientProcess == process && "the exact Scene identity stays readable for the identity check");

@@ -54,7 +54,7 @@
     context.bootstrapUnderlayCompetingOwnerBundleIdentifier = @"";
     if (hadUnderlay && context.activeReport != nil &&
         !context.activeReportTerminal) {
-        [self recordReportEvent:@"bootstrap-underlay-cleared-v186"
+        [self recordReportEvent:@"bootstrap-underlay-cleared"
                         details:@{
             @"reason": reason ?: @"unknown",
             @"previous": previous,
@@ -145,13 +145,13 @@
         *details = snapshot;
     }
     [self recordReportEvent:(captured ?
-        @"bootstrap-underlay-captured-v186" :
-        @"bootstrap-underlay-capture-rejected-v186")
+        @"bootstrap-underlay-captured" :
+        @"bootstrap-underlay-capture-rejected")
                     details:snapshot
                    terminal:NO];
     MFVerboseLog(@"[MeiFlow] small-window evidence stage=%@ target=%@ underlay=%@ kind=%ld scene=%@ handle=%@ process=%@ exactApplicationIdentity=%d ownerMutation=0 businessMutation=request-scoped-underlay-capture",
-          captured ? @"bootstrap-underlay-captured-v186" :
-              @"bootstrap-underlay-capture-rejected-v186",
+          captured ? @"bootstrap-underlay-captured" :
+              @"bootstrap-underlay-capture-rejected",
           targetBundleIdentifier ?: @"",
           self.context.bootstrapUnderlayBundleIdentifier ?: @"",
           (long)kind,
@@ -246,10 +246,10 @@
         [self.context surfaceLeasePointer],
         self.context.surfaceLeaseBundleIdentifier);
     [self recordReportEvent:
-        @"bootstrap-underlay-unexpected-owner-abort-v186"
+        @"bootstrap-underlay-unexpected-owner-abort"
                     details:[abortDetails copy]
                    terminal:NO];
-    [self recordReportEvent:@"bootstrap-home-post-target-abort-v185"
+    [self recordReportEvent:@"bootstrap-home-post-target-abort"
                     details:[abortDetails copy]
                    terminal:NO];
     if (self.context.coordinator != nil) {
@@ -284,7 +284,7 @@
         // a second, non-animated Home request would snap that animation.
         BOOL continuedHome = [MFHomeGestureContinuation
             continuedToHomeForBundleIdentifier:bundleIdentifier within:1.5];
-        if (continuedHome) homeDetails = @{@"route": @"system-home-gesture-continued-v358"};
+        if (continuedHome) homeDetails = @{@"route": @"system-home-gesture-continued"};
         // A landscape App's card (the Home gesture was not in flight, so the
         // pipeline asks for Home itself) rides SpringBoard's animated switcher
         // transition: an instant Home turns the display with the bare rotation
@@ -302,7 +302,7 @@
             @"systemDetails": homeDetails ?: @{}
         };
         [self recordReportEvent:
-            @"bootstrap-underlay-restore-requested-v186"
+            @"bootstrap-underlay-restore-requested"
                         details:result
                        terminal:NO];
         if (completion != nil) completion(issued, result);
@@ -318,7 +318,7 @@
             @"underlay": [self bootstrapUnderlaySnapshot]
         };
         [self recordReportEvent:
-            @"bootstrap-underlay-restore-requested-v186"
+            @"bootstrap-underlay-restore-requested"
                         details:result
                        terminal:NO];
         if (completion != nil) completion(NO, result);
@@ -383,7 +383,7 @@
                 @"underlay": [self bootstrapUnderlaySnapshot]
             };
             [self recordReportEvent:
-                @"bootstrap-underlay-restore-requested-v186"
+                @"bootstrap-underlay-restore-requested"
                             details:result
                            terminal:NO];
             if (completion != nil) {
@@ -444,14 +444,14 @@
         if ([self abortBootstrapUnderlayForBundleIdentifier:
                 bundleIdentifier
                                                        reason:
-                @"bootstrap-underlay-authority-not-target-or-expected-v186"
+                @"bootstrap-underlay-authority-not-target-or-expected"
                                                       details:authority]) {
             return;
         }
         [self abortFloatingOpenForCoordinator:context.coordinator
                              bundleIdentifier:bundleIdentifier
                                         reason:
-            @"bootstrap-underlay-authority-not-target-or-expected-v186"
+            @"bootstrap-underlay-authority-not-target-or-expected"
                                        details:authority
                              restoreFullscreen:
             context.activeRequestStartedFromTargetFullscreen];
@@ -477,14 +477,14 @@
         if ([self abortBootstrapUnderlayForBundleIdentifier:
                 bundleIdentifier
                                                        reason:
-                @"bootstrap-underlay-target-identity-rejected-v186"
+                @"bootstrap-underlay-target-identity-rejected"
                                                       details:failure]) {
             return;
         }
         [self abortFloatingOpenForCoordinator:context.coordinator
                              bundleIdentifier:bundleIdentifier
                                         reason:
-            @"bootstrap-underlay-target-identity-rejected-v186"
+            @"bootstrap-underlay-target-identity-rejected"
                                        details:failure
                              restoreFullscreen:
             context.activeRequestStartedFromTargetFullscreen];
@@ -495,7 +495,7 @@
     context.expectedDemotionClientProcess = clientProcess;
     context.underlayHandoffGeneration += 1;
     NSUInteger generation = context.underlayHandoffGeneration;
-    [self recordReportEvent:@"bootstrap-underlay-restoration-prepared-v186"
+    [self recordReportEvent:@"bootstrap-underlay-restoration-prepared"
                     details:@{
         @"targetIdentity": identity ?: @{},
         @"expectedUnderlay": [self bootstrapUnderlaySnapshot],
@@ -536,14 +536,14 @@
             if ([self abortBootstrapUnderlayForBundleIdentifier:
                     bundleIdentifier
                                                            reason:
-                    @"bootstrap-underlay-restore-request-rejected-v186"
+                    @"bootstrap-underlay-restore-request-rejected"
                                                           details:failure]) {
                 return;
             }
             [self abortFloatingOpenForCoordinator:self.context.coordinator
                                  bundleIdentifier:bundleIdentifier
                                             reason:
-                @"bootstrap-underlay-restore-request-rejected-v186"
+                @"bootstrap-underlay-restore-request-rejected"
                                            details:failure
                                  restoreFullscreen:
                 self.context.activeRequestStartedFromTargetFullscreen];
@@ -588,12 +588,12 @@
         if (![self abortBootstrapUnderlayForBundleIdentifier:
                 bundleIdentifier
                                                        reason:
-                @"bootstrap-underlay-sticky-competing-owner-v186"
+                @"bootstrap-underlay-sticky-competing-owner"
                                                       details:competing]) {
             [self abortFloatingOpenForCoordinator:context.coordinator
                                  bundleIdentifier:bundleIdentifier
                                             reason:
-                @"bootstrap-underlay-sticky-competing-owner-v186"
+                @"bootstrap-underlay-sticky-competing-owner"
                                            details:competing
                                  restoreFullscreen:
                 context.activeRequestStartedFromTargetFullscreen];
@@ -639,19 +639,19 @@
         ![underlayAuthority[@"identityExact"] boolValue];
     if (underlayIdentityDrift) {
         [self recordReportEvent:
-            @"bootstrap-underlay-identity-drift-v186"
+            @"bootstrap-underlay-identity-drift"
                         details:underlayAuthority ?: @{}
                        terminal:NO];
         if (![self abortBootstrapUnderlayForBundleIdentifier:
                 bundleIdentifier
                                                        reason:
-                @"bootstrap-underlay-identity-drift-v186"
+                @"bootstrap-underlay-identity-drift"
                                                       details:
                 underlayAuthority ?: @{}]) {
             [self abortFloatingOpenForCoordinator:context.coordinator
                                  bundleIdentifier:bundleIdentifier
                                             reason:
-                @"bootstrap-underlay-identity-drift-v186"
+                @"bootstrap-underlay-identity-drift"
                                            details:
                 underlayAuthority ?: @{}
                                  restoreFullscreen:
@@ -680,12 +680,12 @@
         if (![self abortBootstrapUnderlayForBundleIdentifier:
                 bundleIdentifier
                                                        reason:
-                @"bootstrap-underlay-newer-owner-observed-v186"
+                @"bootstrap-underlay-newer-owner-observed"
                                                       details:unexpected]) {
             [self abortFloatingOpenForCoordinator:context.coordinator
                                  bundleIdentifier:bundleIdentifier
                                             reason:
-                @"bootstrap-underlay-newer-owner-observed-v186"
+                @"bootstrap-underlay-newer-owner-observed"
                                            details:unexpected
                                  restoreFullscreen:
                 context.activeRequestStartedFromTargetFullscreen];
@@ -741,14 +741,14 @@
     if (pollIndex == 0 || pollIndex % 10 == 0 || releaseCandidate) {
         MFOpenTimelineMark(@"underlay-report");
         [self recordReportEvent:
-            @"bootstrap-underlay-authority-sample-v186"
+            @"bootstrap-underlay-authority-sample"
                         details:sample
                        terminal:NO];
         MFOpenTimelineMark(@"underlay-reported");
     }
     if (nextConsecutiveSamples >= 2) {
         [self recordReportEvent:
-            @"bootstrap-underlay-authoritative-v186"
+            @"bootstrap-underlay-authoritative"
                         details:sample
                        terminal:NO];
         BOOL released = MFSmallWindowSurfaceLeaseReleaseSource(
@@ -812,7 +812,7 @@
         if ([self abortBootstrapUnderlayForBundleIdentifier:
                 bundleIdentifier
                                                        reason:
-                @"bootstrap-underlay-owner-release-timeout-v186"
+                @"bootstrap-underlay-owner-release-timeout"
                                                       details:timeout]) {
             return;
         }
@@ -825,12 +825,12 @@
             [context surfaceLeasePointer], context.surfaceLease.generation);
         context.underlayHandoffGeneration += 1;
         [self finishOpenTransactionWithFailureReason:
-            @"bootstrap-underlay-owner-release-timeout-v186"];
+            @"bootstrap-underlay-owner-release-timeout"];
         context.expectedDemotionScene = nil;
         context.expectedDemotionHandle = nil;
         context.expectedDemotionClientProcess = nil;
         [self recordReportEvent:
-            @"bootstrap-underlay-owner-release-timeout-v186"
+            @"bootstrap-underlay-owner-release-timeout"
                         details:timeout
                        terminal:YES];
         return;

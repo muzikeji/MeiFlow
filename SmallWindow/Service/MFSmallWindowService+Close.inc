@@ -126,7 +126,7 @@
             self.routingComponent.keepAliveCloseSupersededByLauncher = NO;
             self.context.closeOwnerGeneration += 1;
             [self recordReportEvent:
-                @"closed-system-background-failed-after-visual-detach-v167"
+                @"closed-system-background-failed-after-visual-detach"
                             details:@{
                 @"reason": reason ?: @"unknown",
                 @"releaseError":

@@ -17,7 +17,7 @@ reflow=method('- (void)updateForSceneSize:(CGSize)size reason:')
 # Execute the entire final coordinate/scale/profile/visibility commit sequence,
 # including the branch AFTER restore that was missing from the 348 tests.
 a=reflow.index('    self.shellView.center = shellCenter;')
-b=reflow.index('    self.lastInteraction = @"native-presentation-reflow-v129";',a)
+b=reflow.index('    self.lastInteraction = @"native-presentation-reflow";',a)
 commit=reflow[a:b]
 attach=method('- (BOOL)attachHostView:')
 a=attach.index('    window.hidden = NO;')

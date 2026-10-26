@@ -16,7 +16,7 @@ MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_RUN="$MF_TEST_DIR/run.sh"
 
 fail() {
-    echo "MFApplicationUnderlayBootstrap186SourceTests failed: $1" >&2
+    echo "MFApplicationUnderlayBootstrapSourceTests failed: $1" >&2
     exit 1
 }
 
@@ -63,12 +63,12 @@ for required in \
     'clearBootstrapUnderlayWithReason:' \
     'beginBootstrapUnderlayRestorationForBundleIdentifier:' \
     'pollBootstrapUnderlayRestorationForBundleIdentifier:' \
-    'bootstrap-underlay-captured-v186' \
-    'bootstrap-underlay-restore-requested-v186' \
-    'bootstrap-underlay-authority-sample-v186' \
-    'bootstrap-underlay-authoritative-v186' \
-    'bootstrap-underlay-identity-drift-v186' \
-    'bootstrap-underlay-unexpected-owner-abort-v186' \
+    'bootstrap-underlay-captured' \
+    'bootstrap-underlay-restore-requested' \
+    'bootstrap-underlay-authority-sample' \
+    'bootstrap-underlay-authoritative' \
+    'bootstrap-underlay-identity-drift' \
+    'bootstrap-underlay-unexpected-owner-abort' \
     'MFOpenApplicationWithSystemWorkspace' \
     'cancelBeforeIssuance' \
     'beginIssuance' \
@@ -110,7 +110,7 @@ require "$MF_LIFECYCLE" \
     'bootstrapUnderlayCompetingOwnerObserved = YES' \
     "front-display changes must latch a third App before it can disappear"
 require "$MF_LIFECYCLE" \
-    'bootstrap-underlay-competing-owner-observed-v186' \
+    'bootstrap-underlay-competing-owner-observed' \
     "the sticky competing owner must be observable"
 require "$MF_LIFECYCLE" \
     'abortBootstrapUnderlayForBundleIdentifier:activeTarget' \
@@ -118,7 +118,7 @@ require "$MF_LIFECYCLE" \
 require "$MF_MAKEFILE" \
     'SmallWindow/Core/MFSmallWindowBootstrapUnderlayPolicy.c' \
     "the package must link the underlay policy"
-require "$MF_RUN" 'MFApplicationUnderlayBootstrap186SourceTests.sh' \
+require "$MF_RUN" 'MFApplicationUnderlayBootstrapSourceTests.sh' \
     "the full suite must run the 186 architecture guard"
 
-echo "MFApplicationUnderlayBootstrap186SourceTests passed"
+echo "MFApplicationUnderlayBootstrapSourceTests passed"

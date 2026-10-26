@@ -4745,7 +4745,7 @@ static void MFSceneOwnerHandoffInvokeHook(
     MFSceneSurfaceHandoffRegistry *receiverRegistry = [MFSceneSurfaceHandoffRegistry sharedRegistry];
     id inactiveView = MFSceneOwnerHandoffObjectGetter(retainedPresenter, @"presentationView", NULL);
     if (![receiverRegistry preparePresentationForScene:sourceScene presenter:retainedPresenter view:inactiveView]) {
-        [self cleanupActiveOwnerV162ForGeneration:generation reason:@"receiver-mount-rejected-v353"];
+        [self cleanupActiveOwnerV162ForGeneration:generation reason:@"receiver-mount-rejected"];
         return;
     }
     [CATransaction begin];
@@ -4946,7 +4946,7 @@ static void MFSceneOwnerHandoffInvokeHook(
             [[MFSceneExecutionLease alloc]
                 initWithScene:expectedScene
               sceneIdentifier:sceneIdentifier
-                        reason:@"active-owner-overlap-v163"];
+                        reason:@"active-owner-overlap"];
         MFScenePresentationLease *presentationLease = nil;
         if (executionLease != nil &&
             [presentationView isKindOfClass:UIView.class] &&
@@ -4982,7 +4982,7 @@ static void MFSceneOwnerHandoffInvokeHook(
         protectionToken = [[MFSceneTaskLifecycleBridge sharedBridge]
             beginProtectingSceneObject:expectedScene
                        sceneIdentifier:sceneIdentifier
-                                reason:@"active-owner-overlap-v163-test"];
+                                reason:@"active-owner-overlap-test"];
         sceneProtectionActive = protectionToken.length > 0;
 #endif
         @synchronized (self) {

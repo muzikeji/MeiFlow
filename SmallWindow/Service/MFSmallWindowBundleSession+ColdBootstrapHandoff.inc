@@ -19,7 +19,7 @@
     if (!precondition) {
         [self failColdBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                   reason:
-            @"cold-bootstrap-precondition-rejected-v185"
+            @"cold-bootstrap-precondition-rejected"
                                                  details:@{
             @"workspaceContract": @(
                 MFSystemWorkspaceOpenContractAvailable()),
@@ -50,7 +50,7 @@
     if (!targetAspectResolved) {
         [self failColdBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                   reason:
-            @"cold-bootstrap-target-aspect-unresolved-v185"
+            @"cold-bootstrap-target-aspect-unresolved"
                                                  details:@{
             @"targetOrientationPolicy": targetOrientationPolicy,
             @"mainOrientationResolved": @(mainOrientationResolved),
@@ -83,7 +83,7 @@
     if (reservation.length == 0) {
         [self failColdBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                   reason:
-            @"cold-bootstrap-reservation-rejected-v185"
+            @"cold-bootstrap-reservation-rejected"
                                                  details:@{
             @"registry": [[MFSceneSurfaceHandoffRegistry sharedRegistry]
                 diagnosticSnapshot],
@@ -124,7 +124,7 @@
     if (!expectedDisplayBasisValid) {
         [self failColdBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                   reason:
-            @"cold-bootstrap-final-display-basis-unresolved-v185"
+            @"cold-bootstrap-final-display-basis-unresolved"
                                                  details:@{
             @"mainOrientationResolved": @(mainOrientationResolved),
             @"mainOrientation": @(mainOrientation),
@@ -139,7 +139,7 @@
     if (!transactionAdvanced) {
         [self failColdBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                   reason:
-            @"cold-bootstrap-transaction-wait-rejected-v185"
+            @"cold-bootstrap-transaction-wait-rejected"
                                                  details:@{
             @"openTransaction": [self.context.openTransaction
                 diagnosticSnapshotAtDate:[NSDate date]]
@@ -147,7 +147,7 @@
         return;
     }
 
-    [self recordReportEvent:@"cold-bootstrap-reservation-armed-v185"
+    [self recordReportEvent:@"cold-bootstrap-reservation-armed"
                     details:@{
         @"bundleIdentifier": bundleIdentifier,
         @"source": MFSmallWindowRequestSourceName(source),
@@ -162,7 +162,7 @@
         @"createsSecondScene": @NO
     }
                    terminal:NO];
-    MFVerboseLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-reservation-armed-v185 bundle=%@ generation=%lu openGeneration=%lu reservation=%@ targetAspect=%ld displayBounds=%@ reservationPrecedesWorkspaceLaunch=1 genericDirectPresenterAllowed=0 largeStartupPlaceholderUsed=0 createsSecondScene=0 businessMutation=bundle-consumer-pre-registration",
+    MFVerboseLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-reservation-armed bundle=%@ generation=%lu openGeneration=%lu reservation=%@ targetAspect=%ld displayBounds=%@ reservationPrecedesWorkspaceLaunch=1 genericDirectPresenterAllowed=0 largeStartupPlaceholderUsed=0 createsSecondScene=0 businessMutation=bundle-consumer-pre-registration",
           bundleIdentifier,
           (unsigned long)generation,
           (unsigned long)openGeneration,
@@ -186,7 +186,7 @@
         }
         self.context.coldBootstrapWorkspaceLaunchIssued = attempted && issued;
         [self recordReportEvent:
-            @"cold-bootstrap-workspace-launch-issued-v185"
+            @"cold-bootstrap-workspace-launch-issued"
                         details:@{
             @"attempted": @(attempted),
             @"issued": @(issued),
@@ -196,7 +196,7 @@
             @"methodReturnIsOwnerCompletion": @NO
         }
                        terminal:NO];
-        MFVerboseLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-workspace-launch-issued-v185 bundle=%@ generation=%lu attempted=%d issued=%d duration=%.3f exception=%@ reservationPrecededLaunch=1 returnIsOwnerCompletion=0 businessMutation=system-workspace-cold-launch",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-workspace-launch-issued bundle=%@ generation=%lu attempted=%d issued=%d duration=%.3f exception=%@ reservationPrecededLaunch=1 returnIsOwnerCompletion=0 businessMutation=system-workspace-cold-launch",
               bundleIdentifier,
               (unsigned long)generation,
               attempted,
@@ -207,7 +207,7 @@
             [self failColdBootstrapHandoffForBundleIdentifier:
                 bundleIdentifier
                                                       reason:
-                @"cold-bootstrap-workspace-launch-rejected-v185"
+                @"cold-bootstrap-workspace-launch-rejected"
                                                      details:@{
                 @"attempted": @(attempted),
                 @"issued": @(issued),
@@ -232,7 +232,7 @@
         }
         [self failColdBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                   reason:
-            @"cold-bootstrap-candidate-timeout-v185"
+            @"cold-bootstrap-candidate-timeout"
                                                  details:@{
             @"reservationIdentifier": reservation,
             @"timeoutSeconds": @(MFBootstrapHandoffReservationDuration),
@@ -273,7 +273,7 @@
     }
     if (attempt == 0) {
         self.context.coldBootstrapCandidateReceived = YES;
-        [self recordReportEvent:@"cold-bootstrap-candidate-offered-v185"
+        [self recordReportEvent:@"cold-bootstrap-candidate-offered"
                         details:@{
             @"bundleIdentifier": bundleIdentifier,
             @"generation": @(generation),
@@ -365,7 +365,7 @@
         scene == nil || handle == nil || clientProcess == nil) {
         [self failColdBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                   reason:
-            @"cold-bootstrap-exact-identity-rejected-v185"
+            @"cold-bootstrap-exact-identity-rejected"
                                                  details:@{
             @"attempt": @(attempt),
             @"identity": identity,
@@ -391,7 +391,7 @@
     if (!transactionBound) {
         [self failColdBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                   reason:
-            @"cold-bootstrap-transaction-identity-bind-rejected-v185"
+            @"cold-bootstrap-transaction-identity-bind-rejected"
                                                  details:@{
             @"identity": identity,
             @"openTransaction": [self.context.openTransaction
@@ -407,7 +407,7 @@
     if (!registryBound) {
         [self failColdBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                   reason:
-            @"cold-bootstrap-registry-identity-bind-rejected-v185"
+            @"cold-bootstrap-registry-identity-bind-rejected"
                                                  details:@{
             @"identity": identity,
             @"registry": [[MFSceneSurfaceHandoffRegistry sharedRegistry]
@@ -446,7 +446,7 @@
     if (!prepared) {
         [self failColdBootstrapHandoffForBundleIdentifier:bundleIdentifier
                                                   reason:
-            @"cold-bootstrap-exact-claim-prepare-rejected-v185"
+            @"cold-bootstrap-exact-claim-prepare-rejected"
                                                  details:@{
             @"identity": identity,
             @"surfaceLease": MFSmallWindowSurfaceLeaseSnapshot(
@@ -510,7 +510,7 @@
                                                    reason:reason
                                                   details:details
                                       underlayClearReason:@"cold-bootstrap-failed"
-                                              reportEvent:@"cold-bootstrap-failed-v185"
-                                                 logStage:@"cold-bootstrap-failed-v185"
+                                              reportEvent:@"cold-bootstrap-failed"
+                                                 logStage:@"cold-bootstrap-failed"
                                               logMutation:@"bounded-cold-bootstrap-rollback"];
 }

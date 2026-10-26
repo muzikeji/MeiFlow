@@ -201,7 +201,7 @@ void MFSceneSystemBackgroundTransitionPerform(
             scene, sceneHandle, expectedClientProcess);
     if (![identityBefore[@"exactIdentityPreserved"] boolValue]) {
         NSDictionary<NSString *, id> *details = @{
-            @"route": @"precondition-rejected-v167",
+            @"route": @"precondition-rejected",
             @"before": before,
             @"identityBefore": identityBefore,
             @"systemBackgroundReadback": @NO,
@@ -279,7 +279,7 @@ void MFSceneSystemBackgroundTransitionPerform(
                         @"updateSettings:withTransitionContext:"),
                     mutableSettings,
                     nil);
-                route = @"scene-update-settings-transition-v167";
+                route = @"scene-update-settings-transition";
             }
         }
         if ([route isEqualToString:@"unavailable"] &&
@@ -306,7 +306,7 @@ void MFSceneSystemBackgroundTransitionPerform(
                 foregroundSetterSucceeded && backgroundedSetterSucceeded &&
                 mutableForegroundReadable && !mutableForeground &&
                 mutableBackgroundedReadable && mutableBackgrounded) {
-                route = @"scene-update-settings-block-v167";
+                route = @"scene-update-settings-block";
             }
         }
     } @catch (NSException *exception) {

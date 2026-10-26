@@ -12,7 +12,7 @@ a=s.index('+ (BOOL)measureSourceView:');b=s.index('\n- (void)publishProgress:',a
 p=(r/'SmallWindow/Presentation/MFSmallWindowShellPresenter.m').read_text()
 def assignment(name):
  a=p.index('    BOOL '+name+' =');return p[a:p.index(';',a)+1]
-t=(r/'tests/MFSceneTransition351Tests.m.in').read_text()
+t=(r/'tests/MFSceneTransitionTests.m.in').read_text()
 t=t.replace('/* CAPTURE */',s[a:b]).replace('/* OFFSCREEN */',assignment('restoringOffscreenGeometry')).replace('/* BINDING */',assignment('liveSurfaceBindingValid'))
 out.write_text(t)
 PY

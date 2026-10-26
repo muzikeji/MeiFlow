@@ -144,7 +144,7 @@ MF_LIVE_OBJECTS_TRACK(MFSceneSurfaceHandoffSessionProvider)
         }
         if (!exact) {
             self.preparedHost = nil;
-            [handoff closeWithReason:@"provider-identity-rejected-v163"
+            [handoff closeWithReason:@"provider-identity-rejected"
                           completion:^(__unused NSError *error) {}];
             NSError *error = claimError ?: [NSError errorWithDomain:
                 MFSceneSurfaceHandoffProviderErrorDomain
@@ -231,7 +231,7 @@ MF_LIVE_OBJECTS_TRACK(MFSceneSurfaceHandoffSessionProvider)
             if (sourceRejected) {
                 [[MFSceneSurfaceHandoffRegistry sharedRegistry]
                     failPendingClaimForScene:self.expectedScene
-                                      reason:@"exact-source-layers-unverified-v355"];
+                                      reason:@"exact-source-layers-unverified"];
             }
         });
     }

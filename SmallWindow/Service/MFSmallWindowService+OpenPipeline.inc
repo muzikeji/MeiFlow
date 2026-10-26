@@ -604,9 +604,9 @@
     resolutionDetails[@"ownerDecisionReason"] = usesExactOwnerHandoff ?
         @"exact-current-workspace-scene-capability-verified" :
         (usesWarmBootstrapHandoff ?
-            @"exact-background-cross-aspect-bootstrap-handoff-v182" :
+            @"exact-background-cross-aspect-bootstrap-handoff" :
          (usesColdBootstrapHandoff ?
-            @"authoritative-scene-absent-cold-bootstrap-handoff-v185" :
+            @"authoritative-scene-absent-cold-bootstrap-handoff" :
             (openRoute == MFSmallWindowOpenRouteDirectExistingScene ?
                 @"exact-background-scene-native-contract-resume" :
                 (openRoute == MFSmallWindowOpenRouteDirectColdScene ?
@@ -1078,7 +1078,7 @@
                 -bootstrapStartedAt.timeIntervalSinceNow;
             if (context.activeOpenUsesColdBootstrapHandoff) {
                 [self recordReportEvent:
-                    @"cold-bootstrap-target-acquired-v185"
+                    @"cold-bootstrap-target-acquired"
                                 details:@{
                     @"bundleIdentifier": bundleIdentifier,
                     @"elapsedSeconds": @(MAX(0.0, elapsed)),
@@ -1090,13 +1090,13 @@
                     @"bootstrapUnderlay": [self bootstrapUnderlaySnapshot]
                 }
                                terminal:NO];
-                MFVerboseLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-target-acquired-v185 bundle=%@ elapsed=%.3f leasePhase=%ld sameSceneHandoff=1 underlayRestoreAfterTargetAcquired=1 businessMutation=shared-make-before-break-target-acquired",
+                MFVerboseLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-target-acquired bundle=%@ elapsed=%.3f leasePhase=%ld sameSceneHandoff=1 underlayRestoreAfterTargetAcquired=1 businessMutation=shared-make-before-break-target-acquired",
                       bundleIdentifier,
                       elapsed,
                       (long)context.surfaceLease.transferPhase);
             }
             [self recordReportEvent:
-                @"bootstrap-handoff-target-acquired-v182"
+                @"bootstrap-handoff-target-acquired"
                             details:@{
                 @"bundleIdentifier": bundleIdentifier,
                 @"elapsedSeconds": @(MAX(0.0, elapsed)),
@@ -1110,7 +1110,7 @@
                 @"largeStartupPlaceholderUsed": @NO
             }
                            terminal:NO];
-            MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-target-acquired-v182 bundle=%@ elapsed=%.3f leasePhase=%ld underlayRestoreAfterTargetAcquired=1 largeStartupPlaceholderUsed=0 businessMutation=request-expected-underlay-after-make-before-break",
+            MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-target-acquired bundle=%@ elapsed=%.3f leasePhase=%ld underlayRestoreAfterTargetAcquired=1 largeStartupPlaceholderUsed=0 businessMutation=request-expected-underlay-after-make-before-break",
                   bundleIdentifier,
                   elapsed,
                   (long)context.surfaceLease.transferPhase);
@@ -1172,7 +1172,7 @@
             if ([context.presenter beginInteractiveShrinkPreviewForSession:callbackCoordinator.activeSession]) {
                 [self beginBootstrapUnderlayRestorationForBundleIdentifier:bundleIdentifier fromSource:source];
             } else {
-                [self recordReportEvent:@"prepared-receiver-awaiting-content-v353"
+                [self recordReportEvent:@"prepared-receiver-awaiting-content"
                     details:@{@"geometryIsNotContentReady":@YES,@"underlayReleaseIssued":@NO} terminal:NO];
             }
         }

@@ -485,7 +485,7 @@
         self.context.bootstrapUnderlayCompetingOwnerObserved) {
         [self abortBootstrapUnderlayForBundleIdentifier:bundleIdentifier
                                                  reason:
-            @"bootstrap-underlay-sticky-competing-owner-v186"
+            @"bootstrap-underlay-sticky-competing-owner"
                                                 details:@{
             @"pollIndex": @(pollIndex),
             @"competingOwnerBundleIdentifier":
@@ -510,12 +510,12 @@
     if (self.context.activeOpenUsesBootstrapHandoff &&
         underlayIdentityDrift) {
         [self recordReportEvent:
-            @"bootstrap-underlay-identity-drift-v186"
+            @"bootstrap-underlay-identity-drift"
                         details:underlayAuthorityDetails ?: @{}
                        terminal:NO];
         [self abortBootstrapUnderlayForBundleIdentifier:bundleIdentifier
                                                  reason:
-            @"bootstrap-underlay-identity-drift-v186"
+            @"bootstrap-underlay-identity-drift"
                                                 details:
             underlayAuthorityDetails ?: @{}];
         return;
@@ -530,7 +530,7 @@
         [self abortFloatingOpenForCoordinator:coordinator
                              bundleIdentifier:bundleIdentifier
                                         reason:
-            @"workspace-reacquired-after-bootstrap-source-release-v184"
+            @"workspace-reacquired-after-bootstrap-source-release"
                                        details:@{
             @"pollIndex": @(pollIndex),
             @"frontmostBundleIdentifier": frontmostBundleIdentifier ?: @"",
@@ -582,7 +582,7 @@
             MFSmallWindowBootstrapRevealDispositionHoldHidden &&
         !self.context.bootstrapHandoffClientLayerHeldHidden) {
         self.context.bootstrapHandoffClientLayerHeldHidden = YES;
-        [self recordReportEvent:@"bootstrap-client-layer-held-hidden-v184"
+        [self recordReportEvent:@"bootstrap-client-layer-held-hidden"
                         details:@{
             @"bundleIdentifier": bundleIdentifier ?: @"",
             @"pollIndex": @(pollIndex),
@@ -603,7 +603,7 @@
             @"businessMutation": @"keep-existing-shell-hidden"
         }
                        terminal:NO];
-        MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-client-layer-held-hidden-v184 bundle=%@ poll=%lu sourceReleased=%d displayBasisStable=%d finalDisplayBasisMatches=%d finalPresentationCanvasReady=%d underlayAuthoritative=%d consecutiveFinalReadySamples=%lu frontmost=%@ hostRevealed=0 fullScreenCoverUsed=0 snapshotUsed=0 businessMutation=keep-existing-shell-hidden",
+        MFVerboseLog(@"[MeiFlow] small-window evidence stage=bootstrap-client-layer-held-hidden bundle=%@ poll=%lu sourceReleased=%d displayBasisStable=%d finalDisplayBasisMatches=%d finalPresentationCanvasReady=%d underlayAuthoritative=%d consecutiveFinalReadySamples=%lu frontmost=%@ hostRevealed=0 fullScreenCoverUsed=0 snapshotUsed=0 businessMutation=keep-existing-shell-hidden",
               bundleIdentifier ?: @"",
               (unsigned long)pollIndex,
               bootstrapSourceReleased,
@@ -641,7 +641,7 @@
                 }
             } else {
                 [self recordReportEvent:
-                    @"bootstrap-hidden-geometry-preparation-failed-v184"
+                    @"bootstrap-hidden-geometry-preparation-failed"
                                 details:@{
                     @"bundleIdentifier": bundleIdentifier ?: @"",
                     @"pollIndex": @(pollIndex),
@@ -653,7 +653,7 @@
                 [self abortFloatingOpenForCoordinator:coordinator
                                      bundleIdentifier:bundleIdentifier
                                                 reason:
-                    @"bootstrap-hidden-geometry-preparation-failed-v184"
+                    @"bootstrap-hidden-geometry-preparation-failed"
                                                details:@{
                     @"geometry": hiddenGeometry ?: @{},
                     @"error": hiddenGeometryError.localizedDescription ?: @""
@@ -867,7 +867,7 @@
                             [self.context surfaceLeasePointer],
                             self.context.surfaceLeaseBundleIdentifier);
                     [self recordReportEvent:
-                        @"floating-surface-awaiting-source-release-v164"
+                        @"floating-surface-awaiting-source-release"
                                     details:@{
                         @"bundleIdentifier": bundleIdentifier,
                         @"pollIndex": @(pollIndex),
@@ -880,7 +880,7 @@
                         @"businessMutation": @NO
                     }
                                    terminal:NO];
-                    MFVerboseLog(@"[MeiFlow] small-window evidence stage=floating-surface-awaiting-source-release-v164 bundle=%@ poll=%lu leasePhase=%ld leaseGeneration=%llu surfaceReady=1 hostRevealed=1 businessMutation=0",
+                    MFVerboseLog(@"[MeiFlow] small-window evidence stage=floating-surface-awaiting-source-release bundle=%@ poll=%lu leasePhase=%ld leaseGeneration=%llu surfaceReady=1 hostRevealed=1 businessMutation=0",
                           bundleIdentifier,
                           (unsigned long)pollIndex,
                           (long)self.context.surfaceLease.transferPhase,
@@ -953,7 +953,7 @@
                     NSTimeInterval evidenceElapsed = warmStartedAt == nil ?
                         0.0 : -warmStartedAt.timeIntervalSinceNow;
                     [self recordReportEvent:
-                        @"bootstrap-handoff-floating-committed-v182"
+                        @"bootstrap-handoff-floating-committed"
                                     details:@{
                         @"bundleIdentifier": bundleIdentifier,
                         @"elapsedSeconds": @(MAX(0.0, evidenceElapsed)),
@@ -965,12 +965,12 @@
                         @"genericDirectPresenterUsed": @NO
                     }
                                    terminal:NO];
-                    NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-floating-committed-v182 bundle=%@ elapsed=%.3f sameSceneHandoff=1 assignmentTimeHandoff=1 fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 genericDirectPresenterUsed=0 hostRevealed=1 businessMutation=production-owner-commit",
+                    NSLog(@"[MeiFlow] small-window evidence stage=bootstrap-handoff-floating-committed bundle=%@ elapsed=%.3f sameSceneHandoff=1 assignmentTimeHandoff=1 fullScreenCoverUsed=0 largeStartupPlaceholderUsed=0 genericDirectPresenterUsed=0 hostRevealed=1 businessMutation=production-owner-commit",
                           bundleIdentifier,
                           evidenceElapsed);
                     if (coldBootstrap) {
                         [self recordReportEvent:
-                            @"cold-bootstrap-floating-committed-v185"
+                            @"cold-bootstrap-floating-committed"
                                         details:@{
                             @"bundleIdentifier": bundleIdentifier,
                             @"elapsedSeconds": @(
@@ -983,7 +983,7 @@
                                     self.context.surfaceLeaseBundleIdentifier)
                         }
                                        terminal:NO];
-                        NSLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-floating-committed-v185 bundle=%@ elapsed=%.3f sameSceneHandoff=1 atomicRevealInherited=1 hostRevealed=1 businessMutation=shared-production-owner-commit",
+                        NSLog(@"[MeiFlow] small-window evidence stage=cold-bootstrap-floating-committed bundle=%@ elapsed=%.3f sameSceneHandoff=1 atomicRevealInherited=1 hostRevealed=1 businessMutation=shared-production-owner-commit",
                               bundleIdentifier,
                               evidenceElapsed);
                     }
@@ -1054,11 +1054,11 @@
         }
                        terminal:NO];
         NSString *timeoutReason = bootstrapHiddenGeometryAwaiting ?
-            @"bootstrap-hidden-geometry-timeout-v184" :
+            @"bootstrap-hidden-geometry-timeout" :
             (bootstrapAtomicRevealAwaiting ?
-                @"bootstrap-atomic-reveal-timeout-v184" :
+                @"bootstrap-atomic-reveal-timeout" :
              (bootstrapAwaitingStableDisplayBasis ?
-                @"bootstrap-display-basis-timeout-v183" :
+                @"bootstrap-display-basis-timeout" :
               (orientationConstrained && !nativeSurfaceReady ?
                 @"client-native-orientation-surface-timeout" :
                 @"client-live-surface-timeout")));

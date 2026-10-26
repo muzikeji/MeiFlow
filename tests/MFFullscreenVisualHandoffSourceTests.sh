@@ -16,7 +16,7 @@ fi
 rg -n 'MFWorkspaceVisualHandoffSnapshot' "$HANDOFF" >/dev/null
 rg -n 'targetPrepared' "$HANDOFF" >/dev/null
 rg -n 'targetDrawable' "$HANDOFF" >/dev/null
-rg -n 'fullscreen-empty-source-canvas-yielded-v351' "$HANDOFF" >/dev/null
+rg -n 'fullscreen-empty-source-canvas-yielded' "$HANDOFF" >/dev/null
 rg -n 'closeAfterWorkspaceCommitWithCompletion' "$HANDOFF" >/dev/null
 rg -n 'lightweight-progress|displayVelocity|trackingProgress|easedProgress' "$PRESENTER" >/dev/null
 rg -n 'initialVelocity|settleToProgress:.*initialVelocity' "$PRESENTER" "$HANDOFF" "$TRANS" "$VISUAL" >/dev/null
