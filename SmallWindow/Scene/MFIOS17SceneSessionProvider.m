@@ -5,6 +5,7 @@
 #import "MFSceneLaunchLayoutContextProbe.h"
 #import "MFSceneSystemBackgroundTransition.h"
 #import "MFSmallWindowEnvironment.h"
+#import "../../Runtime/MFPrivateABI.h"
 #import "../../Runtime/MFVerboseLogging.h"
 #import "MFSmallWindowInstalledOrientationPolicy.h"
 #import "MFSmallWindowNativeSceneGeometry.h"
@@ -120,150 +121,22 @@ static BOOL MFSceneSessionBoolGetter(
     return YES;
 }
 
+// Audit R14: the shared typed reader; the name stays for the call sites.
 static BOOL MFSceneSessionIntegerGetter(
     id target,
     NSString *selectorName,
     NSInteger *value
 ) {
-    Method method = MFSceneSessionRuntimeMethod(target, selectorName);
-    if (method == NULL || method_getNumberOfArguments(method) != 2) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    char type = returnType == NULL ? '\0' : returnType[0];
-    free(returnType);
-    SEL selector = NSSelectorFromString(selectorName);
-    switch (type) {
-        case 'c': {
-            char (*sendValue)(id, SEL) = (void *)objc_msgSend;
-            *value = sendValue(target, selector);
-            return YES;
-        }
-        case 'C':
-        case 'B': {
-            unsigned char (*sendValue)(id, SEL) = (void *)objc_msgSend;
-            *value = sendValue(target, selector);
-            return YES;
-        }
-        case 's': {
-            short (*sendValue)(id, SEL) = (void *)objc_msgSend;
-            *value = sendValue(target, selector);
-            return YES;
-        }
-        case 'S': {
-            unsigned short (*sendValue)(id, SEL) = (void *)objc_msgSend;
-            *value = sendValue(target, selector);
-            return YES;
-        }
-        case 'i': {
-            int (*sendValue)(id, SEL) = (void *)objc_msgSend;
-            *value = sendValue(target, selector);
-            return YES;
-        }
-        case 'I': {
-            unsigned int (*sendValue)(id, SEL) = (void *)objc_msgSend;
-            *value = sendValue(target, selector);
-            return YES;
-        }
-        case 'l': {
-            long (*sendValue)(id, SEL) = (void *)objc_msgSend;
-            *value = sendValue(target, selector);
-            return YES;
-        }
-        case 'L': {
-            unsigned long (*sendValue)(id, SEL) = (void *)objc_msgSend;
-            *value = (NSInteger)sendValue(target, selector);
-            return YES;
-        }
-        case 'q': {
-            long long (*sendValue)(id, SEL) = (void *)objc_msgSend;
-            *value = (NSInteger)sendValue(target, selector);
-            return YES;
-        }
-        case 'Q': {
-            unsigned long long (*sendValue)(id, SEL) = (void *)objc_msgSend;
-            *value = (NSInteger)sendValue(target, selector);
-            return YES;
-        }
-        default:
-            return NO;
-    }
+    return MFPrivateABIIntegerGetter(target, selectorName, value);
 }
 
+// Audit R14: the shared typed writer; the name stays for the call sites.
 static BOOL MFSceneSessionSetInteger(
     id target,
     NSString *selectorName,
     NSInteger value
 ) {
-    Method method = MFSceneSessionRuntimeMethod(target, selectorName);
-    if (method == NULL || method_getNumberOfArguments(method) != 3) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    char *argumentType = method_copyArgumentType(method, 2);
-    BOOL returnsVoid = returnType != NULL && returnType[0] == 'v';
-    char type = argumentType == NULL ? '\0' : argumentType[0];
-    free(returnType);
-    free(argumentType);
-    if (!returnsVoid) {
-        return NO;
-    }
-    SEL selector = NSSelectorFromString(selectorName);
-    switch (type) {
-        case 'c': {
-            void (*send)(id, SEL, char) = (void *)objc_msgSend;
-            send(target, selector, (char)value);
-            return YES;
-        }
-        case 'C':
-        case 'B': {
-            void (*send)(id, SEL, unsigned char) = (void *)objc_msgSend;
-            send(target, selector, (unsigned char)value);
-            return YES;
-        }
-        case 's': {
-            void (*send)(id, SEL, short) = (void *)objc_msgSend;
-            send(target, selector, (short)value);
-            return YES;
-        }
-        case 'S': {
-            void (*send)(id, SEL, unsigned short) = (void *)objc_msgSend;
-            send(target, selector, (unsigned short)value);
-            return YES;
-        }
-        case 'i': {
-            void (*send)(id, SEL, int) = (void *)objc_msgSend;
-            send(target, selector, (int)value);
-            return YES;
-        }
-        case 'I': {
-            void (*send)(id, SEL, unsigned int) = (void *)objc_msgSend;
-            send(target, selector, (unsigned int)value);
-            return YES;
-        }
-        case 'l': {
-            void (*send)(id, SEL, long) = (void *)objc_msgSend;
-            send(target, selector, (long)value);
-            return YES;
-        }
-        case 'L': {
-            void (*send)(id, SEL, unsigned long) = (void *)objc_msgSend;
-            send(target, selector, (unsigned long)value);
-            return YES;
-        }
-        case 'q': {
-            void (*send)(id, SEL, long long) = (void *)objc_msgSend;
-            send(target, selector, (long long)value);
-            return YES;
-        }
-        case 'Q': {
-            void (*send)(id, SEL, unsigned long long) = (void *)objc_msgSend;
-            send(target, selector, (unsigned long long)value);
-            return YES;
-        }
-        default:
-            return NO;
-    }
+    return MFPrivateABISetInteger(target, selectorName, value);
 }
 
 static NSString *MFSceneSessionOrientationAspectName(
@@ -1098,6 +971,7 @@ static BOOL MFSceneSessionControllerMethodRelevantV145(
     return NO;
 }
 
+// Audit R14: the shared listings with this file's relevance predicate.
 static NSString *MFSceneSessionFilteredMethodsV145(
     Class candidate,
     BOOL classMethods
@@ -1106,52 +980,15 @@ static NSString *MFSceneSessionFilteredMethodsV145(
         return @"";
     }
     Class owner = classMethods ? object_getClass(candidate) : candidate;
-    unsigned int count = 0;
-    Method *methods = class_copyMethodList(owner, &count);
-    NSMutableArray<NSString *> *entries = [NSMutableArray array];
-    for (unsigned int index = 0;
-         index < count && entries.count < 32;
-         index += 1) {
-        SEL selector = method_getName(methods[index]);
-        NSString *name = selector == NULL ? @"" :
-            NSStringFromSelector(selector);
-        if (!MFSceneSessionControllerMethodRelevantV145(name)) {
-            continue;
-        }
-        const char *types = method_getTypeEncoding(methods[index]);
-        [entries addObject:[NSString stringWithFormat:@"%@=%@",
-            name,
-            types == NULL ? @"" :
-                [NSString stringWithUTF8String:types]]];
-    }
-    free(methods);
-    return [entries componentsJoinedByString:@"|"];
+    return MFPrivateABIMethodListing(owner, 32, ^BOOL(NSString *name) {
+        return MFSceneSessionControllerMethodRelevantV145(name);
+    });
 }
 
 static NSString *MFSceneSessionFilteredIvarsV145(Class candidate) {
-    if (candidate == Nil) {
-        return @"";
-    }
-    unsigned int count = 0;
-    Ivar *ivars = class_copyIvarList(candidate, &count);
-    NSMutableArray<NSString *> *entries = [NSMutableArray array];
-    for (unsigned int index = 0;
-         index < count && entries.count < 32;
-         index += 1) {
-        const char *rawName = ivar_getName(ivars[index]);
-        const char *rawTypes = ivar_getTypeEncoding(ivars[index]);
-        NSString *name = rawName == NULL ? @"" :
-            [NSString stringWithUTF8String:rawName];
-        if (!MFSceneSessionControllerMethodRelevantV145(name)) {
-            continue;
-        }
-        [entries addObject:[NSString stringWithFormat:@"%@=%@",
-            name,
-            rawTypes == NULL ? @"" :
-                [NSString stringWithUTF8String:rawTypes]]];
-    }
-    free(ivars);
-    return [entries componentsJoinedByString:@"|"];
+    return MFPrivateABIIvarListing(candidate, 32, ^BOOL(NSString *name) {
+        return MFSceneSessionControllerMethodRelevantV145(name);
+    });
 }
 
 static NSString *MFSceneSessionClassHierarchyV151(Class candidate) {

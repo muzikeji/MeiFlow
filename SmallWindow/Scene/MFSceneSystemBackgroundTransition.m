@@ -39,88 +39,11 @@ static BOOL MFBackgroundBoolGetter(id target,
         MFPrivateABIBoolGetter(target, selectorName, "B", value);
 }
 
+// Audit R14: the shared typed writer; the name stays for the call sites.
 static BOOL MFBackgroundSetInteger(id target,
                                    NSString *selectorName,
                                    NSInteger value) {
-    Method method = MFBackgroundMethod(target, selectorName);
-    if (method == NULL || method_getNumberOfArguments(method) != 3) {
-        return NO;
-    }
-    char *returnType = method_copyReturnType(method);
-    char *argumentType = method_copyArgumentType(method, 2);
-    BOOL returnsVoid = MFBackgroundUnqualifiedType(returnType) == 'v';
-    char type = MFBackgroundUnqualifiedType(argumentType);
-    free(returnType);
-    free(argumentType);
-    if (!returnsVoid) {
-        return NO;
-    }
-    SEL selector = NSSelectorFromString(selectorName);
-    @try {
-        switch (type) {
-            case 'c': {
-                void (*send)(id, SEL, char) = (void *)objc_msgSend;
-                send(target, selector, (char)value);
-                return YES;
-            }
-            case 'C':
-            case 'B': {
-                void (*send)(id, SEL, unsigned char) =
-                    (void *)objc_msgSend;
-                send(target, selector, (unsigned char)value);
-                return YES;
-            }
-            case 's': {
-                void (*send)(id, SEL, short) = (void *)objc_msgSend;
-                send(target, selector, (short)value);
-                return YES;
-            }
-            case 'S': {
-                void (*send)(id, SEL, unsigned short) =
-                    (void *)objc_msgSend;
-                send(target, selector, (unsigned short)value);
-                return YES;
-            }
-            case 'i': {
-                void (*send)(id, SEL, int) = (void *)objc_msgSend;
-                send(target, selector, (int)value);
-                return YES;
-            }
-            case 'I': {
-                void (*send)(id, SEL, unsigned int) =
-                    (void *)objc_msgSend;
-                send(target, selector, (unsigned int)value);
-                return YES;
-            }
-            case 'l': {
-                void (*send)(id, SEL, long) = (void *)objc_msgSend;
-                send(target, selector, (long)value);
-                return YES;
-            }
-            case 'L': {
-                void (*send)(id, SEL, unsigned long) =
-                    (void *)objc_msgSend;
-                send(target, selector, (unsigned long)value);
-                return YES;
-            }
-            case 'q': {
-                void (*send)(id, SEL, long long) =
-                    (void *)objc_msgSend;
-                send(target, selector, (long long)value);
-                return YES;
-            }
-            case 'Q': {
-                void (*send)(id, SEL, unsigned long long) =
-                    (void *)objc_msgSend;
-                send(target, selector, (unsigned long long)value);
-                return YES;
-            }
-            default:
-                return NO;
-        }
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
+    return MFPrivateABISetInteger(target, selectorName, value);
 }
 
 static BOOL MFBackgroundObjectArgumentsVoidMethod(id target,

@@ -25,9 +25,11 @@
 // notification code is audited against: the raw type encoding must start
 // with '@'.
 //
-// Not covered here on purpose: readers that need the full type switch for a
-// diagnostic report, struct returns (CGRect) and getters called through a
-// Class rather than an instance keep their own code next to their use.
+// Also here (audit R14, 2026-10-26): the integral getter and setter read and
+// write through the method's own width, and the method / ivar listings the
+// diagnostic reports print. Not covered on purpose: struct returns (CGRect)
+// and getters called through a Class rather than an instance keep their own
+// code next to their use.
 
 static inline char MFPrivateABIUnqualifiedType(const char *types) {
     if (types == NULL) {
@@ -120,23 +122,221 @@ static inline BOOL MFPrivateABIBoolGetter(id object, NSString *selectorName,
     }
 }
 
-// Integer getter for any integral return ("qQlLiI"), read as NSInteger.
+// Integer getter for any integral return ("cCBsSiIlLqQ"), read through the
+// method's own width and widened to NSInteger. (Before audit R14 this read
+// "qQlLiI" through one NSInteger call; a 32-bit return leaves the upper half
+// of the register unspecified, so the per-width switch the scene-session
+// provider carried is the shared form now.)
 static inline BOOL MFPrivateABIIntegerGetter(id object, NSString *selectorName,
                                              NSInteger *valueOut) {
     Method method = MFPrivateABIInstanceMethod(object, selectorName);
-    if (!MFPrivateABIMethodReturns(method, "qQlLiI")) {
+    if (method == NULL || method_getNumberOfArguments(method) != 2) {
         return NO;
     }
+    char *returnType = method_copyReturnType(method);
+    char type = MFPrivateABIUnqualifiedType(returnType);
+    free(returnType);
+    SEL selector = NSSelectorFromString(selectorName);
+    NSInteger value = 0;
     @try {
-        NSInteger (*sendInteger)(id, SEL) = (void *)objc_msgSend;
-        NSInteger value = sendInteger(object, NSSelectorFromString(selectorName));
-        if (valueOut != NULL) {
-            *valueOut = value;
+        switch (type) {
+            case 'c': {
+                char (*send)(id, SEL) = (void *)objc_msgSend;
+                value = send(object, selector);
+                break;
+            }
+            case 'C':
+            case 'B': {
+                unsigned char (*send)(id, SEL) = (void *)objc_msgSend;
+                value = send(object, selector);
+                break;
+            }
+            case 's': {
+                short (*send)(id, SEL) = (void *)objc_msgSend;
+                value = send(object, selector);
+                break;
+            }
+            case 'S': {
+                unsigned short (*send)(id, SEL) = (void *)objc_msgSend;
+                value = send(object, selector);
+                break;
+            }
+            case 'i': {
+                int (*send)(id, SEL) = (void *)objc_msgSend;
+                value = send(object, selector);
+                break;
+            }
+            case 'I': {
+                unsigned int (*send)(id, SEL) = (void *)objc_msgSend;
+                value = send(object, selector);
+                break;
+            }
+            case 'l': {
+                long (*send)(id, SEL) = (void *)objc_msgSend;
+                value = send(object, selector);
+                break;
+            }
+            case 'L': {
+                unsigned long (*send)(id, SEL) = (void *)objc_msgSend;
+                value = (NSInteger)send(object, selector);
+                break;
+            }
+            case 'q': {
+                long long (*send)(id, SEL) = (void *)objc_msgSend;
+                value = (NSInteger)send(object, selector);
+                break;
+            }
+            case 'Q': {
+                unsigned long long (*send)(id, SEL) = (void *)objc_msgSend;
+                value = (NSInteger)send(object, selector);
+                break;
+            }
+            default:
+                return NO;
         }
-        return YES;
     } @catch (__unused NSException *exception) {
         return NO;
     }
+    if (valueOut != NULL) {
+        *valueOut = value;
+    }
+    return YES;
+}
+
+// Integer setter: a void method with one integral argument ("cCBsSiIlLqQ"),
+// written through the argument's own width; an exception reads as refused.
+static inline BOOL MFPrivateABISetInteger(id object, NSString *selectorName,
+                                          NSInteger value) {
+    Method method = MFPrivateABIInstanceMethod(object, selectorName);
+    if (method == NULL || method_getNumberOfArguments(method) != 3) {
+        return NO;
+    }
+    char *returnType = method_copyReturnType(method);
+    char *argumentType = method_copyArgumentType(method, 2);
+    BOOL returnsVoid = MFPrivateABIUnqualifiedType(returnType) == 'v';
+    char type = MFPrivateABIUnqualifiedType(argumentType);
+    free(returnType);
+    free(argumentType);
+    if (!returnsVoid) {
+        return NO;
+    }
+    SEL selector = NSSelectorFromString(selectorName);
+    @try {
+        switch (type) {
+            case 'c': {
+                void (*send)(id, SEL, char) = (void *)objc_msgSend;
+                send(object, selector, (char)value);
+                return YES;
+            }
+            case 'C':
+            case 'B': {
+                void (*send)(id, SEL, unsigned char) = (void *)objc_msgSend;
+                send(object, selector, (unsigned char)value);
+                return YES;
+            }
+            case 's': {
+                void (*send)(id, SEL, short) = (void *)objc_msgSend;
+                send(object, selector, (short)value);
+                return YES;
+            }
+            case 'S': {
+                void (*send)(id, SEL, unsigned short) = (void *)objc_msgSend;
+                send(object, selector, (unsigned short)value);
+                return YES;
+            }
+            case 'i': {
+                void (*send)(id, SEL, int) = (void *)objc_msgSend;
+                send(object, selector, (int)value);
+                return YES;
+            }
+            case 'I': {
+                void (*send)(id, SEL, unsigned int) = (void *)objc_msgSend;
+                send(object, selector, (unsigned int)value);
+                return YES;
+            }
+            case 'l': {
+                void (*send)(id, SEL, long) = (void *)objc_msgSend;
+                send(object, selector, (long)value);
+                return YES;
+            }
+            case 'L': {
+                void (*send)(id, SEL, unsigned long) = (void *)objc_msgSend;
+                send(object, selector, (unsigned long)value);
+                return YES;
+            }
+            case 'q': {
+                void (*send)(id, SEL, long long) = (void *)objc_msgSend;
+                send(object, selector, (long long)value);
+                return YES;
+            }
+            case 'Q': {
+                void (*send)(id, SEL, unsigned long long) = (void *)objc_msgSend;
+                send(object, selector, (unsigned long long)value);
+                return YES;
+            }
+            default:
+                return NO;
+        }
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
+}
+
+// Diagnostic listings: `name=types` entries joined by '|', for the methods of
+// `owner` (a class or its metaclass) or the ivars of `candidate`, keeping the
+// first `limit` names `relevant` accepts (every name when it is nil).
+static inline NSString *MFPrivateABIMethodListing(Class owner, NSUInteger limit,
+                                                  BOOL (^relevant)(NSString *name)) {
+    if (owner == Nil) {
+        return @"";
+    }
+    unsigned int count = 0;
+    Method *methods = class_copyMethodList(owner, &count);
+    NSMutableArray<NSString *> *entries = [NSMutableArray array];
+    for (unsigned int index = 0;
+         index < count && entries.count < limit;
+         index += 1) {
+        SEL selector = method_getName(methods[index]);
+        NSString *name = selector == NULL ? @"" :
+            NSStringFromSelector(selector);
+        if (relevant != nil && !relevant(name)) {
+            continue;
+        }
+        const char *types = method_getTypeEncoding(methods[index]);
+        [entries addObject:[NSString stringWithFormat:@"%@=%@",
+            name,
+            types == NULL ? @"" :
+                [NSString stringWithUTF8String:types]]];
+    }
+    free(methods);
+    return [entries componentsJoinedByString:@"|"];
+}
+
+static inline NSString *MFPrivateABIIvarListing(Class candidate, NSUInteger limit,
+                                                BOOL (^relevant)(NSString *name)) {
+    if (candidate == Nil) {
+        return @"";
+    }
+    unsigned int count = 0;
+    Ivar *ivars = class_copyIvarList(candidate, &count);
+    NSMutableArray<NSString *> *entries = [NSMutableArray array];
+    for (unsigned int index = 0;
+         index < count && entries.count < limit;
+         index += 1) {
+        const char *rawName = ivar_getName(ivars[index]);
+        const char *rawTypes = ivar_getTypeEncoding(ivars[index]);
+        NSString *name = rawName == NULL ? @"" :
+            [NSString stringWithUTF8String:rawName];
+        if (relevant != nil && !relevant(name)) {
+            continue;
+        }
+        [entries addObject:[NSString stringWithFormat:@"%@=%@",
+            name,
+            rawTypes == NULL ? @"" :
+                [NSString stringWithUTF8String:rawTypes]]];
+    }
+    free(ivars);
+    return [entries componentsJoinedByString:@"|"];
 }
 
 static inline BOOL MFPrivateABIDoubleGetter(id object, NSString *selectorName,

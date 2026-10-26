@@ -476,68 +476,30 @@ static CGRect MFSceneOwnerHandoffRectFromStringV153(NSString *value) {
     } : (CGRect){0};
 }
 
+// Audit R14: the shared listings; a method name may also be an equality or
+// hash selector, an ivar name may not.
+static BOOL MFSceneOwnerHandoffTargetNameRelevantV153(NSString *name,
+                                                      BOOL method) {
+    NSString *lower = name.lowercaseString;
+    return [lower containsString:@"context"] ||
+        [lower containsString:@"target"] ||
+        [lower containsString:@"scene"] ||
+        [lower containsString:@"layer"] ||
+        [lower containsString:@"identifier"] ||
+        (method && ([lower containsString:@"equal"] ||
+                    [lower containsString:@"hash"]));
+}
+
 static NSString *MFSceneOwnerHandoffTargetMethodsV153(Class candidate) {
-    if (candidate == Nil) {
-        return @"";
-    }
-    unsigned int count = 0;
-    Method *methods = class_copyMethodList(candidate, &count);
-    NSMutableArray<NSString *> *entries = [NSMutableArray array];
-    for (unsigned int index = 0;
-         index < count && entries.count < 32;
-         index += 1) {
-        SEL selector = method_getName(methods[index]);
-        NSString *name = selector == NULL ? @"" :
-            NSStringFromSelector(selector);
-        NSString *lower = name.lowercaseString;
-        if (![lower containsString:@"context"] &&
-            ![lower containsString:@"target"] &&
-            ![lower containsString:@"scene"] &&
-            ![lower containsString:@"layer"] &&
-            ![lower containsString:@"identifier"] &&
-            ![lower containsString:@"equal"] &&
-            ![lower containsString:@"hash"]) {
-            continue;
-        }
-        const char *types = method_getTypeEncoding(methods[index]);
-        [entries addObject:[NSString stringWithFormat:@"%@=%@",
-            name,
-            types == NULL ? @"" :
-                [NSString stringWithUTF8String:types]]];
-    }
-    free(methods);
-    return [entries componentsJoinedByString:@"|"];
+    return MFPrivateABIMethodListing(candidate, 32, ^BOOL(NSString *name) {
+        return MFSceneOwnerHandoffTargetNameRelevantV153(name, YES);
+    });
 }
 
 static NSString *MFSceneOwnerHandoffTargetIvarsV153(Class candidate) {
-    if (candidate == Nil) {
-        return @"";
-    }
-    unsigned int count = 0;
-    Ivar *ivars = class_copyIvarList(candidate, &count);
-    NSMutableArray<NSString *> *entries = [NSMutableArray array];
-    for (unsigned int index = 0;
-         index < count && entries.count < 32;
-         index += 1) {
-        const char *rawName = ivar_getName(ivars[index]);
-        const char *rawTypes = ivar_getTypeEncoding(ivars[index]);
-        NSString *name = rawName == NULL ? @"" :
-            [NSString stringWithUTF8String:rawName];
-        NSString *lower = name.lowercaseString;
-        if (![lower containsString:@"context"] &&
-            ![lower containsString:@"target"] &&
-            ![lower containsString:@"scene"] &&
-            ![lower containsString:@"layer"] &&
-            ![lower containsString:@"identifier"]) {
-            continue;
-        }
-        [entries addObject:[NSString stringWithFormat:@"%@=%@",
-            name,
-            rawTypes == NULL ? @"" :
-                [NSString stringWithUTF8String:rawTypes]]];
-    }
-    free(ivars);
-    return [entries componentsJoinedByString:@"|"];
+    return MFPrivateABIIvarListing(candidate, 32, ^BOOL(NSString *name) {
+        return MFSceneOwnerHandoffTargetNameRelevantV153(name, NO);
+    });
 }
 
 static NSDictionary<NSString *, id> *
