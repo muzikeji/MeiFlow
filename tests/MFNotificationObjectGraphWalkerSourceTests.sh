@@ -9,11 +9,8 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 fail() { echo "MFNotificationObjectGraphWalkerSourceTests failed: $1" >&2; exit 1; }
 require() { grep -Fq -- "$2" "$1" || fail "$3"; }
-MF_GRAPH="$MF_PROJECT_DIR/QuickReply/Shared/MFNotificationObjectGraph.h"
-require "$MF_GRAPH" 'static inline NSUInteger MFNotificationObjectGraphWalk(' 'the walker is missing'
-require "$MF_GRAPH" 'NSHashTableObjectPointerPersonality' 'the walker must dedupe by pointer identity'
-require "$MF_GRAPH" 'if (child == nil || child == object || queue.count >= maxNodes) {' 'enqueue must refuse nil, the node itself and a full queue'
-require "$MF_GRAPH" 'if (!visit(object, path, depth, depth < maxDepth, enqueue)) {' 'the depth gate and the stop signal are missing'
+# The walker itself (once per object, enqueue refusals, depth gate, stop signal)
+# is behavior-tested by MFNotificationObjectGraphWalkerTests (2026-10-27).
 for f in Notification/MFNotificationSmallWindowController.m Notification/MFNotificationIdentityCandidates.m QuickReply/Shared/MFNotificationIdentityEnvelope.m; do
     require "$MF_PROJECT_DIR/$f" 'MFNotificationObjectGraphWalk(' "$f does not use the shared walker"
     ! grep -q 'NSHashTable \*visited' "$MF_PROJECT_DIR/$f" || fail "$f keeps a visited set of its own"
