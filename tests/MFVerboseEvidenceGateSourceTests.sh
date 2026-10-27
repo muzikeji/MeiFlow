@@ -12,9 +12,9 @@ start = probe[probe.index('- (void)startPassiveForPlatform:'):]
 assert start.index('if (!MFVerboseLoggingEnabled()) {') < start.index('self.started = YES;'), \
     'the ABI census starts only with verbose diagnostics'
 observer = (r / 'SmallWindow/Scene/MFSceneOrientationSystemObserver.m').read_text()
-observe = observer[observer.index('static void MFSystemOrientationObserve('):]
-assert '!MFVerboseLoggingEnabled()) return;' in observe[:observe.index('MFSystemOrientationFacts(')], \
-    'orientation facts are read only with verbose diagnostics'
+# Orientation facts being read and emitted only with verbose diagnostics is
+# behavior-tested on the compiled observer by MFSceneOrientationSystemObserverTests
+# (2026-10-27).
 provider = (r / 'SmallWindow/Scene/MFIOS17SceneSessionProvider.m').read_text()
 for stage in ('system-orientation-getter-v286',):
     assert 'NSLog(@"[MeiFlow] small-window evidence stage=' + stage not in observer

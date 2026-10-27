@@ -37,14 +37,9 @@ require "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession.m" \
     '#include "MFSmallWindowBundleSession+BootstrapHandoff.inc"' \
     "scheme A must remain a dedicated bundle-session responsibility slice (audit D1)"
 
-for required in \
-    'MFSmallWindowOpenRouteCrossAspectBootstrapHandoff' \
-    'exactBackgroundCrossAspectBootstrapEligible' \
-    'return MFSmallWindowOpenRouteCrossAspectBootstrapHandoff;' \
-    'cross-aspect-bootstrap-handoff'; do
-    require "$MF_POLICY" "$required" \
-        "the route policy must isolate cross-aspect warm evidence: $required"
-done
+# The route policy isolating exact background cross-aspect evidence into the
+# cross-aspect-bootstrap-handoff route is behavior-tested on the compiled policy
+# by MFSmallWindowOpenRoutePolicyTests.c (2026-10-27).
 
 for required in \
     'exactExistingBackgroundTask && uniqueIdentity' \
@@ -71,11 +66,12 @@ for required in \
         "181 state must remain per-bundle and generation-scoped: $required"
 done
 
+# The pre-arm selectors the compiled registry tests call are no longer pinned
+# (2026-10-27); the rest of the contract stays:
 for required in \
     'reserveHandoffForScene:' \
     'sourceOfferHandler:' \
-    'offerAssignmentSourceForReservedScene:' \
-    'cancelReservationIdentifier:'; do
+    'offerAssignmentSourceForReservedScene:'; do
     require "$MF_REGISTRY_H" "$required" \
         "the registry must expose a bounded pre-arm contract: $required"
 done
@@ -86,8 +82,7 @@ for required in \
     'reservation-promoted-to-waiter-v182' \
     'assignmentActivationScheduled' \
     'reservation-published-v181' \
-    'MIN(MAX(timeout, 0.5), 10.0)' \
-    'reservationCount'; do
+    'MIN(MAX(timeout, 0.5), 10.0)'; do
     require "$MF_REGISTRY_M" "$required" \
         "pre-arm lifecycle must be bounded and observable: $required"
 done

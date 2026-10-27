@@ -21,9 +21,8 @@ require() {
     grep -Fq -- "$2" "$1" || fail "$3"
 }
 
-require "$MF_POLICY_H" \
-    'MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition' \
-    "route policy must distinguish expected Bootstrap activation"
+# MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition is exercised
+# by MFSmallWindowOpenRoutePolicyTests.c on the compiled policy (2026-10-27).
 require "$MF_BUNDLE_LIFECYCLE" \
     'MFSmallWindowOpenRouteShouldAbortForTargetWorkspaceReacquisition(' \
     "Workspace observations must use the route-aware takeover policy"

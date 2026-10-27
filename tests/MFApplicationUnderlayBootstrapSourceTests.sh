@@ -99,10 +99,10 @@ for required in \
         "UnderlayHandoff does not enforce exact App identity: $required"
 done
 
-require "$MF_ROUTE" 'if (inputs.crossAspectWorkspaceBootstrapRequired)' \
-    "mandatory cross-aspect requests need a no-Direct fail-closed gate"
-require "$MF_COLD" 'MFSmallWindowBootstrapUnderlayKindApplication' \
-    "cold admission must accept an exact App underlay"
+# Mandatory cross-aspect requests failing closed (route policy) and cold
+# admission accepting an exact App underlay (cold bootstrap policy) are
+# behavior-tested on the compiled policies by MFSmallWindowOpenRoutePolicyTests.c
+# and MFSmallWindowColdBootstrapPolicyTests.c (2026-10-27).
 require "$MF_READINESS" \
     'isExpectedBootstrapUnderlayAuthoritativeForFrontmostState:' \
     "Atomic Reveal must synchronously revalidate the captured exact underlay"
