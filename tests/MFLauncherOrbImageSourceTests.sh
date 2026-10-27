@@ -41,9 +41,7 @@ grep -q 'contentLogged=0' "$MF_PICKER" ||
     fail "the picker log must not carry image content"
 
 # Reset all settings removes the custom image too.
-grep -q '\[name isEqualToString:@"com.xcode.meiflow.launcher-orb.png"\]' "$MF_ROOT/Runtime/MFFactoryReset.m" &&
-    grep -q '\[name isEqualToString:@"com.xcode.meiflow.launcher-orb.gif"\]' "$MF_ROOT/Runtime/MFFactoryReset.m" ||
-    fail "reset all settings must remove the custom orb image"
+# Reset owning the custom orb image is behavior-tested in MFFactoryResetTests (2026-10-27).
 grep -q 'Runtime/MFLauncherOrbImageStore.m' "$MF_ROOT/Makefile" &&
     grep -q 'MFLauncherOrbSettingsController.m MFLauncherOrbImagePicker.m ../Runtime/MFLauncherOrbImageStore.m' "$MF_ROOT/prefs/Makefile" ||
     fail "both the tweak and the settings bundle must build the image store"

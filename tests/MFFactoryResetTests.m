@@ -35,6 +35,7 @@ int main(void){@autoreleasepool{
  assert([fm fileExistsAtPath:[container stringByAppendingPathComponent:MFResetReceipt]]);
  assert(CFPreferencesCopyAppValue(CFSTR("OldSetting"),(__bridge CFStringRef)domain)==NULL);
  assert([MFResetPersistentData(root,(__bridge CFStringRef)domain)[@"completed"] boolValue]);
+ assert(MFFactoryResetOwnsPreferenceName(@"com.xcode.meiflow.launcher-orb.png") && MFFactoryResetOwnsPreferenceName(@"com.xcode.meiflow.launcher-orb.gif") && !MFFactoryResetOwnsPreferenceName(@"com.xcode.meiflowish.plist") && "reset owns the custom orb image, not foreign preference files");
  [fm removeItemAtPath:root error:nil];
  puts("MFFactoryResetTests passed: actual reset, owned data removed, native data preserved, reset receipt and idempotence");
 }}
