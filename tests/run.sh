@@ -688,3 +688,8 @@ sh "$MF_TEST_DIR/MFDiagnosticCaptureTests.sh"
 sh "$MF_TEST_DIR/run_c_policy_units.sh"
 sh "$MF_TEST_DIR/MFQQProductionGroupDockSourceTests.sh"
 sh "$MF_TEST_DIR/MFQQRemoteNotificationRouteSourceTests.sh"
+
+# The UIKit / SpringBoard-bound units run on the USB-connected phone (audit
+# phase 4, 2026-10-27): tests/device/*Tests.m against the real production
+# objects; MF_SKIP_DEVICE_TESTS=1 skips with a line, an unreachable phone fails.
+sh "$MF_TEST_DIR/device/run.sh"

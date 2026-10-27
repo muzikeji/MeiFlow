@@ -18,16 +18,10 @@
 @property(strong) Panel *morePanelController;
 @end
 @implementation Host
-- (BOOL)isSpringBoardLocked{return self.locked;}
-/* STATE */
 @end
 int main(void){@autoreleasepool{
- Host*h=[Host new];h.landscapeMode=YES;h.orientationRouteResolved=YES;h.pandaOrbButton=[View new];
- // Edge-docked is still a visible control, even before any tap/drag expands it.
- assert(([h launcherWindowLevelState]&MFSmallWindowLauncherWindowLevelStateLandscapePanda)!=0);
- h.pandaOrbButton.hidden=YES;assert(([h launcherWindowLevelState]&MFSmallWindowLauncherWindowLevelStateLandscapePanda)==0);
  BOOL routeChanged=NO,boundsChanged=NO,pandaGeometryChanged=YES,reconciled=NO;
  /* REFRESH_GATE */
  assert(reconciled&&"same orientation must retry unresolved/changed physical geometry");
- puts("MFLauncherPandaStateTests passed: edge-visible layer and same-route geometry reconciliation");
+ puts("MFLauncherPandaStateTests passed: same-route geometry reconciliation (the window-level state runs on the phone)");
 }}

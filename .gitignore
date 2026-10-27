@@ -10,3 +10,6 @@ __pycache__/
 
 # brainstorming mockups (superpowers visual companion)
 .superpowers/
+
+# on-device test binaries and logs (tests/device/run.sh)
+tests/device/.build/
