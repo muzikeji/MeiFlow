@@ -354,13 +354,9 @@ for retired in QuickReplyPinnedOpaqueHandle QuickReplyDockBlacklistedOpaqueHandl
     excludes "$MF_COORDINATOR" "$retired" \
         "the retired per-handle Dock preference is back: $retired"
 done
-assert_sequence_five "$MF_PROJECTION_SOURCE" \
-    '[result addObject:pinnedItem];' \
-    'if (item != pinnedItem) {' \
-    '[blacklist containsObject:pseudonym]' \
-    '[accepted addObject:item];' \
-    'return MFQuickReplyPromotePinnedItem(accepted, pinnedItem);' \
-    "blacklist, one pin and the untouched native tail must stay in priority order"
+# Blacklist, one pin and the untouched native tail staying in priority order is
+# behavior-tested on the compiled policy by MFQuickReplyDockProjectionTests
+# (2026-10-27).
 excludes "$MF_PROJECTION_SOURCE" 'activationCount' \
     "activity counters must never participate in Dock projection"
 
@@ -548,8 +544,8 @@ assert_sequence_five "$MF_PRESENTER_SOURCE" \
 
 # Projection is one globally deduplicated native-order list with no selected or
 # page input. A single optional pin is the only ordering override.
-contains "$MF_PROJECTION_HEADER" 'MFQuickReplyProjectPseudonymousLiveDockItems(' \
-    "production transport projection must be a pure tested policy"
+# The projection policy's entry point is what MFQuickReplyDockProjectionTests
+# calls (2026-10-27).
 contains "$MF_COORDINATOR" 'MFQuickReplyProjectPseudonymousLiveDockItems(' \
     "SpringBoard Coordinator must call the production projection policy"
 excludes "$MF_COORDINATOR" 'sortedArrayUsingComparator:' \
