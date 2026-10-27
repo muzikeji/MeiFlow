@@ -1,6 +1,9 @@
 #import "../Notification/MFNotificationConversationLookup.h"
 #import "../QuickReply/Shared/MFDouyinSessionIdentity.h"
 #import "../QuickReply/Shared/MFNotificationIdentityChallenge.h"
+#import "../QuickReply/Shared/MFNotificationIdentityEnvelope.h"
+#import "../QuickReply/Shared/MFNotificationIdentityMaterial.h"
+#include <string.h>
 
 #import <Foundation/Foundation.h>
 
@@ -53,6 +56,12 @@ static NSArray<NSData *> *MFRegisteredTokens;
 @property (nonatomic, copy) NSDictionary *context;
 @end
 @implementation MFFakeBulletin @end
+// A threadID that is not an object getter: the strict getter refuses it.
+@interface MFFakeClassThreadBulletin : NSObject
+@end
+@implementation MFFakeClassThreadBulletin
+- (Class)threadID { return NSString.class; }
+@end
 
 static void MFAssert(BOOL condition, NSString *message) {
     if (!condition) {
@@ -78,6 +87,15 @@ int main(void) {
                  MFNotificationConversationReferenceKindForBundleIdentifier(nil) ==
                      MFNotificationConversationReferenceKindNone,
                  @"WeChat, QQ and Douyin take a challenge, other Apps nothing");
+        MFAssert(MFNotificationConversationReferenceKindForBundleIdentifier(@"com.tencent.xin.extra") ==
+                     MFNotificationConversationReferenceKindNone &&
+                 MFNotificationConversationReferenceKindForBundleIdentifier(@"xcom.tencent.mqq") ==
+                     MFNotificationConversationReferenceKindNone &&
+                 MFNotificationConversationReferenceKindForBundleIdentifier(@"COM.TENCENT.XIN") ==
+                     MFNotificationConversationReferenceKindNone,
+                 @"the platform comparison is exact: no prefix, suffix or case variant");
+        MFAssert(MFNotificationThreadIdentifier([MFFakeClassThreadBulletin new]) == nil,
+                 @"the lookup reads only through the strict getter: a Class-returning threadID is not read");
 
         // The thread, in both object shapes.
         MFFakePresenter *banner = [MFFakePresenter new];
@@ -174,13 +192,77 @@ int main(void) {
         MFAssert(other.kind == MFNotificationConversationReferenceKindNone && other.identifier == nil,
                  @"other Apps name no conversation");
 
+        // QQ with its identity envelope (436): the pseudonym candidate becomes
+        // the one token of the challenge; QQ matches it from its inventory.
+        NSMutableData *pseudonym = [NSMutableData dataWithLength:32];
+        memset(pseudonym.mutableBytes, 0x42, 32);
+        NSDictionary *qqUserInfo = MFNotificationUserInfoByAddingIdentityEnvelope(
+            MFQuickReplyPlatformQQ, @{@"aps": @{@"alert": @"x"}}, @"8B6E4F1C-2D3A-4B5C-9E7F-0A1B2C3D4E5F", pseudonym);
+        NSString *qqCandidate = MFNotificationPseudonymCandidateFromUserInfo(MFQuickReplyPlatformQQ, qqUserInfo);
+        MFAssert(qqUserInfo != nil && qqCandidate.length > 0, @"the envelope builder and its candidate agree");
+        MFFakeBulletin *qqEnvelopeBulletin = [MFFakeBulletin new];
+        qqEnvelopeBulletin.context = @{@"userInfo": qqUserInfo};
+        MFNotificationConversationReference *qqEnvelope =
+            MFNotificationConversationReferenceResolve(qqEnvelopeBulletin, @"com.tencent.mqq");
+        NSString *qqReason = nil;
+        MFAssert(qqEnvelope.kind == MFNotificationConversationReferenceKindChallenge &&
+                     [qqEnvelope.identifier isEqualToString:@"challenge-2"] &&
+                     [qqEnvelope.details[@"envelopeCount"] unsignedIntegerValue] == 1 &&
+                     [qqEnvelope.details[@"validEnvelopeCount"] unsignedIntegerValue] == 1 &&
+                     ![qqEnvelope.details[@"envelopeAmbiguous"] boolValue] &&
+                     [qqEnvelope.details[@"tokenCount"] unsignedIntegerValue] == 1 &&
+                     MFRegisteredTokens.count == 1 &&
+                     [MFRegisteredTokens.firstObject isEqualToData:
+                         MFNotificationIdentityChallengeToken(MFRegisteredKey, qqCandidate, @"com.tencent.mqq")] &&
+                     [MFNotificationIdentityResolveUniqueClientRecordID(
+                         MFRegisteredKey, MFRegisteredTokens,
+                         @[@{@"clientRecordID": @"33333333-3333-3333-3333-333333333333",
+                             @"identityCandidates": @[qqCandidate]}],
+                         @"com.tencent.mqq", &qqReason)
+                         isEqualToString:@"33333333-3333-3333-3333-333333333333"] &&
+                     [qqReason isEqualToString:@"matched"],
+                 @"a QQ envelope becomes exactly one token that QQ matches from its inventory");
+        // WeChat with its envelope: the envelope wins over the generic fields.
+        NSDictionary *wechatUserInfo = MFNotificationUserInfoByAddingIdentityEnvelope(
+            MFQuickReplyPlatformWeChat, @{@"username": @"test_user_0123456789"}, @"1F2E3D4C-5B6A-4798-8A9B-0C1D2E3F4A5B", pseudonym);
+        NSString *wechatCandidate = MFNotificationPseudonymCandidateFromUserInfo(MFQuickReplyPlatformWeChat, wechatUserInfo);
+        MFFakeBulletin *wechatEnvelopeBulletin = [MFFakeBulletin new];
+        wechatEnvelopeBulletin.context = @{@"userInfo": wechatUserInfo};
+        MFNotificationConversationReference *wechatEnvelope =
+            MFNotificationConversationReferenceResolve(wechatEnvelopeBulletin, @"com.tencent.xin");
+        // (The WeChat branch reports its envelope counts in its log line, not in
+        // the reference's details; the token proves which path was taken.)
+        MFAssert([wechatEnvelope.identifier isEqualToString:@"challenge-3"] &&
+                     [wechatEnvelope.details[@"tokenCount"] unsignedIntegerValue] == 1 &&
+                     [MFRegisteredTokens.firstObject isEqualToData:
+                         MFNotificationIdentityChallengeToken(MFRegisteredKey, wechatCandidate, @"com.tencent.xin")],
+                 @"a WeChat envelope is the one token; the generic fields are not added");
+        // Two envelopes in one notification are ambiguous: nothing is registered.
+        NSMutableData *otherPseudonym = [NSMutableData dataWithLength:32];
+        memset(otherPseudonym.mutableBytes, 0x43, 32);
+        NSDictionary *secondUserInfo = MFNotificationUserInfoByAddingIdentityEnvelope(
+            MFQuickReplyPlatformQQ, @{}, @"8B6E4F1C-2D3A-4B5C-9E7F-0A1B2C3D4E5F", otherPseudonym);
+        MFFakeBulletin *ambiguousBulletin = [MFFakeBulletin new];
+        ambiguousBulletin.context = @{@"a": qqUserInfo, @"b": secondUserInfo};
+        MFNotificationConversationReference *ambiguous =
+            MFNotificationConversationReferenceResolve(ambiguousBulletin, @"com.tencent.mqq");
+        MFAssert(ambiguous.identifier == nil &&
+                     [ambiguous.details[@"envelopeCount"] unsignedIntegerValue] == 2 &&
+                     [ambiguous.details[@"envelopeAmbiguous"] boolValue] &&
+                     [ambiguous.details[@"tokenCount"] unsignedIntegerValue] == 0 &&
+                     MFRegisteredChallenges.count == 3,
+                 @"two envelopes are ambiguous and register nothing");
+
         // Only a registered challenge has material to release.
         MFNotificationConversationReferenceDiscard(wechat, @"com.tencent.xin");
         MFNotificationConversationReferenceDiscard(qq, @"com.tencent.mqq");
         MFNotificationConversationReferenceDiscard(other, @"com.apple.MobileSMS");
         MFNotificationConversationReferenceDiscard(nil, douyin);
-        MFAssert([MFDiscardedChallenges isEqualToArray:@[@"challenge-1"]],
-                 @"discard releases exactly the registered challenge");
+        MFNotificationConversationReferenceDiscard(ambiguous, @"com.tencent.mqq");
+        MFNotificationConversationReferenceDiscard(qqEnvelope, @"com.tencent.mqq");
+        MFNotificationConversationReferenceDiscard(wechatEnvelope, @"com.tencent.xin");
+        MFAssert([MFDiscardedChallenges isEqualToArray:@[@"challenge-1", @"challenge-2", @"challenge-3"]],
+                 @"discard releases exactly the registered challenges");
         puts("MFNotificationConversationLookup tests passed");
     }
     return 0;

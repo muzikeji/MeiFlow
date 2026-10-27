@@ -69,8 +69,9 @@ for required in MFQQNotificationPeerUINPseudonym \
     grep -Fq -- "$required" "$MF_INVENTORY" ||
         fail "verified inventory pseudonym path was lost: $required"
 done
-for required in 'MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatformQQ' \
-                'qqEnvelopeRequired=1' 'genericQQFallback=0'; do
+# The QQ envelope path of the lookup is behavior-tested on the real lookup
+# (MFNotificationConversationLookupTests, 2026-10-27); the log tokens stay.
+for required in 'qqEnvelopeRequired=1' 'genericQQFallback=0'; do
     grep -Fq -- "$required" "$MF_NOTIFICATION" ||
         fail "verified SpringBoard envelope path was lost: $required"
 done

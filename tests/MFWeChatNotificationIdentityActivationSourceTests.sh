@@ -62,8 +62,9 @@ if grep -Fq 'MFMirrorNotificationIdentityMaterial' "$MF_EXTENSION"; then
     fail 'the extension contains the main-only material writer'
 fi
 
+# The WeChat envelope path of the lookup is behavior-tested on the real lookup
+# (MFNotificationConversationLookupTests, 2026-10-27); the log tokens stay.
 for required in \
-    'MFResolveNotificationIdentityEnvelope(MFQuickReplyPlatformWeChat' \
     'event=wechat-envelope-resolved' \
     'genericFallback=%d'; do
     grep -Fq -- "$required" "$MF_NOTIFICATION" ||

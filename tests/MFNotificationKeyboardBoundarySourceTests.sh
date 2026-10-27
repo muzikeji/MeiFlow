@@ -387,16 +387,8 @@ for required in \
         exit 1
     fi
 done
-# The challenge itself is built by the shared lookup (424).
-MF_NOTIFICATION_LOOKUP="$(dirname "$MF_NOTIFICATION")/MFNotificationConversationLookup.m"
-for required in \
-    'MFNotificationIdentityChallengeDiagnostic(' \
-    'registerNotificationIdentityChallengeForBundleIdentifier:'; do
-    if ! grep -Fq "$required" "$MF_NOTIFICATION_LOOKUP"; then
-        echo "missing notification lookup boundary: $required" >&2
-        exit 1
-    fi
-done
+# The challenge itself is built by the shared lookup (424)
+# (behavior-tested on the real lookup by MFNotificationConversationLookupTests, 2026-10-27)
 
 for required in \
     'MFSystemLockStateResolutionUnresolved' \

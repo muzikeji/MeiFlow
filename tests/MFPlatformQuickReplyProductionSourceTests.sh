@@ -854,8 +854,8 @@ require "$MF_NOTIFICATION_LOOKUP" 'event=douyin-tokens-prepared' \
     'Douyin notifications are not turned into challenge tokens'
 require "$MF_NOTIFICATION" 'event=challenge-registered platform=%@' \
     'QQ/WeChat notification must register a bounded object-graph challenge'
-require "$MF_NOTIFICATION_LOOKUP" 'MFNotificationIdentityChallengeDiagnostic(' \
-    'QQ/WeChat notification does not use the bounded value-free traversal'
+# The bounded value-free traversal of the lookup
+# (behavior-tested on the real lookup by MFNotificationConversationLookupTests, 2026-10-27)
 require "$MF_NOTIFICATION" 'systemActionExecuted=0' \
     'notification path no longer declares the no-system-action contract'
 if grep -Fq 'recordConversationDiagnosticNotificationThread' \

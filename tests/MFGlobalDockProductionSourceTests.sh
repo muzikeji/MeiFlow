@@ -149,12 +149,9 @@ require "$MF_NOTIFICATION" 'enqueueNotificationUnreadForBundleIdentifier:' \
     'QQ background unread producer is missing'
 require "$MF_NOTIFICATION" 'MFQuickReplyPlatformFromBundleIdentifier(sectionIdentifier))' \
     'QQ background unread completion is not platform isolated'
-# Douyin's background unread goes through the same challenge queue (425);
-# SpringBoard no longer marks a stored record itself.
-require "$MF_NOTIFICATION_LOOKUP" '[bundleIdentifier isEqualToString:MFLookupDouyinBundleIdentifier]) {' \
-    'Douyin background unread is not routed through the challenge queue'
-require "$MF_NOTIFICATION_LOOKUP" 'MFNotificationIdentityChallengeDiagnostic(' \
-    'Douyin has no bounded object-graph fallback'
+# Douyin's background unread goes through the same challenge queue (425) with
+# the bounded object-graph fallback
+# (behavior-tested on the real lookup by MFNotificationConversationLookupTests, 2026-10-27)
 if grep -Fq 'setSpringBoardUnreadState:YES' "$MF_NOTIFICATION"; then
     echo 'MF global Dock production source test failed: notification code still writes the legacy Store' >&2
     exit 1

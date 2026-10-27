@@ -84,20 +84,9 @@ do
         "notification bulletin/banner boundary is missing: $contract"
 done
 # The shared lookup (424) owns the platform branches: exact section
-# comparisons, the WeChat / QQ challenge and the Douyin handle with its
-# bounded object-graph fallback.
-for contract in \
-    '[bundleIdentifier isEqualToString:MFLookupWeChatBundleIdentifier]' \
-    '[bundleIdentifier isEqualToString:MFLookupQQBundleIdentifier]' \
-    '[bundleIdentifier isEqualToString:MFLookupDouyinBundleIdentifier]' \
-    'MFLookupDouyinBundleIdentifier = MF_NS(MF_BUNDLE_ID_DOUYIN)' \
-    'MFDouyinNotificationThreadCandidates(threadIdentifier)' \
-    'MFNotificationIdentityChallengeDiagnostic(' \
-    'registerNotificationIdentityChallengeForBundleIdentifier:'
-do
-    contains "$MF_NOTIFICATION_LOOKUP" "$contract" \
-        "shared notification lookup is missing: $contract"
-done
+# comparisons, the WeChat / QQ challenge and the Douyin thread tokens with the
+# bounded object-graph fallback
+# (behavior-tested on the real lookup by MFNotificationConversationLookupTests, 2026-10-27)
 
 for contract in \
     'MFNotificationConversationReferenceResolve(bulletin, sectionIdentifier)' \
@@ -147,26 +136,13 @@ done
 MF_SELECTOR_HELPER=$(sed -n \
     '/static id MFNotificationObjectByCallingSelector(/,/^}/p' \
     "$MF_NOTIFICATION")
-MF_LOOKUP_SELECTOR_HELPER=$(sed -n \
-    '/static id MFLookupObject(/,/^}/p' \
-    "$MF_NOTIFICATION_LOOKUP")
 # Both helpers delegate to the shared strict object getter (audit R22), which
 # carries the read-only ABI gate.
 region_contains "$MF_SELECTOR_HELPER" 'MFPrivateABIObjectGetter(' \
     'selector helper does not delegate to the shared strict object getter'
-region_contains "$MF_LOOKUP_SELECTOR_HELPER" 'MFPrivateABIObjectGetter(' \
-    'lookup selector helper does not delegate to the shared strict object getter'
-MF_SHARED_SELECTOR_HELPER=$(sed -n \
-    '/static inline id MFPrivateABIObjectForSelector(/,/^}/p' \
-    "$MF_PROJECT_DIR/Runtime/MFPrivateABI.h")
-for contract in \
-    'method_getTypeEncoding(method)' \
-    "types[0] != '@'" \
-    'method_getNumberOfArguments(method) != 2'
-do
-    region_contains "$MF_SHARED_SELECTOR_HELPER" "$contract" \
-        "shared selector helper no longer enforces its read-only ABI gate: $contract"
-done
+# The lookup reading only through the strict getter, and the getter's own gate
+# ('@' return, no argument), are behavior-tested: MFNotificationConversationLookupTests
+# and MFPrivateABIObjectGetterTests (2026-10-27).
 
 for forbidden in \
     objc_msgSend \

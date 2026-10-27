@@ -35,10 +35,9 @@ reject() {
 
 require "$MF_MAKEFILE" 'QuickReply/Shared/MFNotificationIdentityChallenge.m' \
     'notification token implementation is omitted from the production target'
-require "$MF_NOTIFICATION_LOOKUP" 'MFNotificationIdentityChallengeDiagnostic(' \
-    'notification object graphs are not converted to bounded one-time tokens'
-require "$MF_NOTIFICATION_LOOKUP" 'registerNotificationIdentityChallengeForBundleIdentifier:' \
-    'QQ/WeChat notification admission does not register a short-lived challenge'
+# The lookup turning object graphs into bounded one-time tokens and registering
+# a short-lived challenge is behavior-tested on the real lookup
+# (MFNotificationConversationLookupTests, 2026-10-27).
 require "$MF_SERVICE" 'enqueueNotificationActivationForBundleIdentifier:' \
     'post-surface routing does not resolve the current generation challenge'
 # The notification-lookup command phase, its client record contract and the
@@ -67,8 +66,8 @@ reject "$MF_SERVICE" '[MFQuickReplyTransport enqueueActivationForOpaqueSessionHa
 
 reject "$MF_NOTIFICATION_LOOKUP" 'opaqueHandleForNotificationThreadIdentifier:' \
     'Douyin notifications must not be matched against SpringBoard-held identities (425)'
-require "$MF_NOTIFICATION_LOOKUP" 'MFDouyinNotificationThreadCandidates(threadIdentifier)' \
-    'Douyin notifications must become one-time challenge tokens'
+# Douyin notifications becoming one-time challenge tokens matched inside Douyin
+# (behavior-tested on the real lookup by MFNotificationConversationLookupTests, 2026-10-27)
 reject "$MF_DOUYIN" 'NSSelectorFromString(@"create")' \
     'Douyin factory lifecycle was guessed from selector existence'
 
