@@ -26,29 +26,16 @@ MF_HOOK=$(awk '/%hook SBNotificationBannerDestination/,/%end/' "$MF_TWEAK" | gre
 grep -q 'Notification/MFNotificationBannerDismissal.m' "$MF_PROJECT_DIR/Makefile" ||
     fail "Makefile must build the banner dismissal"
 
-# SpringBoard's own dismissal of its presented banner, forced past sticky,
-# only for the banner that was pulled down and after the finger lets go.
-grep -q '@"_dismissPresentedBannerAnimated:reason:forceIfSticky:"' "$MF_DISMISSAL" &&
-    grep -q '\[MFBannerArgumentTypes(destination, dismiss) isEqualToString:@"B,@,B"\]' "$MF_DISMISSAL" ||
-    fail "the destination dismissal must be checked against its exact signature"
-grep -q 'destination, dismiss, YES, @"MeiFlowPullDown", YES);' "$MF_DISMISSAL" ||
-    fail "the pulled banner must be dismissed animated and forced past sticky"
-grep -q '(presentedRequest == pulledRequest || \[presentedRequest isEqual:pulledRequest\])' "$MF_DISMISSAL" ||
-    fail "only the banner that was pulled down may be dismissed"
-grep -q '@"_isPresentedBannerBeingDragged"' "$MF_DISMISSAL" &&
-    grep -q 'MFBannerDragWaitMaximumAttempts = 20;' "$MF_DISMISSAL" ||
+# SpringBoard's own dismissal of its presented banner (exact signature, animated
+# and forced past sticky, only the banner that was pulled down, after the finger
+# lets go), the BannerKit revoke fallbacks with their exact signatures, withdraw
+# when nothing was revoked, and the dismissal leaving on the next turn are
+# behavior-tested on the compiled unit by MFNotificationBannerDismissalTests
+# (2026-10-27). The drag wait stays bounded by a pinned constant:
+grep -q 'MFBannerDragWaitMaximumAttempts = 20;' "$MF_DISMISSAL" ||
     fail "a banner still under the finger must be waited for, bounded"
 
-# BannerKit revoke only with the exact signature, then withdraw, as fallbacks
-# when the destination dismissal is unavailable; never a notification action.
-grep -q '\[managerTypes isEqualToString:@"@,@,Q,B,@,^@"\]' "$MF_DISMISSAL" ||
-    fail "the identification revoke must be checked against its exact signature"
-grep -q '\[sourceTypes isEqualToString:@"@,@,B,@,^@"\]' "$MF_DISMISSAL" ||
-    fail "the request revoke must be checked against its exact signature"
-grep -q 'withdrawn = !revoked && MFBannerWithdraw(requestPresenter, destination);' "$MF_DISMISSAL" ||
-    fail "withdraw is the fallback when nothing was revoked"
-grep -q 'dispatch_async(dispatch_get_main_queue()' "$MF_DISMISSAL" ||
-    fail "the banner must leave after the declined expansion returns"
+# Never a notification action, no runtime dumps.
 if grep -i -E 'defaultAction|performAction|_executeAction|launch' "$MF_DISMISSAL" | grep -v '^ *//' | grep -q .; then
     fail "dismissing the banner must not run a notification action"
 fi
