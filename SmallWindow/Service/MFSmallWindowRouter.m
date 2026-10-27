@@ -11,6 +11,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+@interface MFSmallWindowRouter ()
+@property (nonatomic, strong, readonly) NSMutableDictionary<NSString *, id> *retainedBackgroundTasks;
+@end
+
 @implementation MFSmallWindowRouter
 
 - (instancetype)initWithMaximumFloatingSessionCount:(NSUInteger)maximumCount {
@@ -141,6 +145,31 @@ NS_ASSUME_NONNULL_BEGIN
                         generation:worker.callbackGeneration];
         }
     }
+}
+
+- (nullable id)retainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier {
+    return self.retainedBackgroundTasks[bundleIdentifier];
+}
+
+- (void)setRetainedBackgroundTask:(nullable id)task forBundleIdentifier:(NSString *)bundleIdentifier {
+    self.retainedBackgroundTasks[bundleIdentifier] = task;
+}
+
+- (void)removeRetainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier {
+    [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+}
+
+- (void)removeRetainedBackgroundTasksForBundleIdentifiers:(NSArray<NSString *> *)bundleIdentifiers {
+    [self.retainedBackgroundTasks removeObjectsForKeys:bundleIdentifiers];
+}
+
+- (void)enumerateRetainedBackgroundTasksUsingBlock:
+    (void (NS_NOESCAPE ^)(NSString *bundleIdentifier, id task, BOOL *stop))block {
+    [self.retainedBackgroundTasks enumerateKeysAndObjectsUsingBlock:block];
+}
+
+- (NSUInteger)retainedBackgroundTaskCount {
+    return self.retainedBackgroundTasks.count;
 }
 
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot {

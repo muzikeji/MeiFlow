@@ -204,7 +204,7 @@
     [self finishOpenTransactionWithFailureReason:reason];
     id<MFHostedSceneSession> session = coordinator.activeSession ?:
         self.context.workspaceFullRetainedSession ?:
-        self.routingComponent.retainedBackgroundTasks[bundleIdentifier];
+        [self.routingComponent retainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
     if (session != nil) {
         [[MFSceneTaskLifecycleBridge sharedBridge]
             stopProtectingSession:session];
@@ -221,10 +221,10 @@
             [preservedSession.bundleIdentifier isEqualToString:
                 bundleIdentifier];
         if (exactSessionRetained) {
-            self.routingComponent.retainedBackgroundTasks[bundleIdentifier] = preservedSession;
+            [self.routingComponent setRetainedBackgroundTask:preservedSession forBundleIdentifier:bundleIdentifier];
             self.context.workspaceFullRetainedSession = preservedSession;
         } else if (preserveExactApplicationTask) {
-            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+            [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
             self.context.workspaceFullRetainedSession = nil;
         }
         self.context.coordinator = nil;

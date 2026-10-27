@@ -111,10 +111,8 @@
               self.context.bundleIdentifier, MFLiveObjectsSummary(), MFLiveSystemObjectsSummary());
         if (releaseError != nil) {
             MFSmallWindowService *root = self.rootService;
-            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:
-                bundleIdentifier];
-            [root.routingComponent.retainedBackgroundTasks removeObjectForKey:
-                bundleIdentifier];
+            [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
+            [root.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
             self.context.coordinator = nil;
             [self replacePresenter:nil inContext:self.context];
             self.context.activeHostRevealed = NO;
@@ -239,11 +237,10 @@
         };
         if (exactIdentity && (systemBackgroundCommitted || workspaceRetained)) {
             if (systemBackgroundCommitted && bundleIdentifier.length > 0) {
-                self.routingComponent.retainedBackgroundTasks[bundleIdentifier] =
-                    retainedSession;
+                [self.routingComponent setRetainedBackgroundTask:retainedSession forBundleIdentifier:bundleIdentifier];
             } else {
-                [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
-                [root.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+                [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
+                [root.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
             }
             self.context.surfaceLeaseGeneration += 1;
             BOOL surfaceClosed = MFSmallWindowSurfaceLeaseClose(
@@ -291,8 +288,8 @@
         }
 
         MFSmallWindowService *root = self.rootService;
-        [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
-        [root.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+        [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
+        [root.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
         self.context.workspaceFullRetainedSession = nil;
         self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
             MFSmallWindowSurfaceOwnerNone,

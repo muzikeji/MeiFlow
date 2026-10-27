@@ -90,7 +90,7 @@
         bundleIdentifier : (fulfilledPendingEviction ?
             self.admissionController.transitionBundleIdentifier : nil);
     NSUInteger routerGeneration = self.admissionController.transitionGeneration;
-    id retainedTask = self.routingComponent.retainedBackgroundTasks[bundleIdentifier];
+    id retainedTask = [self.routingComponent retainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
 
     void (^finishInvalidation)(NSError *) = ^(NSError *cleanupError) {
         if (worker.context != context ||
@@ -103,8 +103,8 @@
         [self replacePresenter:nil inContext:context];
         context.transitionInFlight = NO;
         record.transitionInFlight = NO;
-        if (self.routingComponent.retainedBackgroundTasks[bundleIdentifier] == retainedTask)
-            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+        if ([self.routingComponent retainedBackgroundTaskForBundleIdentifier:bundleIdentifier] == retainedTask)
+            [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
         [self.routingComponent.sessionRegistry removeRecord:record error:nil];
         [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
         BOOL sameRouterGeneration = self.admissionController.transitionGeneration == routerGeneration;
@@ -415,8 +415,8 @@
     MFSmallWindowSessionContext *context = worker.context;
     id<MFHostedSceneSession> retainedSession =
         context.workspaceFullRetainedSession ?:
-        worker.routingComponent.retainedBackgroundTasks[bundleIdentifier] ?:
-        self.routingComponent.retainedBackgroundTasks[bundleIdentifier];
+        [worker.routingComponent retainedBackgroundTaskForBundleIdentifier:bundleIdentifier] ?:
+        [self.routingComponent retainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
     NSString *sessionSceneToken = MFSmallWindowObjectToken(
         [retainedSession respondsToSelector:@selector(sceneObject)] ?
             retainedSession.sceneObject : nil);
@@ -440,9 +440,9 @@
         return;
     }
     if (exactRetainedTask) {
-        self.routingComponent.retainedBackgroundTasks[bundleIdentifier] = retainedSession;
+        [self.routingComponent setRetainedBackgroundTask:retainedSession forBundleIdentifier:bundleIdentifier];
     } else {
-        [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+        [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
     }
     context.workspaceFullRetainedSession = nil;
     context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
@@ -535,8 +535,8 @@
     id<MFHostedSceneSession> retainedSession =
         context.workspaceFullRetainedSession;
     id<MFHostedSceneSession> indexedSession = bundleIdentifier.length > 0 ?
-        (worker.routingComponent.retainedBackgroundTasks[bundleIdentifier] ?:
-            self.routingComponent.retainedBackgroundTasks[bundleIdentifier]) : nil;
+        ([worker.routingComponent retainedBackgroundTaskForBundleIdentifier:bundleIdentifier] ?:
+            [self.routingComponent retainedBackgroundTaskForBundleIdentifier:bundleIdentifier]) : nil;
     id retainedScene = [retainedSession respondsToSelector:
         @selector(sceneObject)] ? retainedSession.sceneObject : nil;
     id retainedHandle = [retainedSession respondsToSelector:
@@ -888,7 +888,7 @@
             @"registry-floating-commit-rejected"];
         return NO;
     }
-    [self.routingComponent.retainedBackgroundTasks removeObjectForKey:record.bundleIdentifier];
+    [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:record.bundleIdentifier];
     NSError *zOrderError = nil;
     if (committedPresentation == MFSmallWindowSessionPresentationLightweight &&
         ![worker.context.presenter bringPresentationToFrontWithError:
@@ -1181,7 +1181,7 @@
         if (keepaliveClosed || indeterminateFullscreenPresentationGone) {
             id<MFHostedSceneSession> retained =
                 worker.context.workspaceFullRetainedSession ?:
-                worker.routingComponent.retainedBackgroundTasks[bundleIdentifier];
+                [worker.routingComponent retainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
             NSString *retainedSceneToken = MFSmallWindowObjectToken(
                 [retained respondsToSelector:@selector(sceneObject)] ?
                     retained.sceneObject : nil);
@@ -1199,14 +1199,12 @@
                 [record.handleToken isEqualToString:retainedHandleToken] &&
                 [record.processToken isEqualToString:retainedProcessToken];
             if (exactRetainedTask) {
-                self.routingComponent.retainedBackgroundTasks[bundleIdentifier] = retained;
+                [self.routingComponent setRetainedBackgroundTask:retained forBundleIdentifier:bundleIdentifier];
             } else {
-                [self.routingComponent.retainedBackgroundTasks removeObjectForKey:
-                    bundleIdentifier];
+                [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
             }
         } else {
-            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:
-                bundleIdentifier];
+            [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
         }
         NSError *removeError = nil;
         [self.routingComponent.sessionRegistry removeRecord:record error:&removeError];

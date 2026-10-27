@@ -146,7 +146,7 @@
     id<MFHostedSceneSession> activeSession =
         self.context.coordinator.activeSession ?:
         self.context.workspaceFullRetainedSession ?:
-        self.routingComponent.retainedBackgroundTasks[self.context.bundleIdentifier];
+        [self.routingComponent retainedBackgroundTaskForBundleIdentifier:self.context.bundleIdentifier];
     id expectedHandle =
         [activeSession respondsToSelector:@selector(sceneHandleObject)] ?
             activeSession.sceneHandleObject : nil;

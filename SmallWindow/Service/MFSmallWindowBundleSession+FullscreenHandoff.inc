@@ -411,8 +411,7 @@ static BOOL MFHostedSceneClientHidesStatusBar(id<MFHostedSceneSession> session) 
                 [preservedSession.bundleIdentifier isEqualToString:
                     self.context.bundleIdentifier];
             if (sameSessionRetained) {
-                self.routingComponent.retainedBackgroundTasks[
-                    preservedSession.bundleIdentifier] = preservedSession;
+                [self.routingComponent setRetainedBackgroundTask:preservedSession forBundleIdentifier:preservedSession.bundleIdentifier];
             }
             self.context.workspaceFullRetainedSession =
                 sameSessionRetained ? preservedSession : nil;
@@ -493,8 +492,7 @@ static BOOL MFHostedSceneClientHidesStatusBar(id<MFHostedSceneSession> session) 
                 [preservedSession.bundleIdentifier isEqualToString:
                     self.context.bundleIdentifier];
             if (sameSessionRetained) {
-                self.routingComponent.retainedBackgroundTasks[
-                    preservedSession.bundleIdentifier] = preservedSession;
+                [self.routingComponent setRetainedBackgroundTask:preservedSession forBundleIdentifier:preservedSession.bundleIdentifier];
             }
             self.context.workspaceFullRetainedSession = nil;
             self.context.activeWorkspaceHandoff = nil;

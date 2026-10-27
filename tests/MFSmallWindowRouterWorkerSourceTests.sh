@@ -68,7 +68,10 @@ grep -Fq 'pendingLauncherInteractionEvents' "$AH" || fail 'the admission control
 if grep -Eq '@property[^;]*retainedBackgroundTasks|_retainedBackgroundTasks|self\.retainedBackgroundTasks' "$WH" "$WM"; then
     fail 'Worker still owns retained background-task storage; Router is the root indexed owner'
 fi
-grep -Fq 'retainedBackgroundTasks' "$RH" || fail 'Router does not declare retained background-task storage'
+# The Router owns the retained tasks behind commands (the Router command interface, second step, 2026-10-27).
+grep -Fq 'retainedBackgroundTaskForBundleIdentifier:' "$RH" || fail 'Router does not answer the retained background-task commands'
+if grep -Fq 'retainedBackgroundTasks;' "$RH"; then fail 'Router exposes the retained background-task dictionary again'; fi
+if grep -Eq '\.retainedBackgroundTasks\b' "$SERVICE" "$ROOT"/SmallWindow/Service/*.inc; then fail 'a slice reaches the retained background-task dictionary instead of the Router commands'; fi
 # The witness lives on the lock-state recovery controller (audit D19 follow-up).
 LRH="$ROOT/SmallWindow/Service/MFSmallWindowLockRecoveryController.h"
 grep -Fq 'MFSmallWindowWorker *witnessWorker' "$LRH" || \

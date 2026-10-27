@@ -34,6 +34,13 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
     return [workers isKindOfClass:NSMutableDictionary.class] ? workers : nil;
 }
 
+// The retained background tasks (the Router command interface, second step,
+// 2026-10-27): the commands run over the stub's own `retainedBackgroundTasks`.
+static inline NSMutableDictionary *MFRouterStubRetained(id object) {
+    id tasks = MFRouterStubValue(object, @"retainedBackgroundTasks");
+    return [tasks isKindOfClass:NSMutableDictionary.class] ? tasks : nil;
+}
+
 #define MF_ROUTER_STATE_STUB(ClassName) \
 @interface ClassName (MFRouterStateStub) \
 - (ClassName *)rootService; \
@@ -52,6 +59,12 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
 - (BOOL)detachWorkerForBundleIdentifier:(NSString *)bundleIdentifier; \
 - (BOOL)registerWorker:(id)worker; \
 - (id)workerForBundleIdentifier:(NSString *)bundleIdentifier; \
+- (id)retainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier; \
+- (void)setRetainedBackgroundTask:(id)task forBundleIdentifier:(NSString *)bundleIdentifier; \
+- (void)removeRetainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier; \
+- (void)removeRetainedBackgroundTasksForBundleIdentifiers:(NSArray<NSString *> *)bundleIdentifiers; \
+- (void)enumerateRetainedBackgroundTasksUsingBlock:(void (NS_NOESCAPE ^)(NSString *bundleIdentifier, id task, BOOL *stop))block; \
+- (NSUInteger)retainedBackgroundTaskCount; \
 @end \
 @implementation ClassName (MFRouterStateStub) \
 - (ClassName *)rootService { return [self routingComponent]; } \
@@ -99,4 +112,10 @@ static inline NSMutableDictionary *MFRouterStubWorkers(id object) {
 - (id)workerForBundleIdentifier:(NSString *)bundleIdentifier { \
     return MFRouterStubValue([self bundleSessionForBundleIdentifier:bundleIdentifier], @"workerComponent"); \
 } \
+- (id)retainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier { return MFRouterStubRetained(self)[bundleIdentifier]; } \
+- (void)setRetainedBackgroundTask:(id)task forBundleIdentifier:(NSString *)bundleIdentifier { MFRouterStubRetained(self)[bundleIdentifier] = task; } \
+- (void)removeRetainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier { [MFRouterStubRetained(self) removeObjectForKey:bundleIdentifier]; } \
+- (void)removeRetainedBackgroundTasksForBundleIdentifiers:(NSArray<NSString *> *)bundleIdentifiers { [MFRouterStubRetained(self) removeObjectsForKeys:bundleIdentifiers]; } \
+- (void)enumerateRetainedBackgroundTasksUsingBlock:(void (NS_NOESCAPE ^)(NSString *bundleIdentifier, id task, BOOL *stop))block { [MFRouterStubRetained(self) enumerateKeysAndObjectsUsingBlock:block]; } \
+- (NSUInteger)retainedBackgroundTaskCount { return MFRouterStubRetained(self).count; } \
 @end

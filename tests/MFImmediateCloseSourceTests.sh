@@ -156,7 +156,7 @@ if grep -Fq 'pollKeepAliveCloseForSession:' "$MF_SERVICE"; then
 fi
 for required in \
     '@"closed-system-background-failed-after-visual-detach"' \
-    '[root.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier]' \
+    '[root.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier]' \
     '@"visualShellDetachedSynchronously": @YES' \
     '@"applicationTaskRetentionClaimed": @NO' \
     '@"retainedProvenancePublished": @NO'; do

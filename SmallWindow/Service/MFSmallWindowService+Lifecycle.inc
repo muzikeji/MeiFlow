@@ -427,9 +427,8 @@
         frontmostState ==
             MFFrontmostApplicationResolutionStateApplication &&
         frontmostBundleIdentifier.length > 0 &&
-        self.routingComponent.retainedBackgroundTasks[frontmostBundleIdentifier] != nil) {
-        [self.routingComponent.retainedBackgroundTasks removeObjectForKey:
-            frontmostBundleIdentifier];
+        [self.routingComponent retainedBackgroundTaskForBundleIdentifier:frontmostBundleIdentifier] != nil) {
+        [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:frontmostBundleIdentifier];
         NSLog(@"[MeiFlow] small-window retained-task stage=invalidated reason=external-front-display bundle=%@",
               frontmostBundleIdentifier);
     }
@@ -491,7 +490,7 @@
 - (void)handleSceneHandle:(id)sceneHandle didDestroySceneAtRoot:(id)scene {
     NSMutableArray<NSString *> *destroyedRetainedBundles =
         [NSMutableArray array];
-    [self.routingComponent.retainedBackgroundTasks enumerateKeysAndObjectsUsingBlock:^(
+    [self.routingComponent enumerateRetainedBackgroundTasksUsingBlock:^(
         NSString *bundleIdentifier,
         id<MFHostedSceneSession> retainedSession,
         __unused BOOL *stop
@@ -507,7 +506,7 @@
             [destroyedRetainedBundles addObject:bundleIdentifier];
         }
     }];
-    [self.routingComponent.retainedBackgroundTasks removeObjectsForKeys:
+    [self.routingComponent removeRetainedBackgroundTasksForBundleIdentifiers:
         destroyedRetainedBundles];
     for (MFSmallWindowService *worker in
             [self.routingComponent.bundleSessionsSnapshot copy]) {
@@ -523,8 +522,8 @@
         isKindOfClass:NSString.class] ? observation[@"stage"] : @"";
     if (!self.admissionController.transitionInFlight && routeTarget.length > 0 &&
         [routeStage isEqualToString:@"will-handle"] &&
-        self.routingComponent.retainedBackgroundTasks[routeTarget] != nil) {
-        [self.routingComponent.retainedBackgroundTasks removeObjectForKey:routeTarget];
+        [self.routingComponent retainedBackgroundTaskForBundleIdentifier:routeTarget] != nil) {
+        [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:routeTarget];
         NSLog(@"[MeiFlow] small-window retained-task stage=invalidated reason=external-workspace-route bundle=%@",
               routeTarget);
     }

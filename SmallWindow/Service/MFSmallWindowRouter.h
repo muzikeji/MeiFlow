@@ -62,8 +62,6 @@ NS_ASSUME_NONNULL_BEGIN
     NSMutableDictionary<NSString *, MFSmallWindowWorker *> *workersByBundle;
 @property (nonatomic, strong, readonly)
     MFSmallWindowSessionRegistry *sessionRegistry;
-@property (nonatomic, strong, readonly)
-    NSMutableDictionary<NSString *, id> *retainedBackgroundTasks;
 @property (nonatomic, assign) BOOL rootActiveSessionIndexPersistScheduled;
 @property (nonatomic, assign) NSUInteger rootActiveSessionIndexPersistGeneration;
 @property (nonatomic, assign) unsigned long long keyboardExternalizationGeneration;
@@ -101,6 +99,18 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)registerWorker:(MFSmallWindowWorker *)worker;
 - (BOOL)unregisterWorker:(MFSmallWindowWorker *)worker;
 - (void)invalidateAllWorkersForReason:(NSString *)reason;
+
+/// The retained background tasks, one per bundle (the application task a
+/// closed window keeps alive). The Router command interface, second step
+/// (2026-10-27): the dictionary is the Router's own; these commands keep its
+/// exact semantics -- a nil task removes the entry, as the subscript did.
+- (nullable id)retainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier;
+- (void)setRetainedBackgroundTask:(nullable id)task forBundleIdentifier:(NSString *)bundleIdentifier;
+- (void)removeRetainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier;
+- (void)removeRetainedBackgroundTasksForBundleIdentifiers:(NSArray<NSString *> *)bundleIdentifiers;
+- (void)enumerateRetainedBackgroundTasksUsingBlock:
+    (void (NS_NOESCAPE ^)(NSString *bundleIdentifier, id task, BOOL *stop))block;
+- (NSUInteger)retainedBackgroundTaskCount;
 - (NSDictionary<NSString *, id> *)diagnosticSnapshot;
 
 @end

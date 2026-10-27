@@ -132,7 +132,7 @@
         MFApplicationSceneLifecycleSnapshot(targetScene) ?: @{};
     MFSmallWindowService *root = self.rootService;
     id<MFHostedSceneSession> retainedSession =
-        root.routingComponent.retainedBackgroundTasks[bundleIdentifier];
+        [root.routingComponent retainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
     id retainedScene = [retainedSession respondsToSelector:
         @selector(sceneObject)] ? retainedSession.sceneObject : nil;
     id retainedHandle = [retainedSession respondsToSelector:
@@ -1182,9 +1182,8 @@
                                 atDate:[NSDate date]];
         [[MFSceneTaskLifecycleBridge sharedBridge]
             beginProtectingSession:callbackCoordinator.activeSession];
-        [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
-        [self.router.routingComponent.retainedBackgroundTasks removeObjectForKey:
-            bundleIdentifier];
+        [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
+        [self.router.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
         [self recordReportEvent:@"host-staged-waiting-first-layer"
                         details:@{
             @"hostClass": NSStringFromClass(hostView.class),

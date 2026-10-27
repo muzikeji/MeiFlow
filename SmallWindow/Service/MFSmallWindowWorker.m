@@ -157,7 +157,7 @@ MF_LIVE_OBJECTS_TRACK(MFSmallWindowWorker)
         @"hasCoordinator": @(self.context.coordinator != nil),
         @"hasPresenter": @(self.context.presenter != nil),
         @"routerRetainedBackgroundTaskCount":
-            @(self.router.retainedBackgroundTasks.count)
+            @(self.router.retainedBackgroundTaskCount)
     };
 }
 

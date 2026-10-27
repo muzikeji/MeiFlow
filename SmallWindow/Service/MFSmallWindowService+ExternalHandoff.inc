@@ -740,9 +740,9 @@
                 MFSmallWindowObjectToken(expectedHandle)] &&
             [preservedProcessToken isEqualToString:expectedProcessToken];
         if (exactTaskRetained) {
-            self.routingComponent.retainedBackgroundTasks[bundleIdentifier] = preservedSession;
+            [self.routingComponent setRetainedBackgroundTask:preservedSession forBundleIdentifier:bundleIdentifier];
         } else {
-            [self.routingComponent.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+            [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
         }
 
         context.coordinator = nil;
