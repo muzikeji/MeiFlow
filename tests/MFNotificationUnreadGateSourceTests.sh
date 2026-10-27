@@ -15,9 +15,7 @@ register = body.index('MFNotificationConversationReferenceResolve(')
 queue = body.index('[self.unreadQueue enqueueBundle:')
 assert gate < register < queue, 'the client-generation gate runs before the challenge and the queue'
 assert 'skipped=no-client-generation' in body[gate:register] and 'return;' in body[gate:register]
-transport = (r / 'QuickReply/Shared/MFPlatformQuickReplyTransport.m').read_text()
-start = transport.index('+ (BOOL)hasLiveClientGenerationForBundleIdentifier:')
-predicate = transport[start:transport.index('\n}\n', start)]
-assert 'MFPlatformIsUUID(state.generation)' in predicate and 'NSThread.isMainThread' in predicate
+# The generation predicate (a UUID generation, answered on the main thread only)
+# is behavior-tested in MFQuickReplyTransportBoundaryTests (2026-10-27).
 print('PASS notification unread gate: no client generation, no challenge or queued lookup; connected Apps unchanged')
 PY

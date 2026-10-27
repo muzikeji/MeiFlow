@@ -10,7 +10,6 @@ MF_RUNTIME_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime+P
 MF_QQ_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Private.h"
 MF_HOOK="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyHookCoordinator.m"
 MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
 MF_COORDINATOR="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockCoordinator.m"
 MF_UNREAD="$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyUnreadPipeline.inc"
 MF_LIVE_SLICE=$(mktemp /private/tmp/mf-qq-live-slice.XXXXXX)
@@ -38,10 +37,8 @@ reject "$MF_RUNTIME" '[[MFQQAccountScopeMetadataProbe sharedProbe] start]' \
 reject "$MF_RUNTIME" '[[MFDouyinAccountScopeMetadataProbe sharedProbe] start]' \
     'Douyin account metadata scan still starts'
 
-require "$MF_TRANSPORT" 'MFPlatformQuickReplyLiveDisplayMessageID = 105' \
-    'live display transport message is missing'
-require "$MF_TRANSPORT" '@"publish-live-display-v2"' \
-    'live display operation is missing'
+# The live display goes out as message 105 with op publish-live-display-v2:
+# MFPlatformClientContractTests (publish), 2026-10-27.
 require "$MF_COORDINATOR" 'MFQuickReplyLiveDisplayChannelIdentifier' \
     'Dock does not recognize the live channel'
 require "$MF_COORDINATOR" 'preferenceActionsAvailable:preferenceActionsAvailable' \

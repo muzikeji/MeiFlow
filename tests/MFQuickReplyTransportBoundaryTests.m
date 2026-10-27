@@ -1067,6 +1067,285 @@ static void MFAssertWeChatLiveNotificationRecoveryBoundary(void) {
              @"a later revision revived the expired WeChat lookup");
 }
 
+static CFDataRef MFPlatformReplyForRequestAtEndpoint(
+    SInt32 messageID,
+    NSDictionary<NSString *, id> *request,
+    MFQuickReplyPlatform platform,
+    NSException **exceptionOut
+) {
+    NSData *wire = [NSPropertyListSerialization
+        dataWithPropertyList:request format:NSPropertyListBinaryFormat_v1_0
+                     options:0 error:NULL];
+    MFAssert(wire.length > 0, @"endpoint request must serialize");
+    if (exceptionOut != NULL) *exceptionOut = nil;
+    @try {
+        return [MFPlatformQuickReplyTransport handleSpringBoardMessageID:messageID
+            data:(__bridge CFDataRef)wire expectedPlatform:platform];
+    } @catch (NSException *exception) {
+        if (exceptionOut != NULL) *exceptionOut = exception;
+        return NULL;
+    }
+}
+
+static NSDictionary *MFQQLiveItem(NSString *recordID, BOOL hasUnread, NSUInteger ordinal) {
+    NSMutableData *pseudonym = [NSMutableData dataWithLength:32];
+    memset(pseudonym.mutableBytes, 0x10 + (int)ordinal, pseudonym.length);
+    return @{
+        @"clientRecordID": recordID,
+        @"stableSessionPseudonym": pseudonym,
+        @"ordinal": @(ordinal),
+        @"avatarData": [NSData data],
+        @"nickname": @"contract",
+        @"selected": @NO,
+        @"hasUnread": @(hasUnread),
+        @"activationAvailable": @YES
+    };
+}
+
+// The server contract the source guards used to pin as text (2026-10-27): the
+// exact hello schema and bounded strings, the callback-bound bundle, a
+// same-session hello that keeps pending work, the single-flight gate, the
+// activation clearing its target's unread, all-or-none unread deltas that
+// republish only on change, ambiguous answers failing closed, not-ready and
+// not-yet-published answers waiting for the next revision, and the
+// main-thread-only client generation.
+static void MFAssertQQServerContractBoundary(void) {
+    NSString *generation = NSUUID.UUID.UUIDString;
+    NSString *clientNonce = NSUUID.UUID.UUIDString;
+    NSException *exception = nil;
+    NSMutableDictionary *extra = [MFQQHelloRequest(generation, clientNonce) mutableCopy];
+    extra[@"appVersion"] = @"8.9.0";
+    MFAssert(MFPlatformQQReplyForRequest(100, extra, &exception) == NULL && exception == nil,
+             @"a hello with a key outside the seven-key schema must be rejected");
+    NSMutableDictionary *missing = [MFQQHelloRequest(generation, clientNonce) mutableCopy];
+    [missing removeObjectForKey:@"processName"];
+    MFAssert(MFPlatformQQReplyForRequest(100, missing, &exception) == NULL && exception == nil,
+             @"a hello missing a schema key must be rejected");
+    NSMutableDictionary *longPlatform = [MFQQHelloRequest(generation, clientNonce) mutableCopy];
+    longPlatform[@"platform"] = [@"" stringByPaddingToLength:40 withString:@"q" startingAtIndex:0];
+    MFAssert(MFPlatformQQReplyForRequest(100, longPlatform, &exception) == NULL && exception == nil,
+             @"an over-long protocol string must be rejected before any comparison");
+    CFDataRef crossed = MFPlatformReplyForRequestAtEndpoint(
+        100, MFQQHelloRequest(generation, clientNonce), MFQuickReplyPlatformDouyin, &exception);
+    MFAssert(crossed == NULL && exception == nil &&
+                 ![MFPlatformQuickReplyTransport hasLiveClientGenerationForBundleIdentifier:@"com.ss.iphone.ugc.Aweme"],
+             @"server state is selected by the callback-bound bundle, never by the request's bundle");
+
+    NSDictionary *helloReply = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(100, MFQQHelloRequest(generation, clientNonce), &exception));
+    NSString *serverNonce = helloReply[@"serverNonce"];
+    MFAssert([helloReply[@"status"] isEqualToString:@"ok"] && serverNonce.length == 36,
+             @"the contract scenario needs an established QQ session");
+    __block BOOL offMain = YES;
+    dispatch_semaphore_t answered = dispatch_semaphore_create(0);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+        offMain = [MFPlatformQuickReplyTransport hasLiveClientGenerationForBundleIdentifier:@"com.tencent.mqq"];
+        dispatch_semaphore_signal(answered);
+    });
+    dispatch_semaphore_wait(answered, DISPATCH_TIME_FOREVER);
+    MFAssert(!offMain && [MFPlatformQuickReplyTransport hasLiveClientGenerationForBundleIdentifier:@"com.tencent.mqq"],
+             @"the client generation is answered on the main thread only");
+
+    NSDictionary *auth = @{
+        @"protocolVersion": @1, @"platform": @"qq", @"bundleIdentifier": @"com.tencent.mqq",
+        @"processGeneration": generation, @"clientNonce": clientNonce, @"serverNonce": serverNonce
+    };
+    NSString *keyID = NSUUID.UUID.UUIDString;
+    NSString *recordID = NSUUID.UUID.UUIDString;
+    NSMutableDictionary *publish = [auth mutableCopy];
+    publish[@"op"] = @"publish-live-display-v2";
+    publish[@"pseudonymKeyID"] = keyID;
+    publish[@"revision"] = @1;
+    publish[@"rebindComplete"] = @YES;
+    publish[@"items"] = @[MFQQLiveItem(recordID, YES, 0)];
+    NSDictionary *published = MFDecodePlatformReply(MFPlatformQQReplyForRequest(105, publish, &exception));
+    NSString *handle = published[@"mappings"][0][@"opaqueHandle"];
+    MFAssert([published[@"status"] isEqualToString:@"ok"] && handle.length == 36,
+             @"the contract scenario needs one actionable live item");
+
+    __block BOOL firstCompleted = NO, firstSuccess = NO;
+    NSString *first = [MFPlatformQuickReplyTransport
+        enqueueActivationForBundleIdentifier:@"com.tencent.mqq" opaqueHandle:handle timeToLive:4.0
+        completion:^(__unused NSString *identifier, __unused BOOL acknowledged, BOOL success, __unused NSString *reason) {
+            firstCompleted = YES; firstSuccess = success;
+        }];
+    MFAssert(first.length == 36, @"an actionable handle enqueues an activation");
+    MFAssert([MFPlatformQuickReplyTransport
+                 enqueueActivationForBundleIdentifier:@"com.tencent.mqq" opaqueHandle:handle timeToLive:4.0
+                 completion:^(__unused NSString *identifier, __unused BOOL acknowledged,
+                              __unused BOOL success, __unused NSString *reason) {}] == nil,
+             @"a second activation while one is pending is refused (single flight)");
+    NSDictionary *duplicate = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(100, MFQQHelloRequest(generation, clientNonce), &exception));
+    NSMutableDictionary *fetch = [auth mutableCopy];
+    fetch[@"op"] = @"fetch";
+    NSDictionary *command = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert([duplicate[@"serverNonce"] isEqualToString:serverNonce] && !firstCompleted &&
+                 [command[@"hasCommand"] boolValue] && [command[@"requestID"] isEqualToString:first],
+             @"a same-session hello returns before any replacement would clear pending work");
+    NSMutableDictionary *ack = [auth mutableCopy];
+    ack[@"op"] = @"ack"; ack[@"requestID"] = first; ack[@"success"] = @YES; ack[@"reasonCode"] = @"completed";
+    NSDictionary *ackReply = MFDecodePlatformReply(MFPlatformQQReplyForRequest(103, ack, &exception));
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+    NSDictionary *snapshot = [MFPlatformQuickReplyTransport latestSpringBoardSnapshotForBundleIdentifier:@"com.tencent.mqq"];
+    MFAssert([ackReply[@"status"] isEqualToString:@"ok"] && firstCompleted && firstSuccess &&
+                 ![snapshot[@"items"][0][@"hasUnread"] boolValue],
+             @"a successful activation clears its target's unread");
+
+    __block NSUInteger posts = 0;
+    id observer = [NSNotificationCenter.defaultCenter
+        addObserverForName:MFPlatformQuickReplySnapshotDidChangeNotification
+                    object:MFPlatformQuickReplyTransport.class queue:nil
+                usingBlock:^(__unused NSNotification *note) { posts += 1; }];
+    NSMutableDictionary *unread = [auth mutableCopy];
+    unread[@"op"] = @"unread-update";
+    unread[@"changes"] = @[@{@"opaqueHandle": handle, @"hasUnread": @YES},
+                           @{@"opaqueHandle": NSUUID.UUID.UUIDString, @"hasUnread": @YES, @"extra": @1}];
+    NSDictionary *mixed = MFDecodePlatformReply(MFPlatformQQReplyForRequest(104, unread, &exception));
+    snapshot = [MFPlatformQuickReplyTransport latestSpringBoardSnapshotForBundleIdentifier:@"com.tencent.mqq"];
+    MFAssert([mixed[@"status"] isEqualToString:@"rejected"] && ![snapshot[@"items"][0][@"hasUnread"] boolValue] && posts == 0,
+             @"an unread batch with one malformed change applies nothing (all or none)");
+    unread[@"changes"] = @[@{@"opaqueHandle": handle, @"hasUnread": @YES}];
+    NSDictionary *applied = MFDecodePlatformReply(MFPlatformQQReplyForRequest(104, unread, &exception));
+    snapshot = [MFPlatformQuickReplyTransport latestSpringBoardSnapshotForBundleIdentifier:@"com.tencent.mqq"];
+    MFAssert([applied[@"status"] isEqualToString:@"ok"] && [snapshot[@"items"][0][@"hasUnread"] boolValue] && posts == 1,
+             @"a changed unread state reaches the live snapshot and republishes it once");
+    NSDictionary *same = MFDecodePlatformReply(MFPlatformQQReplyForRequest(104, unread, &exception));
+    MFAssert([same[@"status"] isEqualToString:@"ok"] && posts == 1,
+             @"the same unread state is accepted without republishing the snapshot");
+    [NSNotificationCenter.defaultCenter removeObserver:observer];
+
+    NSMutableData *challengeKey = [NSMutableData dataWithLength:32];
+    NSMutableData *token = [NSMutableData dataWithLength:32];
+    NSString *challenge = [MFPlatformQuickReplyTransport
+        registerNotificationIdentityChallengeForBundleIdentifier:@"com.tencent.mqq"
+        challengeKey:challengeKey candidateTokens:@[token] timeToLive:4.0];
+    __block BOOL ambiguousCompleted = NO, ambiguousSuccess = YES; __block NSString *ambiguousReason = nil;
+    NSString *ambiguousRequest = [MFPlatformQuickReplyTransport
+        enqueueNotificationActivationForBundleIdentifier:@"com.tencent.mqq" challengeIdentifier:challenge timeToLive:4.0
+        completion:^(__unused NSString *identifier, __unused BOOL acknowledged, BOOL success, NSString *reason) {
+            ambiguousCompleted = YES; ambiguousSuccess = success; ambiguousReason = reason;
+        }];
+    MFAssert(ambiguousRequest.length == 36, @"a registered challenge enqueues a lookup");
+    NSMutableDictionary *lookupAck = [auth mutableCopy];
+    lookupAck[@"op"] = @"notification-lookup-ack"; lookupAck[@"requestID"] = ambiguousRequest;
+    lookupAck[@"clientRecordID"] = @""; lookupAck[@"reasonCode"] = @"ambiguous";
+    NSDictionary *ambiguousReply = MFDecodePlatformReply(MFPlatformQQReplyForRequest(108, lookupAck, &exception));
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+    command = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert([ambiguousReply[@"status"] isEqualToString:@"ok"] && ambiguousCompleted && !ambiguousSuccess &&
+                 [ambiguousReason isEqualToString:@"ambiguous"] && ![command[@"hasCommand"] boolValue],
+             @"an ambiguous identity fails closed at once instead of waiting");
+
+    challenge = [MFPlatformQuickReplyTransport
+        registerNotificationIdentityChallengeForBundleIdentifier:@"com.tencent.mqq"
+        challengeKey:challengeKey candidateTokens:@[token] timeToLive:4.0];
+    __block BOOL waitingCompleted = NO;
+    NSString *waiting = [MFPlatformQuickReplyTransport
+        enqueueNotificationActivationForBundleIdentifier:@"com.tencent.mqq" challengeIdentifier:challenge timeToLive:4.0
+        completion:^(__unused NSString *identifier, __unused BOOL acknowledged, __unused BOOL success, __unused NSString *reason) {
+            waitingCompleted = YES;
+        }];
+    MFAssert(waiting.length == 36, @"the waiting scenario needs a lookup");
+    lookupAck[@"requestID"] = waiting; lookupAck[@"reasonCode"] = @"not-ready";
+    NSDictionary *notReady = MFDecodePlatformReply(MFPlatformQQReplyForRequest(108, lookupAck, &exception));
+    command = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert([notReady[@"status"] isEqualToString:@"ok"] && !waitingCompleted && ![command[@"hasCommand"] boolValue],
+             @"a not-ready answer waits for a newer revision like not-found");
+    NSString *lateRecord = NSUUID.UUID.UUIDString;
+    publish[@"revision"] = @2;
+    publish[@"items"] = @[MFQQLiveItem(recordID, YES, 0)];
+    NSDictionary *advanced = MFDecodePlatformReply(MFPlatformQQReplyForRequest(105, publish, &exception));
+    command = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert([advanced[@"notificationLookupReady"] boolValue] && [command[@"requestID"] isEqualToString:waiting],
+             @"a newer revision resumes the waiting lookup");
+    lookupAck[@"clientRecordID"] = lateRecord; lookupAck[@"reasonCode"] = @"matched";
+    NSDictionary *unpublished = MFDecodePlatformReply(MFPlatformQQReplyForRequest(108, lookupAck, &exception));
+    command = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert([unpublished[@"status"] isEqualToString:@"ok"] && !waitingCompleted && ![command[@"hasCommand"] boolValue],
+             @"a match on a record SpringBoard has not received yet waits, it does not fail");
+    publish[@"revision"] = @3;
+    publish[@"items"] = @[MFQQLiveItem(recordID, YES, 0), MFQQLiveItem(lateRecord, NO, 1)];
+    NSDictionary *withRecord = MFDecodePlatformReply(MFPlatformQQReplyForRequest(105, publish, &exception));
+    command = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert([withRecord[@"status"] isEqualToString:@"ok"], @"the revision with the late record must be accepted");
+    MFAssert([withRecord[@"notificationLookupReady"] boolValue] && [command[@"requestID"] isEqualToString:waiting],
+             @"the revision that publishes the record resumes the lookup");
+    NSDictionary *matched = MFDecodePlatformReply(MFPlatformQQReplyForRequest(108, lookupAck, &exception));
+    MFAssert([matched[@"status"] isEqualToString:@"ok"] && [matched[@"nextCommand"] isEqualToString:@"activation"],
+             @"the published record completes the identification and dispatches the activation");
+    MFAssert([MFPlatformQuickReplyTransport cancelPendingRequestForBundleIdentifier:@"com.tencent.mqq" requestIdentifier:waiting],
+             @"the contract scenario leaves no pending command behind");
+}
+
+// The server re-issues a lookup the App answered not-found once a second within
+// the command's lifetime, so a client that re-handshaked and dropped the
+// command still sees it; an expired command is never re-issued.
+static void MFAssertQQLookupReissueBoundary(void) {
+    NSString *generation = NSUUID.UUID.UUIDString;
+    NSString *clientNonce = NSUUID.UUID.UUIDString;
+    NSException *exception = nil;
+    NSDictionary *helloReply = MFDecodePlatformReply(
+        MFPlatformQQReplyForRequest(100, MFQQHelloRequest(generation, clientNonce), &exception));
+    NSString *serverNonce = helloReply[@"serverNonce"];
+    MFAssert(serverNonce.length == 36, @"the re-issue scenario needs a QQ session");
+    NSDictionary *auth = @{
+        @"protocolVersion": @1, @"platform": @"qq", @"bundleIdentifier": @"com.tencent.mqq",
+        @"processGeneration": generation, @"clientNonce": clientNonce, @"serverNonce": serverNonce
+    };
+    NSMutableDictionary *publish = [auth mutableCopy];
+    publish[@"op"] = @"publish-live-display-v2";
+    publish[@"pseudonymKeyID"] = NSUUID.UUID.UUIDString;
+    publish[@"revision"] = @1;
+    publish[@"rebindComplete"] = @YES;
+    publish[@"items"] = @[];
+    MFAssert([MFDecodePlatformReply(MFPlatformQQReplyForRequest(105, publish, &exception))[@"status"] isEqualToString:@"ok"],
+             @"the re-issue scenario needs a confirmed observation");
+    NSMutableData *challengeKey = [NSMutableData dataWithLength:32];
+    NSMutableData *token = [NSMutableData dataWithLength:32];
+    NSMutableDictionary *fetch = [auth mutableCopy];
+    fetch[@"op"] = @"fetch";
+    NSMutableDictionary *notFound = [auth mutableCopy];
+    notFound[@"op"] = @"notification-lookup-ack"; notFound[@"clientRecordID"] = @""; notFound[@"reasonCode"] = @"not-found";
+
+    NSString *challenge = [MFPlatformQuickReplyTransport
+        registerNotificationIdentityChallengeForBundleIdentifier:@"com.tencent.mqq"
+        challengeKey:challengeKey candidateTokens:@[token] timeToLive:6.0];
+    NSString *live = [MFPlatformQuickReplyTransport
+        enqueueNotificationActivationForBundleIdentifier:@"com.tencent.mqq" challengeIdentifier:challenge timeToLive:3.0
+        completion:^(__unused NSString *identifier, __unused BOOL acknowledged, __unused BOOL success, __unused NSString *reason) {}];
+    MFAssert(live.length == 36, @"a long-lived lookup enqueues");
+    NSDictionary *command = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert([command[@"requestID"] isEqualToString:live], @"the lookup is issued");
+    notFound[@"requestID"] = live;
+    MFAssert([MFDecodePlatformReply(MFPlatformQQReplyForRequest(108, notFound, &exception))[@"status"] isEqualToString:@"ok"],
+             @"not-found defers the lookup");
+    command = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert(![command[@"hasCommand"] boolValue], @"a deferred lookup is not fetched again at once");
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.15]];
+    command = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert([command[@"hasCommand"] boolValue] && [command[@"requestID"] isEqualToString:live],
+             @"the same pending lookup is re-issued about a second later");
+    MFAssert([MFPlatformQuickReplyTransport cancelPendingRequestForBundleIdentifier:@"com.tencent.mqq" requestIdentifier:live],
+             @"the re-issue scenario cancels its long-lived lookup");
+
+    challenge = [MFPlatformQuickReplyTransport
+        registerNotificationIdentityChallengeForBundleIdentifier:@"com.tencent.mqq"
+        challengeKey:challengeKey candidateTokens:@[token] timeToLive:6.0];
+    NSString *brief = [MFPlatformQuickReplyTransport
+        enqueueNotificationActivationForBundleIdentifier:@"com.tencent.mqq" challengeIdentifier:challenge timeToLive:0.6
+        completion:^(__unused NSString *identifier, __unused BOOL acknowledged, __unused BOOL success, __unused NSString *reason) {}];
+    MFAssert(brief.length == 36, @"a short-lived lookup enqueues");
+    command = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert([command[@"requestID"] isEqualToString:brief], @"the short-lived lookup is issued");
+    notFound[@"requestID"] = brief;
+    MFAssert([MFDecodePlatformReply(MFPlatformQQReplyForRequest(108, notFound, &exception))[@"status"] isEqualToString:@"ok"],
+             @"not-found defers the short-lived lookup");
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.15]];
+    command = MFDecodePlatformReply(MFPlatformQQReplyForRequest(102, fetch, &exception));
+    MFAssert(![command[@"hasCommand"] boolValue], @"an expired lookup is never re-issued");
+}
+
 int main(void) {
     @autoreleasepool {
         MFAssertQQPlatformTransportRejectsMalformedStrings();
@@ -1074,6 +1353,8 @@ int main(void) {
         MFAssertWeChatPlatformLiveDisplayBoundary();
         MFAssertQQLiveNotificationChallengeBoundary();
         MFAssertWeChatLiveNotificationRecoveryBoundary();
+        MFAssertQQServerContractBoundary();
+        MFAssertQQLookupReissueBoundary();
 
         BOOL typedUnread = NSUUID.UUID.UUIDString.length > 0;
         NSNumber *boxedUnread = @(typedUnread);

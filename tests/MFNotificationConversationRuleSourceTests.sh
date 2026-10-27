@@ -20,11 +20,9 @@ fail() {
 
 # 1. Identification stays exact; answers that can change with the next
 #    inventory revision wait for it instead of failing.
-grep -q '\[reasonCode isEqualToString:@"not-found"\] ||' "$MF_TRANSPORT" &&
-    grep -q '\[reasonCode isEqualToString:@"not-ready"\]) {' "$MF_TRANSPORT" ||
-    fail "a not-ready lookup answer must wait for a newer revision like not-found"
-grep -q 'reason=record-not-published' "$MF_TRANSPORT" ||
-    fail "a match on a record SpringBoard has not received yet must wait, not fail"
+# A not-ready answer waiting like not-found, and a match on a record SpringBoard
+# has not received yet waiting instead of failing, are behavior-tested in
+# MFQuickReplyTransportBoundaryTests (MFAssertQQServerContractBoundary, 2026-10-27).
 if grep -q 'state, YES, NO, @"unknown-session");' "$MF_TRANSPORT"; then
     fail "SpringBoard must not fail an identified conversation as unknown-session"
 fi

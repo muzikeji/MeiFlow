@@ -16,6 +16,8 @@ typedef NSDictionary *(^MFTransportServerBlock)(SInt32 messageID,
                                                 NSDictionary *request);
 // The SpringBoard side. nil means the port did not answer (timeout).
 static MFTransportServerBlock MFTransportServer;
+// The port name the last request went to (the client's own constant).
+static NSString *MFTransportLastPort;
 
 static CFMessagePortRef MFTransportCreateRemote(CFAllocatorRef allocator,
                                                 CFStringRef name) {
@@ -27,7 +29,8 @@ static SInt32 MFTransportSendRequest(CFMessagePortRef remote, SInt32 messageID,
                                      CFDataRef data, CFTimeInterval sendTimeout,
                                      CFTimeInterval receiveTimeout,
                                      CFStringRef replyMode, CFDataRef *reply) {
-    (void)remote; (void)sendTimeout; (void)receiveTimeout; (void)replyMode;
+    (void)sendTimeout; (void)receiveTimeout; (void)replyMode;
+    MFTransportLastPort = (__bridge NSString *)(CFStringRef)remote;
     assert(reply != NULL);
     *reply = NULL;
     id request = [NSPropertyListSerialization

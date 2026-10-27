@@ -34,24 +34,9 @@ if printf '%s\n' "$MF_HANDLER_REGION" | grep -Fq 'dry-run-c2c-match'; then
     fail 'the production handler still contains the E1a dry-run result'
 fi
 
-MF_LIVE_PUBLISH_REGION=$(sed -n \
-    '/static void MFPlatformClientPublishLiveDisplayAttempt(/,/static NSDictionary \*MFPlatformClientAuthenticatedRequest(NSString \*op,/p' \
-    "$MF_TRANSPORT")
-MF_CLIENT_FINISH_REGION=$(sed -n \
-    '/static void MFPlatformClientFinishCommand(/,/static void MFPlatformClientFetchCommand(void) {/p' \
-    "$MF_TRANSPORT")
-MF_CLIENT_FETCH_REGION=$(sed -n \
-    '/static void MFPlatformClientFetchCommand(void) {/,/static void MFPlatformCommandDarwinCallback/p' \
-    "$MF_TRANSPORT")
-for required in notificationLookupReady MFPlatformClientFetchCommand; do
-    printf '%s\n' "$MF_LIVE_PUBLISH_REGION" | grep -Fq -- "$required" ||
-        fail "accepted live publication cannot directly drain a resumed lookup: $required"
-    printf '%s\n' "$MF_CLIENT_FETCH_REGION" | grep -Fq -- "$required" ||
-        fail "lookup ACK cannot directly drain an immediately resumed lookup: $required"
-done
-printf '%s\n' "$MF_CLIENT_FINISH_REGION" |
-    grep -Fq 'MFPlatformClientActiveRequestIdentifier = nil;' ||
-    fail 'the active lookup must clear before direct retry fetch'
+# The client drains a resumed lookup after an accepted publication and after a
+# lookup ACK, clearing its active request first: MFPlatformClientContractTests
+# (publish) and MFPlatformCommandDrainTests (lookup-conversion), 2026-10-27.
 
 for required in notification-lookup-deferred notification-lookup-resumed \
                 notification-lookup-ack notificationLookupReady \

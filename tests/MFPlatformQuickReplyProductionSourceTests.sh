@@ -7,9 +7,8 @@ MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
 MF_PLATFORM_ROOT="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 MF_ADAPTER=$(mktemp /private/tmp/mf-platform-production.XXXXXX)
 MF_SERVICE=$(mktemp /private/tmp/mf-platform-small-window.XXXXXX)
-MF_TRANSPORT_MUTATION=$(mktemp /private/tmp/mf-platform-transport-mutation.XXXXXX)
 MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyHookCoordinator.m"
-trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE" "$MF_TRANSPORT_MUTATION"' EXIT HUP INT TERM
+trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE"' EXIT HUP INT TERM
 # Inspect the runtime and its explicit stateless native-access/catalog owners.
 cat "$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyRuntimeValues.m" \
     "$MF_PROJECT_DIR/QuickReply/App/MFPlatformObservedABIContracts.m" \
@@ -57,248 +56,11 @@ reject() {
 # platform tests. Do not pin the complete Douyin slice to a historical commit;
 # that would reject an authorized behavior change without testing its contract.
 
-assert_exact_platform_hello_server_schema() {
-    file=$1
-    awk '
-        function add(key) {
-            keyCount += 1
-            seen[key] += 1
-        }
-        BEGIN {
-            expected["protocolVersion"] = 1
-            expected["op"] = 1
-            expected["platform"] = 1
-            expected["bundleIdentifier"] = 1
-            expected["processName"] = 1
-            expected["processGeneration"] = 1
-            expected["clientNonce"] = 1
-        }
-        /^static BOOL MFPlatformHelloRequestIsValid\(/ {
-            inFunction = 1
-            foundFunction = 1
-            next
-        }
-        inFunction && /^static BOOL MFPlatformRequestMatchesEndpoint\(/ {
-            foundFunctionEnd = 1
-            exit
-        }
-        inFunction && !inArray &&
-            /NSArray<NSString[[:space:]]*\*>[[:space:]]*\*keys[[:space:]]*=[[:space:]]*@\[/ {
-            inArray = 1
-            foundArrayStart = 1
-            next
-        }
-        inArray {
-            if ($0 ~ /^[[:space:]]*\];[[:space:]]*$/) {
-                inArray = 0
-                foundArrayEnd = 1
-                next
-            }
-            line = $0
-            while (match(line, /@"[^"]+"/)) {
-                token = substr(line, RSTART, RLENGTH)
-                add(substr(token, 3, length(token) - 3))
-                line = substr(line, RSTART + RLENGTH)
-            }
-            next
-        }
-        inFunction && foundArrayEnd &&
-            /MFPlatformDictionaryHasExactlyKeys\(request,[[:space:]]*keys\)/ {
-            usesExactKeys = 1
-        }
-        inFunction &&
-            /MFPlatformReadInteger\(request\[@"protocolVersion"\],[[:space:]]*&protocolVersion\)/ {
-            usesStrictProtocol = 1
-        }
-        END {
-            if (!foundFunction || !foundFunctionEnd || !foundArrayStart ||
-                !foundArrayEnd || !usesExactKeys || !usesStrictProtocol ||
-                keyCount != 7) {
-                exit 1
-            }
-            for (key in expected) {
-                if (seen[key] != 1) exit 1
-            }
-            for (key in seen) {
-                if (!(key in expected)) exit 1
-            }
-        }
-    ' "$file" || {
-        echo 'MFPlatform QuickReply production source test failed: server hello must use the exact seven-key schema and strict protocol type' >&2
-        exit 1
-    }
-}
-
-assert_exact_platform_hello_client_schema() {
-    file=$1
-    awk '
-        function add(key) {
-            keyCount += 1
-            seen[key] += 1
-        }
-        BEGIN {
-            expected["protocolVersion"] = 1
-            expected["op"] = 1
-            expected["platform"] = 1
-            expected["bundleIdentifier"] = 1
-            expected["processName"] = 1
-            expected["processGeneration"] = 1
-            expected["clientNonce"] = 1
-        }
-        /^static BOOL MFPlatformClientHandshake\(void\)/ {
-            inFunction = 1
-            foundFunction = 1
-            next
-        }
-        inFunction && /^static NSTimeInterval MFPlatformClientRetryDelay/ {
-            foundFunctionEnd = 1
-            exit
-        }
-        inFunction && !inDictionary &&
-            /NSDictionary[[:space:]]*\*[[:space:]]*request[[:space:]]*=[[:space:]]*@\{/ {
-            inDictionary = 1
-            foundDictionaryStart = 1
-            next
-        }
-        inDictionary {
-            if ($0 ~ /^[[:space:]]*};[[:space:]]*$/) {
-                inDictionary = 0
-                foundDictionaryEnd = 1
-                next
-            }
-            line = $0
-            while (match(line, /@"[^"]+"[[:space:]]*:/)) {
-                token = substr(line, RSTART, RLENGTH)
-                sub(/^@"/, "", token)
-                sub(/"[[:space:]]*:$/, "", token)
-                add(token)
-                line = substr(line, RSTART + RLENGTH)
-            }
-            next
-        }
-        inFunction && foundDictionaryEnd && /MFPlatformClientSend\(/ {
-            sendsHello = 1
-        }
-        END {
-            if (!foundFunction || !foundFunctionEnd ||
-                !foundDictionaryStart || !foundDictionaryEnd ||
-                !sendsHello || keyCount != 7) {
-                exit 1
-            }
-            for (key in expected) {
-                if (seen[key] != 1) exit 1
-            }
-            for (key in seen) {
-                if (!(key in expected)) exit 1
-            }
-        }
-    ' "$file" || {
-        echo 'MFPlatform QuickReply production source test failed: client hello must use the exact seven-key schema' >&2
-        exit 1
-    }
-}
-
-platform_server_source() {
-    sed -n '/expectedPlatform:(MFQuickReplyPlatform)expectedPlatform {/,/NSString \*operation =/p' "$1"
-}
-
-assert_platform_server_uses_expected_bundle() {
-    source=$(platform_server_source "$1")
-    printf '%s\n' "$source" | grep -Fq \
-        'MFQuickReplyPlatformBundleIdentifier(expectedPlatform)' || {
-        echo 'MFPlatform QuickReply production source test failed: server does not derive the callback-bound bundle' >&2
-        exit 1
-    }
-    printf '%s\n' "$source" | grep -Fq \
-        'MFPlatformServerStates[expectedBundleIdentifier]' || {
-        echo 'MFPlatform QuickReply production source test failed: server state is not selected from the callback-bound bundle' >&2
-        exit 1
-    }
-    if printf '%s\n' "$source" | grep -Fq \
-            'MFPlatformServerStates[request[@"bundleIdentifier"]]'; then
-        echo 'MFPlatform QuickReply production source test failed: request bundle selects server state' >&2
-        exit 1
-    fi
-}
-
-assert_platform_same_session_precedes_clear() {
-    source=$(platform_server_source "$1")
-    printf '%s\n' "$source" | awk '
-        /BOOL sameSession =/ { sawSame = 1 }
-        sawSame && /if \(sameSession\)/ { sawBranch = 1 }
-        sawBranch && /MFPlatformRetainedReply\(/ { sawReturn = 1 }
-        !sawReturn && /state\.pending(RequestIdentifier|OpaqueHandle|Expiration|Completion)[[:space:]]*=/ {
-            prematureClear = 1
-        }
-        sawReturn && /MFPlatformQuickReplyActivationCompletion superseded/ {
-            sawReplacement = 1
-        }
-        END {
-            if (!sawSame || !sawBranch || !sawReturn || prematureClear ||
-                !sawReplacement) exit 1
-        }
-    ' || {
-        echo 'MFPlatform QuickReply production source test failed: same hello session must return before replacement clears state' >&2
-        exit 1
-    }
-}
-
-platform_protocol_gate_source() {
-    file=$1
-    function_name=$2
-    sed -n "/^static BOOL $function_name(/,/^}/p" "$file"
-}
-
-assert_platform_protocol_string_gates() {
-    file=$1
-    helper=$(sed -n \
-        '/^static BOOL MFPlatformProtocolStringMatches(/,/^}/p' "$file")
-    printf '%s\n' "$helper" | grep -Fq \
-        'MFPlatformBoundedString(value, NO, maximumCharacters, maximumBytes)' || {
-        echo 'MFPlatform QuickReply production source test failed: protocol string helper must bound untrusted values' >&2
-        exit 1
-    }
-    printf '%s\n' "$helper" | grep -Fq \
-        '[expected isEqualToString:(NSString *)value]' || {
-        echo 'MFPlatform QuickReply production source test failed: protocol string helper must use the trusted expected value as receiver' >&2
-        exit 1
-    }
-
-    hello=$(platform_protocol_gate_source "$file" \
-        MFPlatformHelloRequestIsValid)
-    endpoint=$(platform_protocol_gate_source "$file" \
-        MFPlatformRequestMatchesEndpoint)
-    authenticated=$(platform_protocol_gate_source "$file" \
-        MFPlatformAuthenticatedRequest)
-    for field in op platform bundleIdentifier processName; do
-        printf '%s\n' "$hello" | grep -Fq \
-            "MFPlatformProtocolStringMatches(request[@\"$field\"]" || {
-            echo "MFPlatform QuickReply production source test failed: hello $field is not bounded before comparison" >&2
-            exit 1
-        }
-    done
-    for field in bundleIdentifier platform; do
-        printf '%s\n' "$endpoint" | grep -Fq \
-            "MFPlatformProtocolStringMatches(request[@\"$field\"]" || {
-            echo "MFPlatform QuickReply production source test failed: endpoint $field is not bounded before comparison" >&2
-            exit 1
-        }
-    done
-    for field in op bundleIdentifier platform processGeneration clientNonce serverNonce; do
-        printf '%s\n' "$authenticated" | grep -Fq \
-            "MFPlatformProtocolStringMatches(request[@\"$field\"]" || {
-            echo "MFPlatform QuickReply production source test failed: authenticated $field is not bounded before comparison" >&2
-            exit 1
-        }
-    done
-    for source in "$hello" "$endpoint" "$authenticated"; do
-        if printf '%s\n' "$source" | grep -Eq \
-            '\[request\[@"(op|platform|bundleIdentifier|processName|processGeneration|clientNonce|serverNonce)"\][[:space:]]*isEqualToString:'; then
-            echo 'MFPlatform QuickReply production source test failed: an untrusted protocol request object is the string comparison receiver' >&2
-            exit 1
-        fi
-    done
-}
+# The transport protocol contract -- the exact hello schema and bounded strings,
+# the callback-bound bundle, a same-session hello keeping pending work, the
+# protocol gates -- is behavior-tested on the real unit since 2026-10-27:
+# MFQuickReplyTransportBoundaryTests (server) and MFPlatformClientContractTests
+# (client). The source pins and their self-mutation check are gone.
 
 # No platform persists conversations in SpringBoard (429): the record Store is
 # gone and SpringBoard start deletes what older builds left behind.
@@ -404,26 +166,14 @@ reject "$MF_TRANSPORT" 'opaqueHandleForNotificationThreadIdentifier' \
     'the Store-backed notification thread lookup is back'
 reject "$MF_TRANSPORT" 'opaqueHandleForNotificationIdentityCandidate' \
     'the Store-backed notification candidate lookup is back'
-require "$MF_TRANSPORT" '@"ambiguous"' \
-    'ambiguous notification identity is not fail-closed'
-require "$MF_TRANSPORT" 'state.pendingRequestIdentifier.length > 0' \
-    'single-flight activation gate is missing'
-require "$MF_TRANSPORT" '@"timed-out"' \
-    'activation timeout terminal state is missing'
-require "$MF_TRANSPORT" 'MFSandboxApplyProfile(profileName.UTF8String' \
-    'platform transport must use the shared libSandy loader'
+reject "$MF_TRANSPORT" 'dlsym(' \
+    'platform transport must use the shared libSandy loader, never a loader of its own'
 require "$MF_PROJECT_DIR/Runtime/MFSandboxProfile.h" '"libSandy_applyProfile"' \
     'shared libSandy loader must use the device-proven libSandy symbol'
 if grep -Fq '"SandyApplyProfile"' "$MF_TRANSPORT" "$MF_PROJECT_DIR/Runtime/MFSandboxProfile.h"; then
     echo 'MFPlatform QuickReply production source test failed: 78 nonexistent libSandy symbol returned' >&2
     exit 1
 fi
-require "$MF_TRANSPORT" 'MFPlatformQuickReplyMaximumClientAttempts = 4' \
-    'startup profile/hello retry must remain bounded'
-require "$MF_TRANSPORT" 'MFPlatformClientPrepareHandshakeAttempt(attempt + 1)' \
-    'hello must retry after a startup profile race'
-require "$MF_TRANSPORT" 'items, pseudonymKeyID, revision, inventoryAvailable, completion, attempt + 1);' \
-    'publish must retry rather than permanently drop the first inventory'
 for obsolete in \
     MFPlatformQQVersion \
     MFPlatformQQBuild \
@@ -438,38 +188,12 @@ for obsolete in \
         exit 1
     fi
 done
-require "$MF_TRANSPORT" 'MFQuickReplyCurrentProcessMatchesPlatform' \
-    'platform transport must gate the current process through shared identity'
-require "$MF_TRANSPORT" 'processName' \
-    'versionless hello must preserve exact process identity'
-require "$MF_TRANSPORT" 'MFPlatformQuickReplyQQPortName' \
-    'QQ endpoint must have a dedicated port'
-require "$MF_TRANSPORT" 'MFPlatformQuickReplyDouyinPortName' \
-    'Douyin endpoint must have a dedicated port'
-require "$MF_TRANSPORT" 'MFPlatformQuickReplyPortNameForPlatform' \
-    'client/server port mapping must derive from central platform identity'
 require "$MF_TRANSPORT" 'MFPlatformQuickReplyProfileNameForPlatform' \
     'client profile mapping must derive from central platform identity'
-require "$MF_TRANSPORT" 'MFPlatformQuickReplyServerCallback' \
-    'platform endpoints must own their local callbacks'
-require "$MF_TRANSPORT" 'expectedBundleIdentifier' \
-    'server state must be selected from callback-bound bundle identity'
 reject "$MF_TRANSPORT" 'CFSTR("com.xcode.meiflow.quickreply.ipc")' \
     'platform transport still uses the WeChat shared endpoint'
 reject "$MF_TRANSPORT" '[request[@"protocolVersion"] integerValue]' \
     'platform protocol admission remains coercive'
-assert_exact_platform_hello_server_schema "$MF_TRANSPORT"
-assert_exact_platform_hello_client_schema "$MF_TRANSPORT"
-assert_platform_server_uses_expected_bundle "$MF_TRANSPORT"
-assert_platform_same_session_precedes_clear "$MF_TRANSPORT"
-assert_platform_protocol_string_gates "$MF_TRANSPORT"
-sed 's|MFPlatformProtocolStringMatches(request\[@"op"\], operation, 32, 64)|[request[@"op"] isEqualToString:operation]|' \
-    "$MF_TRANSPORT" > "$MF_TRANSPORT_MUTATION"
-if (assert_platform_protocol_string_gates "$MF_TRANSPORT_MUTATION") \
-    >/dev/null 2>&1; then
-    echo 'MFPlatform QuickReply production source test failed: protocol comparison mutation did not fail the source guard' >&2
-    exit 1
-fi
 
 require "$MF_ADAPTER" 'MFObservedDouyinSelectOffset = 524069020' \
     'Douyin connector is not pinned to the observed ABI'

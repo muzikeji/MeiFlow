@@ -7,7 +7,6 @@ MF_CONTROL="$MF_PROJECT_DIR/control"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_PREFS_MAKEFILE="$MF_PROJECT_DIR/prefs/Makefile"
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
 MF_LIVE="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m"
 MF_PREFERENCES="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyPseudonymPreferences.m"
 MF_ACTIVATION="$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyActivationPipeline.inc"
@@ -38,8 +37,8 @@ done
 require "$MF_PREFS_MAKEFILE" \
     '../QuickReply/Shared/MFQuickReplyPseudonymPreferences.m' \
     'Preferences bundle cannot clear QQ v2 blacklist'
-require "$MF_TRANSPORT" '@"publish-live-display-v2"' \
-    'QQ live protocol is not v2'
+# The live display goes out as message 105 with op publish-live-display-v2:
+# MFPlatformClientContractTests (publish), 2026-10-27.
 require "$MF_LIVE" '@"stableSessionPseudonym"' \
     'live snapshot omits the preference join key'
 require "$MF_RUNTIME" '@"stableSessionPseudonym": session.stableSessionPseudonym' \

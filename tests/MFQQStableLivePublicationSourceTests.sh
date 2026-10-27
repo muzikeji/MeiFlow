@@ -9,7 +9,6 @@ MF_RUNTIME_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime+P
 # Audit D6, second step: the QQ state is declared in the QQ adapter's private header.
 MF_QQ_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Private.h"
 MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
 MF_LIVE_STATE="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m"
 MF_PUBLISH=$(mktemp /private/tmp/mf-qq-stable-publish.XXXXXX)
 trap 'rm -f "$MF_PUBLISH"' EXIT HUP INT TERM
@@ -47,8 +46,8 @@ require "$MF_PUBLISH" 'pseudonymKeyID:pseudonymKeyID' \
 if grep -Eq '@"(peerUID|peerUIN|identity)"' "$MF_PUBLISH"; then
     fail 'raw session/display identity entered the QQ live wire item'
 fi
-require "$MF_TRANSPORT" '@"publish-live-display-v2"' \
-    'transport did not advance to the exact v2 live operation'
+# The live display goes out as message 105 with op publish-live-display-v2:
+# MFPlatformClientContractTests (publish), 2026-10-27.
 if grep -Fq 'MFQuickReplySpringBoardStore' "$MF_LIVE_STATE"; then
     fail 'live state imported the legacy raw/snapshot Store'
 fi

@@ -6,8 +6,6 @@ MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
 MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
-MF_TRANSPORT_HEADER="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.h"
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 # Audit D6: the runtime's state is declared in its private header.
 MF_RUNTIME_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime+Private.h"
@@ -43,12 +41,9 @@ require "$MF_NOTIFICATION_LOOKUP" 'registerNotificationIdentityChallengeForBundl
     'QQ/WeChat notification admission does not register a short-lived challenge'
 require "$MF_SERVICE" 'enqueueNotificationActivationForBundleIdentifier:' \
     'post-surface routing does not resolve the current generation challenge'
-require "$MF_TRANSPORT_HEADER" 'clientRecordID' \
-    'current-generation notification resolution has no client record contract'
-require "$MF_TRANSPORT" '@"notification-lookup"' \
-    'transport has no authenticated notification lookup command phase'
-require "$MF_TRANSPORT" 'currentOpaqueHandleForClientRecordID:' \
-    'lookup response is not rebound through the current live-state mapping'
+# The notification-lookup command phase, its client record contract and the
+# rebinding through the live mapping are behavior-tested on the real unit
+# (MFPlatformClientContractTests, MFQuickReplyTransportBoundaryTests, 2026-10-27).
 require "$MF_RUNTIME_PRIVATE" 'notificationIdentityCandidates' \
     'QQ does not expose current process-local identity candidates to its resolver'
 require "$MF_QQ_INVENTORY" '@"identityCandidates"' \

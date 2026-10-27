@@ -10,10 +10,8 @@ fail() { echo "$1" >&2; exit 1; }
 contains() { grep -Fq -- "$1" "$T" || fail "missing: $2"; }
 contains 'static NSTimeInterval const MFPlatformNotificationLookupReissueInterval = 1.0;' 'one-second re-issue interval'
 contains 'static NSUInteger const MFPlatformNotificationLookupMaximumReissues = 8;' 'bounded number of re-issues'
-contains 'if (attempt >= MFPlatformNotificationLookupMaximumReissues) return;' 're-issues stop at the bound'
-contains '![state.pendingRequestIdentifier isEqualToString:requestIdentifier] ||' 'only the same pending request is re-issued'
-contains '[state.pendingExpiration timeIntervalSinceNow] <= 0.0) {' 'an expired command is never re-issued'
-contains 'state.pendingNotificationLookupAwaitingRevision = NO;' 'a deferred lookup is released from waiting for a revision'
-contains 'MFPlatformScheduleNotificationLookupReissue(state, requestID, 0);' 'the re-issue loop starts with the enqueue'
-contains 'event=notification-lookup-reissued platform=%@ attempt=%lu wasAwaitingRevision=%d remainingMs=%.0f' 're-issues are logged without identity'
-echo "PASS notification lookup re-issue: pending lookups are re-issued every second within their lifetime, releasing the wait for an inventory revision"
+# The re-issue itself -- the same request about a second later, released from
+# waiting for a revision, never after expiry -- is behavior-tested in
+# MFQuickReplyTransportBoundaryTests (MFAssertQQLookupReissueBoundary, 2026-10-27);
+# only the two constants stay pinned here.
+echo "PASS notification lookup re-issue: the interval and the bound are the documented constants"

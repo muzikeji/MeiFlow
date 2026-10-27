@@ -70,27 +70,9 @@ for required in \
         fail "SpringBoard exact envelope consumer is missing: $required"
 done
 
-MF_CLIENT_FINISH_REGION=$(sed -n \
-    '/static void MFPlatformClientFinishCommand(/,/static void MFPlatformClientFetchCommand(void) {/p' \
-    "$MF_TRANSPORT")
-MF_CLIENT_FETCH_REGION=$(sed -n \
-    '/static void MFPlatformClientFetchCommand(void) {/,/static void MFPlatformCommandDarwinCallback/p' \
-    "$MF_TRANSPORT")
-for required in nextCommand MFPlatformCommandKindActivation \
-                activationCommandReady notificationLookupReady \
-                MFPlatformClientFinishCommand; do
-    printf '%s\n' "$MF_CLIENT_FETCH_REGION" | grep -Fq -- "$required" ||
-        fail "lookup ACK cannot directly drain activation: $required"
-done
-clear_line=$(printf '%s\n' "$MF_CLIENT_FINISH_REGION" |
-    grep -nF 'MFPlatformClientActiveRequestIdentifier = nil;' |
-    head -n 1 | cut -d: -f1)
-fetch_line=$(printf '%s\n' "$MF_CLIENT_FINISH_REGION" |
-    grep -nF 'MFPlatformClientFetchCommand();' |
-    head -n 1 | cut -d: -f1)
-[ -n "$clear_line" ] && [ -n "$fetch_line" ] &&
-    [ "$clear_line" -lt "$fetch_line" ] ||
-    fail 'the active lookup must clear before the direct activation fetch'
+# A lookup ACK that dispatches the activation is drained by the client with its
+# active request cleared first: MFPlatformAcknowledgementTests (lookup-loss) and
+# MFPlatformCommandDrainTests (lookup-conversion), 2026-10-27.
 
 for required in \
     'state.latestSnapshot = @{' \

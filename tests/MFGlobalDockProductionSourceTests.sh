@@ -9,7 +9,6 @@ MF_PLATFORM=$(mktemp /private/tmp/mf-platform-global-dock.XXXXXX)
 trap 'rm -f "$MF_PLATFORM"' EXIT HUP INT TERM
 # Audit D6: the adapters, the runtime and its private header as one text.
 sh "$MF_TEST_DIR/materialize_runtime_text.sh" > "$MF_PLATFORM"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
 MF_HEADER="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.h"
 MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
 MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
@@ -113,20 +112,13 @@ require "$MF_PLATFORM" 'event=douyin-return-compaction' \
 require "$MF_PLATFORM" 'viewDidAppear=1 nextMainTurn=1' \
     'Douyin compaction is not delayed beyond viewDidAppear'
 
-require "$MF_TRANSPORT" 'MFPlatformQuickReplyUnreadMessageID = 104' \
-    'platform unread delta message is missing'
 require "$MF_HEADER" 'publishClientUnreadStateChanges:' \
     'platform handle-only client unread API is missing'
 require "$MF_HEADER" 'enqueueNotificationUnreadForBundleIdentifier:' \
     'platform background notification unread API is missing'
-require "$MF_TRANSPORT" 'MFPlatformNormalizeUnreadChanges' \
-    'unread changes are not all-or-none normalized'
-require "$MF_TRANSPORT" 'state.liveUnreadOverridesByHandle[change[@"opaqueHandle"]] =' \
-    'unread changes do not reach the live snapshot overrides'
-require "$MF_TRANSPORT" 'event=no-change' \
-    'same unread state still republishes snapshots'
-require "$MF_TRANSPORT" 'selectedUnreadCleared=' \
-    'successful activation does not clear the target green ring'
+# The unread delta's all-or-none validation, its reach into the live snapshot,
+# the no-change case not republishing and the activation clearing its target's
+# unread are behavior-tested in MFQuickReplyTransportBoundaryTests (2026-10-27).
 
 require "$MF_PLATFORM" 'event=qq-listener-registration' \
     'QQ event-driven listener is not registered'
