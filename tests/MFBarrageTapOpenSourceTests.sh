@@ -26,12 +26,8 @@ contains "$CONTROLLER" 'id tapOpen = [strongSelf preferenceValueForKey:@"Barrage
 contains "$CONTROLLER" 'if (self.tapHandler != nil) self.tapHandler(event);' 'the tap reaches the handler'
 contains "$CONTROLLER" 'barrage event=tap id=%@ section=%@ handler=%d' 'the tap log carries identifiers only'
 contains "$CLIENT" 'requestOpenForEventIdentifier:event.eventIdentifier' 'the client forwards the event identifier'
-# Bridge: bounded, validated, eligibility-checked, main-thread handler.
-contains "$BRIDGE" 'MFBridgeBarrageOpenMessageID = 8,' 'dedicated message id'
-contains "$BRIDGE" 'CFDataGetLength(data) > MFBridgeMaximumBarrageOpenPayloadBytes) return NULL;' 'payload is bounded'
-contains "$BRIDGE" 'BOOL eligible = request != nil && MFBridgeBarrageAllowed(request[@"bundleIdentifier"]);' 'the sender must be the eligible fullscreen App'
-contains "$BRIDGE" 'if (age > MFBridgeBarrageOpenMaximumAgeSeconds || age < -MFBridgeBarrageOpenMaximumAgeSeconds) return nil;' 'stale requests are dropped'
-contains "$BRIDGE" 'dispatch_async(MFBridgeBarrage().openQueue, ^{' 'the App sends off the main thread'
+# Bridge: bounded, validated, eligibility-checked, sent off the main thread —
+# behavior-tested on the real core by MFBridgeCoreContractTests (2026-10-27).
 # SpringBoard: recall the bulletin, never run the notification action.
 contains "$PIPELINE" 'MFBarrageRememberBulletin(eventIdentifier, bulletin, sectionID, YES);' 'a published barrage keeps its bulletin'
 contains "$PIPELINE" 'MFBarrageRememberBulletin(eventIdentifier, latestPayload, sectionID, sender.length > 0);' 'a summary keeps its latest bulletin; an App-level one opens the App only'

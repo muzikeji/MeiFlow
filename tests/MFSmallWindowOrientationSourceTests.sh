@@ -74,8 +74,8 @@ require_text "$MF_PRESENTER" 'reconcileStagedHostGeometryForRequest:' \
     "The hidden shell must reflow from the current system host bounds"
 require_text "$MF_SCENE_PUBLISHER" 'interfaceOrientation' \
     "The App-side foreground witness must publish public Scene orientation"
-require_text "$MF_BRIDGE" 'geometryGeneration' \
-    "The foreground trust boundary must retain a bounded geometry generation"
+# The bounded geometry generation of the foreground trust boundary is
+# behavior-tested on the real core by MFBridgeCoreContractTests (2026-10-27).
 require_text "$MF_REPORTING" 'native-orientation-presenter-refresh-started' \
     "A mismatched native host must use one opening-only presenter refresh"
 require_text "$MF_REPORTING" 'refreshOpeningNativeOrientationSurfaceWithCompletion:' \

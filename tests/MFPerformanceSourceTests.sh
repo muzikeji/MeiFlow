@@ -105,14 +105,8 @@ contains "$MF_SERVICE" 'MFSceneStateDidChangeNotification' \
 contains "$MF_SERVICE" '(int64_t)(0.25 * NSEC_PER_SEC)' \
     "diagnostic surface sampling must remain low-frequency and bounded"
 
-for required in \
-    'MFInterprocessForegroundStateSemanticallyEqual(' \
-    'semanticStateChanged =' \
-    'MFBridgeForeground().latestForegroundState = publishedState;' \
-    'publishedState != nil && semanticStateChanged'; do
-    contains "$MF_BRIDGE" "$required" \
-        "semantic foreground updates must avoid redundant Launcher work: $required"
-done
+# Semantic foreground updates (a republish only on a semantic change) are
+# behavior-tested on the real core by MFBridgeCoreContractTests (2026-10-27).
 excludes "$MF_SCENE_PUBLISHER" 'timerWithTimeInterval:1.0' \
     "foreground geometry must not retain a permanent one-second heartbeat"
 contains "$MF_SCENE_PUBLISHER" 'UISceneWillDeactivateNotification' \

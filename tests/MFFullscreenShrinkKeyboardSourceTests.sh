@@ -14,11 +14,9 @@ CLIENT="$MF_ROOT/Runtime/MFKeyboardClientRuntime.m"
 ROUTE=$(sed -n '/^- (void)routeFullscreenShrinkBundleIdentifier:/,/^}/p' "$ROUTER")
 printf '%s\n' "$ROUTE" | grep -Fq 'requestDismissalForBundleIdentifier:bundleIdentifier' || fail 'the shrink route must request the keyboard dismissal'
 printf '%s\n' "$ROUTE" | awk '/requestDismissalForBundleIdentifier/{d=NR} /floatingIntentDeferralReason/{r=NR} END{exit !(d && r && d<r)}' || fail 'the dismissal must be requested before the deferral decision'
-contains "$BRIDGE" 'MFInterprocessKeyboardDismissalShrinkScope = @"fullscreen-shrink"' 'shrink scope constant'
-contains "$BRIDGE" 'if (shrinkScope) [keys addObject:@"scope"];' 'the scope key is allowed only for shrink commands'
-contains "$BRIDGE" 'BOOL emptyAllowed = shrinkScope && [key isEqualToString:@"sceneIdentifier"];' 'an empty scene means every window scene'
-contains "$BRIDGE" '![candidate[@"bundleIdentifier"] isEqual:clientBundleIdentifier]) return nil;' 'the exact bundle check stays for every command'
-contains "$BRIDGE" '+ (void)requestKeyboardDismissalForBundleIdentifier:(NSString *)bundleIdentifier' 'SpringBoard request entry'
+# The shrink-scoped command (scope only for shrink, an empty scene meaning every
+# window scene, the exact bundle check, SpringBoard's request entry) is
+# behavior-tested on the real core by MFBridgeCoreContractTests (2026-10-27).
 contains "$CLIENT" 'if ([notification.userInfo[@"scope"] isEqual:@"fullscreen-shrink"]) {' 'the client handles the shrink scope'
 contains "$CLIENT" 'route=dismiss-shrink bundle=%@ scenes=%lu endedWindows=%lu exactTarget=1' 'the client logs the shrink dismissal without content'
 contains "$BRIDGE" 'while (candidate == nil && attempts < 5) {' 'the dismissal fetch retries while SpringBoard is busy'
