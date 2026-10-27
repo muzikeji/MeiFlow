@@ -27,33 +27,11 @@ reject() {
 
 require "$MF_MAKEFILE" 'SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c' \
     "the explicit open-route policy must be linked"
-for required in \
-    'MFSmallWindowOpenRouteDirectSystemScene' \
-    'MFSmallWindowOpenRouteCrossAspectBootstrapHandoff' \
-    'MFSmallWindowOpenRouteExactOwnerHandoff' \
-    'crossAspectWorkspaceBootstrapRequired' \
-    'interactiveUnderlayRequired' \
-    'targetIsCurrentWorkspaceOwner' \
-    'exactOwnerHandoffCapabilityAvailable' \
-    'MFSmallWindowOpenRouteCanStageTargetBeforeSourceRelease'; do
-    require "$MF_POLICY_HEADER" "$required" \
-        "open-route inputs and results must remain explicit: $required"
-done
-require "$MF_POLICY" \
-    'if (inputs.exactBackgroundCrossAspectBootstrapEligible)' \
-    "scheme A must isolate exact background cross-aspect bootstrap before generic Direct"
-require "$MF_POLICY" \
-    'if (inputs.crossAspectWorkspaceBootstrapRequired)' \
-    "mandatory cross-aspect requests must fail closed before generic Direct"
-require "$MF_POLICY" \
-    'if (inputs.interactiveUnderlayRequired)' \
-    "same-aspect interactive Home/App underlays must keep direct Scene acquisition"
-require "$MF_POLICY" \
-    'return MFSmallWindowOpenRouteExactOwnerHandoff;' \
-    "the exact current-owner handoff route must remain capability-gated"
-require "$MF_POLICY" \
-    'return !sourceOwnerLive;' \
-    "direct Scene staging must wait when WorkspaceFull is still the source owner"
+# The open-route inputs, results and ordering (exact background cross-aspect
+# before generic Direct, mandatory cross-aspect failing closed, interactive
+# underlays on Direct, the capability-gated owner handoff, staging waiting for
+# the source owner's release) are behavior-tested by
+# MFSmallWindowOpenRoutePolicyTests.c on the compiled policy (2026-10-27).
 
 for required in \
     'MFSmallWindowResolveOpenRoute(' \
@@ -93,14 +71,10 @@ require "$MF_OPEN" \
 reject "$MF_OPEN" 'showStartupPlaceholderForBundleIdentifier:' \
     "opening must use the real native Surface without a static startup card"
 
-for required in \
-    'MFSmallWindowStartupRoleLightweight' \
-    'MFSmallWindowStartupRoleMiniLeft' \
-    'MFSmallWindowStartupRoleMiniRight' \
-    'presentation.miniRoleScale' \
-    'presentation.chromeHeight'; do
-    require "$MF_STARTUP_ROLE" "$required" \
-        "Initial Lightweight and Mini must share unified geometry: $required"
-done
+# The three startup roles and the Mini role scale are exercised by
+# MFSmallWindowStartupRoleGeometryTests.c on the compiled unit (2026-10-27);
+# the chrome height's part in the Mini placement is not asserted there.
+require "$MF_STARTUP_ROLE" 'presentation.chromeHeight' \
+    "Initial Lightweight and Mini must share unified geometry: presentation.chromeHeight"
 
 echo "MFDirectSceneLaunchSourceTests passed"
