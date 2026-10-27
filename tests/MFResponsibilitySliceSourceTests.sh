@@ -42,13 +42,15 @@ for include_name in \
 done
 
 for include_name in \
-    MFSmallWindowService+Reporting.inc \
     MFSmallWindowService+Lifecycle.inc \
     MFSmallWindowService+ExternalHandoff.inc \
     MFSmallWindowService+RoleContracts.inc \
     MFSmallWindowService+Close.inc; do
     require_include "$MF_SERVICE_ROOT" "$include_name"
 done
+# The root Reporting slice compiles into its controller (the Router command interface, third step, 2026-10-27).
+require_include "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowReportingController.m" \
+    "MFSmallWindowReportingController.inc"
 # The lock-state recovery slice compiles into its controller (audit D19 follow-up).
 require_include "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowLockRecoveryController.m" \
     "MFSmallWindowLockRecoveryController.inc"

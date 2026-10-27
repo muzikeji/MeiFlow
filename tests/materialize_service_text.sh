@@ -19,6 +19,9 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
 # the AppSwitcher visual occlusion controller (2026-10-27) next
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_SERVICE_DIR/MFSmallWindowSwitcherOcclusionController.m"
+# the root reporting controller (2026-10-27) next
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_SERVICE_DIR/MFSmallWindowReportingController.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_SERVICE_DIR/MFSmallWindowService.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \

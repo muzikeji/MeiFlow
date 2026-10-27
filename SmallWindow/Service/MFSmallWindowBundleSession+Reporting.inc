@@ -1,7 +1,7 @@
 // The worker half of the reporting slice (audit D1, second step): one bundle
 // session's own report (begin, events, surface timeline, persist); the root
 // half (the active-session index, keyboard externalization, launcher events)
-// stays in MFSmallWindowService+Reporting.inc.
+// lives in MFSmallWindowReportingController (the Router owns it, 2026-10-27).
 // Report events cross the typed Worker execution boundary; the direct path
 // is the fallback while the execution object is not bound yet.
 - (void)recordReportEvent:(NSString *)event

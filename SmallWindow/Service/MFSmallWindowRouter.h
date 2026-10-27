@@ -8,6 +8,7 @@ NS_ASSUME_NONNULL_BEGIN
 @class MFSmallWindowAdmissionController;
 @class MFSmallWindowLockRecoveryController;
 @class MFSmallWindowSwitcherOcclusionController;
+@class MFSmallWindowReportingController;
 @class MFFullscreenShrinkTransition;
 @class MFSmallWindowWorker;
 @class MFSmallWindowBundleSession;
@@ -55,6 +56,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// 2026-10-27): the Switcher window evidence and the suppression it arms, as an
 /// object, reached as `switcherOcclusion.<name>`.
 @property (nonatomic, strong, nullable) MFSmallWindowSwitcherOcclusionController *switcherOcclusion;
+/// The root's reporting (the Router command interface, third step, 2026-10-27):
+/// the root Reporting slice as an object, with the persistence debounce and the
+/// keyboard externalization fingerprint; reached as `reporting.<name>`.
+@property (nonatomic, strong, nullable) MFSmallWindowReportingController *reporting;
 
 @property (nonatomic, weak, nullable) id<MFSmallWindowRouterWorkerDelegate> delegate;
 @property (nonatomic, assign) BOOL started;
@@ -66,10 +71,6 @@ NS_ASSUME_NONNULL_BEGIN
     NSMutableDictionary<NSString *, MFSmallWindowWorker *> *workersByBundle;
 @property (nonatomic, strong, readonly)
     MFSmallWindowSessionRegistry *sessionRegistry;
-@property (nonatomic, assign) BOOL rootActiveSessionIndexPersistScheduled;
-@property (nonatomic, assign) NSUInteger rootActiveSessionIndexPersistGeneration;
-@property (nonatomic, assign) unsigned long long keyboardExternalizationGeneration;
-@property (nonatomic, copy) NSString *keyboardExternalizationFingerprint;
 /// The Full -> Mini transition in flight (audit D9): interaction, recognizer
 /// intent, candidate sampling and progress; its delegate is the root service.
 @property (nonatomic, strong, readonly) MFFullscreenShrinkTransition *fullscreenShrinkTransition;

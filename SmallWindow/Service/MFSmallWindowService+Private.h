@@ -8,6 +8,7 @@
 #import "MFSmallWindowAdmissionController.h"
 #import "MFSmallWindowLockRecoveryController.h"
 #import "MFSmallWindowSwitcherOcclusionController.h"
+#import "MFSmallWindowReportingController.h"
 #import "MFSmallWindowBundleSession.h"
 #import "MFFullscreenShrinkTransition.h"
 
@@ -208,9 +209,6 @@
 - (BOOL)restoreLightweightBeforeFloatingCommitForCoordinator:(MFSmallWindowCoordinator *)coordinator;
 - (void)requestRootActiveSessionIndexPersist;
 - (void)reconcileKeyboardExternalizationStateForReason:(NSString *)reason;
-- (NSDictionary<NSString *, id> *)rootActiveSessionIndexSnapshot;
-- (NSDictionary<NSString *, id> *)compactActiveSessionEntryForRecord:
-    (MFSmallWindowSessionRecord *)record;
 - (void)replacePresenterDirect:(nullable MFSmallWindowShellPresenter *)presenter
                     inContext:(nullable MFSmallWindowSessionContext *)context;
 - (void)handleForegroundDisplayStateDidChangeNotification:
@@ -455,6 +453,11 @@
 @interface MFSmallWindowService (SwitcherOcclusion)
 /// The root AppSwitcher visual occlusion controller (2026-10-27); a worker reaches the root's.
 - (MFSmallWindowSwitcherOcclusionController *)switcherOcclusion;
+@end
+
+@interface MFSmallWindowService (Reporting)
+/// The root's reporting controller (2026-10-27); a worker reaches the root's.
+- (MFSmallWindowReportingController *)reporting;
 @end
 
 @interface MFSmallWindowService (AdmissionController)

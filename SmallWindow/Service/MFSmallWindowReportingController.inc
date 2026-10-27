@@ -1,35 +1,34 @@
 - (void)requestRootActiveSessionIndexPersist {
     [MFBarrageEventBridge refreshFullscreenEligibility];
-    [self reconcileCameraAccessScope];
-    MFSmallWindowService *root = self.rootService;
-    if (root == nil) {
+    [self.service reconcileCameraAccessScope];
+    if (self.service == nil) {
         return;
     }
     if (![NSThread isMainThread]) {
-        __weak MFSmallWindowService *weakRoot = root;
+        __weak typeof(self) weakSelf = self;
         dispatch_async(dispatch_get_main_queue(), ^{
-            [weakRoot requestRootActiveSessionIndexPersist];
+            [weakSelf requestRootActiveSessionIndexPersist];
         });
         return;
     }
-    if (root.routingComponent.rootActiveSessionIndexPersistScheduled) {
+    if (self.rootActiveSessionIndexPersistScheduled) {
         return;
     }
-    root.routingComponent.rootActiveSessionIndexPersistScheduled = YES;
-    root.routingComponent.rootActiveSessionIndexPersistGeneration += 1;
+    self.rootActiveSessionIndexPersistScheduled = YES;
+    self.rootActiveSessionIndexPersistGeneration += 1;
     NSUInteger generation =
-        root.routingComponent.rootActiveSessionIndexPersistGeneration;
+        self.rootActiveSessionIndexPersistGeneration;
     dispatch_after(dispatch_time(
         DISPATCH_TIME_NOW,
         (int64_t)(MFRootActiveSessionIndexPersistCoalescingInterval *
                   NSEC_PER_SEC)
     ), dispatch_get_main_queue(), ^{
-        if (!root.routingComponent.rootActiveSessionIndexPersistScheduled ||
-            root.routingComponent.rootActiveSessionIndexPersistGeneration != generation) {
+        if (!self.rootActiveSessionIndexPersistScheduled ||
+            self.rootActiveSessionIndexPersistGeneration != generation) {
             return;
         }
-        root.routingComponent.rootActiveSessionIndexPersistScheduled = NO;
-        [root persistRootActiveSessionIndex];
+        self.rootActiveSessionIndexPersistScheduled = NO;
+        [self persistRootActiveSessionIndex];
     });
 }
 
@@ -162,9 +161,7 @@
 }
 
 - (NSDictionary<NSString *, id> *)rootActiveSessionIndexSnapshot {
-    if (!self.isRootService) {
-        return @{};
-    }
+    // The controller is the root's own; the slice's worker check is moot here.
     NSArray<MFSmallWindowSessionRecord *> *allRecords =
         self.routingComponent.sessionRegistry.records ?: @[];
     NSUInteger includedStart = allRecords.count > 8 ? allRecords.count - 8 : 0;
@@ -281,7 +278,7 @@
 }
 
 - (void)reconcileKeyboardExternalizationStateForReason:(NSString *)reason {
-    if (!self.isRootService || ![NSThread isMainThread]) {
+    if (![NSThread isMainThread]) {
         return;
     }
     MFSmallWindowSessionRecord *record = self.routingComponent.sessionRegistry.interactiveRecord;
@@ -325,16 +322,16 @@
         active,
         bundleIdentifier ?: @"",
         sceneIdentifier ?: @""];
-    if ([self.routingComponent.keyboardExternalizationFingerprint isEqualToString:fingerprint]) {
+    if ([self.keyboardExternalizationFingerprint isEqualToString:fingerprint]) {
         return;
     }
-    self.routingComponent.keyboardExternalizationFingerprint = fingerprint;
-    self.routingComponent.keyboardExternalizationGeneration += 1;
+    self.keyboardExternalizationFingerprint = fingerprint;
+    self.keyboardExternalizationGeneration += 1;
     [MFKeyboardStateBridge publishExternalizationState:@{
         @"bundleIdentifier": bundleIdentifier ?: @"",
         @"sceneIdentifier": sceneIdentifier ?: @"",
         @"active": @(active),
-        @"generation": @(self.routingComponent.keyboardExternalizationGeneration),
+        @"generation": @(self.keyboardExternalizationGeneration),
         @"publishedAt": [NSDate date]
     }];
     NSLog(@"[MeiFlow] small-window keyboard-externalization stage=reconciled enabled=%d active=%d bundle=%@ scene=%@ generation=%llu reason=%@",
@@ -342,20 +339,20 @@
           active,
           bundleIdentifier ?: @"",
           sceneIdentifier ?: @"",
-          self.routingComponent.keyboardExternalizationGeneration,
+          self.keyboardExternalizationGeneration,
           reason ?: @"");
 }
 
 - (void)persistRootActiveSessionIndex {
     [MFBarrageEventBridge refreshFullscreenEligibility];
-    [self reconcileCameraAccessScope];
+    [self.service reconcileCameraAccessScope];
     // Floating roles just changed: a deferred landscape reset may now run.
     [[MFLandscapeHorizontalResetRequest sharedRequest] runPendingIfIdle];
     // Explicit stable/terminal state writes supersede any pending diagnostic
     // coalescing window. The delayed block observes the new generation and
     // cannot overwrite this newer state.
-    self.routingComponent.rootActiveSessionIndexPersistGeneration += 1;
-    self.routingComponent.rootActiveSessionIndexPersistScheduled = NO;
+    self.rootActiveSessionIndexPersistGeneration += 1;
+    self.rootActiveSessionIndexPersistScheduled = NO;
     [self reconcileKeyboardExternalizationStateForReason:
         @"active-session-index-persist"];
     NSDictionary<NSString *, id> *snapshot =

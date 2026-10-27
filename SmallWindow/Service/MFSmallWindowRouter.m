@@ -25,7 +25,6 @@ NS_ASSUME_NONNULL_BEGIN
         _sessionRegistry = [[MFSmallWindowSessionRegistry alloc]
             initWithMaximumFloatingSessionCount:maximumCount];
         _retainedBackgroundTasks = [NSMutableDictionary dictionary];
-        _keyboardExternalizationFingerprint = @"";
     }
     return self;
 }

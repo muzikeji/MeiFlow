@@ -16,7 +16,7 @@ fail() { echo "MFPreferencesSourceTests failed: $1" >&2; exit 1; }
 require() { grep -Fq -- "$2" "$1" || fail "$3"; }
 for f in SmallWindow/System/MFSmallWindowPreferences.m SmallWindow/Interaction/MFSmallWindowAppCatalog.m \
          Barrage/MFBarragePreferences.m Runtime/MFAppClientFlags.m SmallWindow/Service/MFSmallWindowService.m \
-         SmallWindow/Service/MFSmallWindowService+Reporting.inc; do
+         SmallWindow/Service/MFSmallWindowReportingController.inc; do
     ! grep -q 'CFPreferencesCopy\|CFPreferencesSet\|CFPreferencesAppSynchronize' "$MF_PROJECT_DIR/$f" || fail "$f still calls CFPreferences directly"
 done
 direct=$(grep -rl 'CFPreferencesCopyAppValue\|CFPreferencesCopyMultiple\|CFPreferencesSetAppValue\|CFPreferencesSetMultiple' \

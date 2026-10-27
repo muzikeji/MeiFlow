@@ -63,10 +63,6 @@
 #import "MFSmallWindowWorkerExecution.h"
 #import "MFLandscapeHorizontalResetRequest.h"
 
-static CFStringRef const MFSmallWindowProductionReportKey =
-    CFSTR("SmallWindowProductionReport");
-static CFStringRef const MFSmallWindowProductionReportHistoryKey =
-    CFSTR("SmallWindowProductionReportHistory");
 static NSString * const MFSmallWindowProductionReportPath =
     @"/var/mobile/Library/Preferences/com.xcode.meiflow.production-report.plist";
 static NSString * const MFSmallWindowProductionReportHistoryPath =
@@ -75,8 +71,6 @@ static NSString * const MFSmallWindowWeChatBundleIdentifier = MF_NS(MF_BUNDLE_ID
 static NSString * const MFSmallWindowQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);
 static NSString * const MFSmallWindowDouyinBundleIdentifier =
     MF_NS(MF_BUNDLE_ID_DOUYIN);
-static NSTimeInterval const
-    MFRootActiveSessionIndexPersistCoalescingInterval = 0.05;
 
 #import "MFSmallWindowService+Private.h"
 #import "MFSmallWindowServiceInternal.h"
@@ -193,7 +187,32 @@ static NSTimeInterval const
 - (void)handleSystemLockStateDidChangeNotification:(NSNotification *)notification {
     [self.lockRecovery handleSystemLockStateDidChangeNotification:notification];
 }
-#include "MFSmallWindowService+Reporting.inc"
+// The Router command interface, third step: the root's reporting lives in
+// MFSmallWindowReportingController (the Router owns it); the service keeps its
+// entry points as forwarders for the worker slices and the composition root.
+- (MFSmallWindowReportingController *)reporting {
+    return self.routingComponent.reporting;
+}
+
+- (void)requestRootActiveSessionIndexPersist {
+    [self.reporting requestRootActiveSessionIndexPersist];
+}
+
+- (void)persistRootActiveSessionIndex {
+    [self.reporting persistRootActiveSessionIndex];
+}
+
+- (void)reconcileKeyboardExternalizationStateForReason:(NSString *)reason {
+    [self.reporting reconcileKeyboardExternalizationStateForReason:reason];
+}
+
+- (void)clearLegacyReportKeys {
+    [self.reporting clearLegacyReportKeys];
+}
+
+- (void)recordLauncherInteractionEvent:(NSString *)event details:(NSDictionary<NSString *, id> *)details {
+    [self.reporting recordLauncherInteractionEvent:event details:details];
+}
 #include "MFSmallWindowService+Diagnostics.inc"
 #include "MFSmallWindowService+Lifecycle.inc"
 #include "MFSmallWindowService+NotificationOutcome.inc"

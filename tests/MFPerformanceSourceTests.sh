@@ -75,20 +75,22 @@ if [ -z "$commit_line" ] || [ -z "$reschedule_line" ] ||
     fail "committed timeline stop must precede the recurring reschedule"
 fi
 
-request_region=$(method_region "$MF_SERVICE" \
-    'requestRootActiveSessionIndexPersist')
+# The root's reporting is MFSmallWindowReportingController's own (the Router
+# command interface, third step, 2026-10-27); the service keeps a forwarder.
+request_region=$(sed -n '/^- (void)requestRootActiveSessionIndexPersist {/,/^}/p' \
+    "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowReportingController.inc")
 for required in \
     'rootActiveSessionIndexPersistScheduled' \
     'rootActiveSessionIndexPersistGeneration' \
     'MFRootActiveSessionIndexPersistCoalescingInterval' \
     'dispatch_after' \
-    '[root persistRootActiveSessionIndex];'; do
+    '[self persistRootActiveSessionIndex];'; do
     if ! printf '%s\n' "$request_region" | grep -Fq "$required"; then
         fail "nonterminal root reports must coalesce: $required"
     fi
 done
 contains "$MF_SERVICE" \
-    'self.routingComponent.rootActiveSessionIndexPersistGeneration += 1;' \
+    'self.rootActiveSessionIndexPersistGeneration += 1;' \
     "explicit root writes must invalidate delayed diagnostic writes"
 contains "$MF_SERVICE" '@"surfaceTimelineStopsAtOpenCommit": @YES' \
     "reports must publish the bounded timeline contract"

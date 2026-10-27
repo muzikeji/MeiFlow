@@ -28,6 +28,8 @@
             [[MFSmallWindowLockRecoveryController alloc] initWithService:service router:service.routerComponent];
         service.routerComponent.switcherOcclusion =
             [[MFSmallWindowSwitcherOcclusionController alloc] initWithService:service router:service.routerComponent];
+        service.routerComponent.reporting =
+            [[MFSmallWindowReportingController alloc] initWithService:service router:service.routerComponent];
         service.routingComponent.reportStore = [[MFSmallWindowReportStore alloc]
             initWithCurrentReportPath:MFSmallWindowProductionReportPath
                     historyReportPath:MFSmallWindowProductionReportHistoryPath
