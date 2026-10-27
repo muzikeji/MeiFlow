@@ -2,56 +2,9 @@
 // synchronizes its landscape App rail against a catalog the test controls,
 // and refuses taps from buttons that are no longer in the rail. Replaces the
 // Foundation slice of the same name. The catalog and the lock state are the
-// two seams: the production unit is compiled into this file with those two
-// names pointing at test implementations (the real headers are imported
-// first, so only the calls are redirected).
-#import "SmallWindow/Interaction/MFSmallWindowAppCatalog.h"
-#import "Runtime/MFSystemLockState.h"
+// seams (MFLauncherDeviceSeams.h).
+#import "MFLauncherDeviceSeams.h"
 #include <assert.h>
-
-@interface MFDeviceTestCatalog : NSObject
-@property (nonatomic, copy) NSArray<NSString *> *quickItemIdentifiers;
-@property (nonatomic, copy) NSArray<NSString *> *quickBundleIdentifiers;
-@property (nonatomic, assign) NSUInteger revision;
-@property (nonatomic, assign) NSUInteger reloads;
-+ (instancetype)sharedCatalog;
-- (void)reload;
-@end
-@implementation MFDeviceTestCatalog
-+ (instancetype)sharedCatalog {
-    static MFDeviceTestCatalog *catalog;
-    if (catalog == nil) {
-        catalog = [MFDeviceTestCatalog new];
-        catalog.quickItemIdentifiers = @[];
-        catalog.quickBundleIdentifiers = @[];
-    }
-    return catalog;
-}
-- (void)reload { self.reloads += 1; }
-@end
-
-static MFSystemLockStateResolution MFDeviceTestLockState(NSString *__autoreleasing *reason) {
-    if (reason) *reason = @"device-test";
-    return MFSystemLockStateResolutionUnlocked;
-}
-
-#define MFSmallWindowAppCatalog MFDeviceTestCatalog
-#define MFResolveSystemLockState MFDeviceTestLockState
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wnullability-completeness"
-#import "SmallWindow/Interaction/MFSmallWindowLauncherController.m"
-#pragma clang diagnostic pop
-#undef MFSmallWindowAppCatalog
-#undef MFResolveSystemLockState
-
-// The more panel's presentation is the one collaborator call the rail makes
-// that would put a panel on screen; count it instead.
-@interface MFDeviceTestMorePanel : MFSmallWindowMorePanelController
-@property (nonatomic, assign) NSUInteger shows;
-@end
-@implementation MFDeviceTestMorePanel
-- (void)showAnimated:(BOOL)animated { (void)animated; self.shows += 1; }
-@end
 
 int main(void) {
     @autoreleasepool {
