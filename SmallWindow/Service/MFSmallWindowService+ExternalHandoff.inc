@@ -761,9 +761,9 @@
         record.openTransaction = nil;
         record.sessionContext = nil;
         [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
-        if ([self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:
+        if ([self.admissionController.fullscreenTargetBundleIdentifier isEqualToString:
                 bundleIdentifier]) {
-            self.routingComponent.fullscreenTargetBundleIdentifier = nil;
+            self.admissionController.fullscreenTargetBundleIdentifier = nil;
         }
         [worker recordReportEvent:
             @"external-prioritized-presenter-takeover-detached"

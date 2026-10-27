@@ -62,7 +62,9 @@ fi
 if grep -Eq 'pendingLauncherInteractionEvents' "$WH" "$WM"; then
     fail 'Worker still owns a launcher interaction queue; this queue is root Router state'
 fi
-grep -Fq 'pendingLauncherInteractionEvents' "$RH" || fail 'Router does not declare the root launcher interaction queue'
+# The queue is root admission state (the Router command interface, second step, 2026-10-27).
+AH="$ROOT/SmallWindow/Service/MFSmallWindowAdmissionController.h"
+grep -Fq 'pendingLauncherInteractionEvents' "$AH" || fail 'the admission controller does not declare the root launcher interaction queue'
 if grep -Eq '@property[^;]*retainedBackgroundTasks|_retainedBackgroundTasks|self\.retainedBackgroundTasks' "$WH" "$WM"; then
     fail 'Worker still owns retained background-task storage; Router is the root indexed owner'
 fi

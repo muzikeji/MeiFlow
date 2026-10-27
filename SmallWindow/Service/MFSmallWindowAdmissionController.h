@@ -49,6 +49,22 @@
 @property (nonatomic, strong, nullable) MFSmallWindowRequestOutcome *activeNotificationOutcome;
 @property (nonatomic, copy, nullable) NSString *transitionNotificationRequestIdentifier;
 
+// The Router command interface, second step (2026-10-27): the root state the
+// Router still held for this slice's families -- the keep-alive close flags
+// (close requests), the launcher interaction queue (launcher intents), the
+// fullscreen transition target (transition*) and the notification outcome
+// handler (notification activation). Other slices reach it as
+// `self.admissionController.<name>` too.
+@property (nonatomic, assign) BOOL keepAliveCloseInFlight;
+@property (nonatomic, assign) BOOL keepAliveCloseSupersededByLauncher;
+// Launcher interaction events are emitted by the global launcher and are
+// consumed by the next admitted bundle: root queue state, never a per-bundle
+// Worker queue.
+@property (nonatomic, strong, readonly)
+    NSMutableArray<NSDictionary<NSString *, id> *> *pendingLauncherInteractionEvents;
+@property (nonatomic, copy, nullable) NSString *fullscreenTargetBundleIdentifier;
+@property (nonatomic, copy, nullable) void (^notificationOutcomeHandler)(NSDictionary<NSString *, id> *snapshot);
+
 // The slice's selectors as the slice defines them, with no nullability marks:
 // the slice passes nil to its own convenience overloads, as it did in the service.
 - (void)openBundleIdentifier:(NSString *)bundleIdentifier

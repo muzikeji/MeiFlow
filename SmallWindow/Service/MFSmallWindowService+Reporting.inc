@@ -237,7 +237,7 @@
             @"lockStateRecoveryPendingWitnessCount": @(
                 self.lockRecovery.pendingWitnesses.count),
             @"pendingLauncherInteractionEventCount":
-                @(self.routingComponent.pendingLauncherInteractionEvents.count),
+                @(self.admissionController.pendingLauncherInteractionEvents.count),
             @"switcherVisualOcclusionActive": @(
                 self.routingComponent.switcherVisualOcclusionActive),
             @"visibleSwitcherWindowToken":
@@ -248,7 +248,7 @@
             @"pendingInteractiveReplacementBundleIdentifier":
                 self.admissionController.pendingInteractiveReplacementBundleIdentifier ?: @"",
             @"fullscreenTargetBundleIdentifier":
-                self.routingComponent.fullscreenTargetBundleIdentifier ?: @""
+                self.admissionController.fullscreenTargetBundleIdentifier ?: @""
         },
         @"registry": @{
             @"maximumFloatingSessionCount":
@@ -391,10 +391,10 @@ NSLog(@"[MeiFlow] small-window report-store stage=legacy-keys-cleared synchroniz
         [worker recordReportEvent:event details:details terminal:NO];
         return;
     }
-    if (self.routingComponent.pendingLauncherInteractionEvents.count >= 24) {
-        [self.routingComponent.pendingLauncherInteractionEvents removeObjectAtIndex:0];
+    if (self.admissionController.pendingLauncherInteractionEvents.count >= 24) {
+        [self.admissionController.pendingLauncherInteractionEvents removeObjectAtIndex:0];
     }
-    [self.routingComponent.pendingLauncherInteractionEvents addObject:@{
+    [self.admissionController.pendingLauncherInteractionEvents addObject:@{
         @"event": event,
         @"details": details ?: @{},
         @"capturedAt": [NSDate date]

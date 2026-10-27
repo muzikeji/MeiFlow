@@ -33,10 +33,10 @@
     }
 
     void (^handler)(NSDictionary<NSString *, id> *) =
-        self.routingComponent.notificationOutcomeHandler;
+        self.admissionController.notificationOutcomeHandler;
     if (outcome.isTerminal) {
         self.admissionController.activeNotificationOutcome = nil;
-        self.routingComponent.notificationOutcomeHandler = nil;
+        self.admissionController.notificationOutcomeHandler = nil;
     }
     // Observers cannot reenter admission while the current route is mutating
     // its registry. Preserve immutable phase snapshots in main-queue order.

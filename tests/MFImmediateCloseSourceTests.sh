@@ -132,9 +132,9 @@ if printf '%s\n' "$preserve_region" | grep -Eq 'MFReturnToHomeScreenWithCompleti
     fail 'ordinary close must not activate Home or its historical underlay'
 fi
 contains "$MF_SERVICE" \
-    'if (transitionWorker.routingComponent.keepAliveCloseInFlight) {' \
+    'if (transitionWorker != nil && root.keepAliveCloseInFlight) {' \
     "same-bundle and different-bundle intents must share keepalive acceleration"
-if grep -Fq 'transitionWorker.routingComponent.keepAliveCloseInFlight &&' "$MF_SERVICE"; then
+if grep -Fq 'root.keepAliveCloseInFlight &&' "$MF_SERVICE"; then
     fail "keepalive acceleration must not remain gated to a different bundle"
 fi
 supersede_line=$(printf '%s\n' "$begin_region" |
@@ -148,7 +148,7 @@ if [ -z "$supersede_line" ] || [ -z "$release_line" ] ||
     fail "launcher supersede may unlock only after exact system background commit"
 fi
 if printf '%s\n' "$begin_region" |
-        grep -Fq 'if (self.routingComponent.keepAliveCloseSupersededByLauncher)'; then
+        grep -Fq 'if (self.admissionController.keepAliveCloseSupersededByLauncher)'; then
     fail "launcher supersede must not bypass exact background confirmation"
 fi
 if grep -Fq 'pollKeepAliveCloseForSession:' "$MF_SERVICE"; then

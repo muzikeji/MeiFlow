@@ -68,6 +68,7 @@
         _service = service;
         _routingComponent = router;
         _pendingOpenRequests = [NSMutableArray array];
+        _pendingLauncherInteractionEvents = [NSMutableArray array];
         _pendingCloseRequests = [NSMutableArray array];
     }
     return self;

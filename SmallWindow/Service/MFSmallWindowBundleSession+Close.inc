@@ -20,7 +20,7 @@
         return;
     }
     if(self.context.presenter != nil && !self.context.presenter.liveDismissalStarted) {
-        self.routingComponent.keepAliveCloseInFlight=YES;
+        self.admissionController.keepAliveCloseInFlight=YES;
         __block BOOL continued=NO;
         __weak typeof(self) weakSelf=self;
         dispatch_block_t continueClose=^{
@@ -60,8 +60,8 @@
                    terminal:NO];
     BOOL initiallySupersededByLauncher = [reason isEqualToString:
         @"manual-close-superseded-by-launcher"];
-    self.routingComponent.keepAliveCloseInFlight = YES;
-    self.routingComponent.keepAliveCloseSupersededByLauncher =
+    self.admissionController.keepAliveCloseInFlight = YES;
+    self.admissionController.keepAliveCloseSupersededByLauncher =
         initiallySupersededByLauncher;
     self.context.closeOwnerGeneration += 1;
     NSUInteger generation = self.context.closeOwnerGeneration;
@@ -122,8 +122,8 @@
                 MFSmallWindowSurfaceOwnerNone,
                 MFSmallWindowUnderlayPolicyHome
             );
-            self.routingComponent.keepAliveCloseInFlight = NO;
-            self.routingComponent.keepAliveCloseSupersededByLauncher = NO;
+            self.admissionController.keepAliveCloseInFlight = NO;
+            self.admissionController.keepAliveCloseSupersededByLauncher = NO;
             self.context.closeOwnerGeneration += 1;
             [self recordReportEvent:
                 @"closed-system-background-failed-after-visual-detach"
@@ -155,8 +155,8 @@
                 MFSmallWindowSurfaceOwnerNone,
                 MFSmallWindowUnderlayPolicyHome
             );
-            self.routingComponent.keepAliveCloseInFlight = NO;
-            self.routingComponent.keepAliveCloseSupersededByLauncher = NO;
+            self.admissionController.keepAliveCloseInFlight = NO;
+            self.admissionController.keepAliveCloseSupersededByLauncher = NO;
             [self recordReportEvent:
                 @"closed-owner-indeterminate-failed-closed"
                             details:@{
@@ -263,9 +263,9 @@
             self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
             self.context.closeOwnerGeneration += 1;
             BOOL supersededByLauncher =
-                self.routingComponent.keepAliveCloseSupersededByLauncher;
-            self.routingComponent.keepAliveCloseInFlight = NO;
-            self.routingComponent.keepAliveCloseSupersededByLauncher = NO;
+                self.admissionController.keepAliveCloseSupersededByLauncher;
+            self.admissionController.keepAliveCloseInFlight = NO;
+            self.admissionController.keepAliveCloseSupersededByLauncher = NO;
             [self recordReportEvent:@"closed-keepalive"
                             details:@{
                 @"reason": reason ?: @"unknown",
@@ -301,8 +301,8 @@
         self.context.activeOpenUsesExactExistingScene = NO;
         self.context.workspaceRouteReacquiredDuringFloatingOpen = NO;
         self.context.closeOwnerGeneration += 1;
-        self.routingComponent.keepAliveCloseInFlight = NO;
-        self.routingComponent.keepAliveCloseSupersededByLauncher = NO;
+        self.admissionController.keepAliveCloseInFlight = NO;
+        self.admissionController.keepAliveCloseSupersededByLauncher = NO;
         [self recordReportEvent:
             @"closed-keepalive-system-background-rejected-failed-closed"
                         details:@{

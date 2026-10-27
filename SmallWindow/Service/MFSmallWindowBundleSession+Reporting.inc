@@ -94,8 +94,8 @@
     // admitted worker atomically drains that queue and binds only the gesture
     // whose explicit selection/commit tag matches this immutable bundle.
     NSMutableArray<NSDictionary<NSString *, id> *> *launcherQueue =
-        self.router != nil ? self.router.routingComponent.pendingLauncherInteractionEvents :
-                             self.routingComponent.pendingLauncherInteractionEvents;
+        self.router != nil ? self.router.admissionController.pendingLauncherInteractionEvents :
+                             self.admissionController.pendingLauncherInteractionEvents;
     NSArray<NSDictionary<NSString *, id> *> *pendingLauncherEvents =
         [launcherQueue copy];
     [launcherQueue removeAllObjects];

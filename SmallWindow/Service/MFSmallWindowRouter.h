@@ -43,7 +43,10 @@ NS_ASSUME_NONNULL_BEGIN
 @interface MFSmallWindowRouter : NSObject
 /// The root admission controller (audit D14): the Router slice as an object;
 /// since the second step it also owns the admission state (pending* /
-/// transition* / activeNotification*), reached as `admissionController.<name>`.
+/// transition* / activeNotification*), reached as `admissionController.<name>`;
+/// since 2026-10-27 (the Router command interface, second step) also the
+/// keep-alive close flags, the launcher interaction queue, the fullscreen
+/// target and the notification outcome handler.
 @property (nonatomic, strong, nullable) MFSmallWindowAdmissionController *admissionController;
 /// The root lock-state recovery controller (audit D19 follow-up, 2026-10-26): the
 /// LockRecovery slice and its witness state as an object, reached as `lockRecovery.<name>`.
@@ -59,19 +62,10 @@ NS_ASSUME_NONNULL_BEGIN
     NSMutableDictionary<NSString *, MFSmallWindowWorker *> *workersByBundle;
 @property (nonatomic, strong, readonly)
     MFSmallWindowSessionRegistry *sessionRegistry;
-@property (nonatomic, assign) BOOL keepAliveCloseInFlight;
-@property (nonatomic, assign) BOOL keepAliveCloseSupersededByLauncher;
 @property (nonatomic, strong, readonly)
     NSMutableDictionary<NSString *, id> *retainedBackgroundTasks;
-// Launcher interaction events are emitted by the global launcher and are
-// consumed by the next admitted bundle.  They are root queue state, never a
-// per-bundle Worker queue.
-@property (nonatomic, strong, readonly)
-    NSMutableArray<NSDictionary<NSString *, id> *> *pendingLauncherInteractionEvents;
-@property (nonatomic, copy, nullable) NSString *fullscreenTargetBundleIdentifier;
 @property (nonatomic, assign) BOOL rootActiveSessionIndexPersistScheduled;
 @property (nonatomic, assign) NSUInteger rootActiveSessionIndexPersistGeneration;
-@property (nonatomic, copy, nullable) void (^notificationOutcomeHandler)(NSDictionary<NSString *, id> *snapshot);
 @property (nonatomic, assign) unsigned long long keyboardExternalizationGeneration;
 @property (nonatomic, copy) NSString *keyboardExternalizationFingerprint;
 /// The Full -> Mini transition in flight (audit D9): interaction, recognizer

@@ -107,7 +107,7 @@
         [[MFSmallWindowRequestOutcome alloc] initWithRequestIdentifier:NSUUID.UUID.UUIDString
             bundleIdentifier:normalized goal:goal source:source];
     root.activeNotificationOutcome = outcome;
-    root.routingComponent.notificationOutcomeHandler = outcomeHandler;
+    root.notificationOutcomeHandler = outcomeHandler;
     [root publishNotificationRequestOutcome:outcome];
     [root routeOpenBundleIdentifier:normalized
                          fromSource:source
@@ -377,8 +377,10 @@
                                                        reason:deferralReason];
         MFSmallWindowService *transitionWorker =
             [root.routingComponent bundleSessionForBundleIdentifier:root.transitionBundleIdentifier ?: @""];
-        if (transitionWorker.routingComponent.keepAliveCloseInFlight) {
-            transitionWorker.routingComponent.keepAliveCloseSupersededByLauncher = YES;
+        // The flag is root state; a nil transition worker read NO through
+        // its (nil) routing component, so the nil check stays explicit.
+        if (transitionWorker != nil && root.keepAliveCloseInFlight) {
+            root.keepAliveCloseSupersededByLauncher = YES;
             [transitionWorker recordReportEvent:
                 @"keepalive-close-superseded-by-launcher"
                                       details:@{

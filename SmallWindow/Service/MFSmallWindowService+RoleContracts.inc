@@ -112,9 +112,9 @@
             [self.admissionController.pendingInteractiveReplacementBundleIdentifier isEqualToString:bundleIdentifier]) {
             self.admissionController.pendingInteractiveReplacementBundleIdentifier = nil;
         }
-        if (sameRouterGeneration && [self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:
+        if (sameRouterGeneration && [self.admissionController.fullscreenTargetBundleIdentifier isEqualToString:
                 bundleIdentifier]) {
-            self.routingComponent.fullscreenTargetBundleIdentifier = nil;
+            self.admissionController.fullscreenTargetBundleIdentifier = nil;
         }
         [worker recordReportEvent:@"scene-destroyed-session-invalidated"
                           details:@{
@@ -453,9 +453,9 @@
     if ([self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] == worker) {
         [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
     }
-    if ([self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:
+    if ([self.admissionController.fullscreenTargetBundleIdentifier isEqualToString:
             bundleIdentifier]) {
-        self.routingComponent.fullscreenTargetBundleIdentifier = nil;
+        self.admissionController.fullscreenTargetBundleIdentifier = nil;
     }
     NSLog(@"[MeiFlow] small-window router stage=workspace-full-retired-to-background-task bundle=%@ reason=%@ exactTaskRetained=%@",
           bundleIdentifier, reason ?: @"unknown",
@@ -765,7 +765,7 @@
     self.admissionController.transitionBundleIdentifier = target.bundleIdentifier;
     self.admissionController.transitionGeneration += 1;
     self.admissionController.transitionRequiresGeneration = NO;
-    self.routingComponent.fullscreenTargetBundleIdentifier = target.bundleIdentifier;
+    self.admissionController.fullscreenTargetBundleIdentifier = target.bundleIdentifier;
     target.transitionInFlight = YES;
     worker.context.transitionInFlight = YES;
     [self reconcileKeyboardExternalizationStateForReason:
@@ -793,9 +793,9 @@
     }
     target.transitionInFlight = NO;
     worker.context.transitionInFlight = NO;
-    if ([self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:
+    if ([self.admissionController.fullscreenTargetBundleIdentifier isEqualToString:
             worker.context.bundleIdentifier]) {
-        self.routingComponent.fullscreenTargetBundleIdentifier = nil;
+        self.admissionController.fullscreenTargetBundleIdentifier = nil;
     }
     NSDictionary<NSString *, id> *contract = nil;
     NSError *contractError = nil;
@@ -902,9 +902,9 @@
         return NO;
     }
     record.workspaceFullRetained = NO;
-    if ([self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:
+    if ([self.admissionController.fullscreenTargetBundleIdentifier isEqualToString:
             record.bundleIdentifier]) {
-        self.routingComponent.fullscreenTargetBundleIdentifier = nil;
+        self.admissionController.fullscreenTargetBundleIdentifier = nil;
     }
     record.transitionInFlight = NO;
     worker.context.transitionInFlight = NO;
@@ -1162,18 +1162,18 @@
                 @"workspace-full-contract-rejected"];
             return;
         }
-        if ([self.routingComponent.fullscreenTargetBundleIdentifier
+        if ([self.admissionController.fullscreenTargetBundleIdentifier
                 isEqualToString:bundleIdentifier]) {
-            self.routingComponent.fullscreenTargetBundleIdentifier = nil;
+            self.admissionController.fullscreenTargetBundleIdentifier = nil;
         }
         [self finishRouterTransitionForBundleIdentifier:bundleIdentifier
                                                  reason:event];
         return;
     }
     BOOL ownsPreparedFullscreen =
-        [self.routingComponent.fullscreenTargetBundleIdentifier isEqualToString:bundleIdentifier];
+        [self.admissionController.fullscreenTargetBundleIdentifier isEqualToString:bundleIdentifier];
     if (ownsPreparedFullscreen && !fullscreenCommitted) {
-        self.routingComponent.fullscreenTargetBundleIdentifier = nil;
+        self.admissionController.fullscreenTargetBundleIdentifier = nil;
     }
     if (presentationClosed || indeterminateFullscreenPresentationGone) {
         [worker clearBootstrapUnderlayWithReason:
