@@ -221,12 +221,12 @@ M21–M32 改正；本文取代 2026-10-19 审查。另一项需要产品决定�
 
 ### 阶段 3：拆万能对象（分多包，先建行为测试）
 
-1. **D14 第一刀**（在阶段 1 第 1 项之后）：`Service+Router.inc` → `MFSmallWindowAdmissionController`，Router 的 `pending*` / `transition*` / `activeNotification*` 属性随之搬走；三条回归路径（Mini ↔ 轻量、全屏 ↔ 浮窗、普通关闭）验收。之后按 OpenPipeline、SurfaceReadiness、各 Handoff、Close 逐片进行。（后记：切片编进控制器与 32 个转发器已做；属性搬移 2026-10-26 第二批已做；D1 第三批做完——五个带根分支的切片搬入子类、Lifecycle / Reporting 分半、`routerMode` 删除；Router 命令接口的第一个对象（锁屏恢复见证）与 SessionRecord weak 第四批已做；第二步（准入控制器再收 5 个字段、保留任务改命令、Switcher 遮挡成对象）第五批已做，见 §11。）
+1. **D14 第一刀**（在阶段 1 第 1 项之后）：`Service+Router.inc` → `MFSmallWindowAdmissionController`，Router 的 `pending*` / `transition*` / `activeNotification*` 属性随之搬走；三条回归路径（Mini ↔ 轻量、全屏 ↔ 浮窗、普通关闭）验收。之后按 OpenPipeline、SurfaceReadiness、各 Handoff、Close 逐片进行。（后记：切片编进控制器与 32 个转发器已做；属性搬移 2026-10-26 第二批已做；D1 第三批做完——五个带根分支的切片搬入子类、Lifecycle / Reporting 分半、`routerMode` 删除；Router 命令接口的第一个对象（锁屏恢复见证）与 SessionRecord weak 第四批已做；第二步（准入控制器再收 5 个字段、保留任务改命令、Switcher 遮挡成对象）第五批已做，见 §11。）（第六批后记：第三步——根报告控制器——2026-10-27 已做，Router 公开属性 14 → 11，没有裸状态可收。）
 2. **D3 通知模块独立**、**D15 QuickReply 按进程分目录**、**D2 拆 Environment**（并入 D18 的 `MFPreferences`）、**D16 搬 `MFAppSceneStatePublisher` 与改名 `MFExternalApplicationDiagnostics`**、**D6 拆 QQ / 抖音适配器**、**D9 / D4**：与上轮计划相同。（后记：D3、D15、D2 + D18、D16 已做；D4 两步、D9、D6 第一刀 2026-10-26 第二批已做；D6 第二步、D4 第三步（分锁）、R5、D17 / R2 第三批已做，见 §11。）
 
 ### 阶段 4：测试改造（与阶段 3 同步）
 
-100 个切片测试按模块改为链接真实编译单元的行为测试（优先 Transport、Dock 协调器、通知查找、SessionRegistry、OpenRoutePolicy、弹幕合成 / 合并）；109 个文本检查只保留“禁止回退”护栏；测试名与 reason 去掉候选号（D11，100 个字符串、24 个文件名）。`tools/audit_tests.py` 的 `slices` 数应逐包下降。（后记：D11 2026-10-26 第二批已做，101 个字面量、24 个文件；切片测试与文本守卫的改造第三批仍未动；第四批 Transport 四个与键盘帧桥改为真实单元（切片 100 → 95）；第五批 Transport 的文本守卫改为真实单元上的行为测试，其余见 §11。）
+100 个切片测试按模块改为链接真实编译单元的行为测试（优先 Transport、Dock 协调器、通知查找、SessionRegistry、OpenRoutePolicy、弹幕合成 / 合并）；109 个文本检查只保留“禁止回退”护栏；测试名与 reason 去掉候选号（D11，100 个字符串、24 个文件名）。`tools/audit_tests.py` 的 `slices` 数应逐包下降。（后记：D11 2026-10-26 第二批已做，101 个字面量、24 个文件；切片测试与文本守卫的改造第三批仍未动；第四批 Transport 四个与键盘帧桥改为真实单元（切片 100 → 95）；第五批 Transport 的文本守卫改为真实单元上的行为测试，其余见 §11。）（第六批后记：桥核心、通知查找、对象图 walker、工厂重置、OpenRoutePolicy、Dock 投影六个模块的文本守卫改为行为测试，61 条删除，见 §11。）
 
 ### 不建议做的事
 
@@ -449,3 +449,29 @@ sh tests/run.sh
 - **Router 的 4 个报告去抖字段与 `started`**：见上。
 
 本批以一个包 `1.0.4-008`（代码提交 `6359414`）发布到越狱源（2026-10-27，未上机）：总包验收清单见 HISTORY 该行。
+
+2026-10-27 用户要求把剩下的改完，全部改完后自行实机测试所有功能。第六批同日在工作树完成，以 `1.0.4-009`（代码提交 `9141977`）出包、未上机。逐项（每项一个提交；改生产代码的提交前 Theos 构建通过并跑完整 `tests/run.sh`，只改测试的提交前跑改到的脚本，六个测试提交之后与候选树各再跑一轮完整 `run.sh`，结果见 BASELINE）：
+
+**Router 命令接口第三步**（2026-10-27）：Router 剩下的 4 个裸状态是根报告的去抖字段（`rootActiveSessionIndexPersistScheduled` / `Generation`、`keyboardExternalizationFingerprint` / `Reason`），只有 `Service+Reporting.inc` 的根半读写。做法与锁屏恢复控制器相同：`Service+Reporting.inc` 改名 `MFSmallWindowReportingController.inc`，编进新单元 `MFSmallWindowReportingController`（`.h` 7 个方法 4 个属性，`.m` 99 行，Lifecycle 里与其他三个控制器相邻创建），四个字段是它的属性，两个报告键与 0.05 秒合并间隔随方法搬走；方法原文照搬，只去掉根判断（控制器只为根存在）、把留在 Service 的相机范围核对改经 `self.service` 调用。Service 留 `reporting` 访问器与五个一行转发器（Lifecycle、通知结果与子类的 Reporting 切片经它调根）；夹具 `MF_ROUTER_STATE_STUB` 以 KVC 答 `reporting`。Router 公开属性 14 → 11，剩下的全是对象引用（四个控制器、过渡对象、Launcher、报告仓、Worker 表、会话登记表）、委托与 `started`——D19 说的“裸状态改走命令接口”到此没有裸状态可收；再往下是把 Router 并进组合根，不在本审查的清单里。新单元照搬锁屏恢复控制器的 import 集合再按使用裁到 51 个（`MFVersion.h`、`MFCandidateIdentity.h`、`MFLiveObjects.h`、`MFPreferences.h` 四个是报告方法自己要的）。守卫：Performance 的合并区间从控制器文本取，VersionIdentity / ResponsibilitySlice / DirectSceneLaunch / Preferences / materialize 跟着新单元。
+
+**一个自 2026-10-22 起静默未跑的守卫**（2026-10-27，做第三步时发现）：`tests/MFLandscapeHorizontalResetRequestTests.sh` 第 9 行引用了未定义的 `$MF_PROJECT_DIR`（f7cdbf1 把 `MFPreferences.m` 加进它的编译行时写错了变量），`set -eu` 下本该退出 1；但 bash 3.2（macOS 的 `/bin/sh`）在设了 EXIT trap 时把 `set -u` 的展开错误报成退出码 0（`set -e` 的命令失败、编译失败与 assert 中止都正确传出，只有未定义变量这一种被吞），所以它的行为测试（`MFLandscapeHorizontalResetRequestTests.m`：复位请求等浮窗、空闲时执行、重复请求答一次、重启后续跑）与 python 检查五天没跑过，`run.sh` 也没停过。它钉的角色变更检查（`if (!self.routerMode)`）在 5f5cb8c（2026-10-26，`routerMode` 删除）就已失效，同样没人发现。改为 `$ROOT`，钉子改钉 `runPendingIfIdle` 调用，跑通。随后把 302 个脚本逐个跑一遍并扫 stderr（unbound variable / bad substitution / syntax error / No such file），只有这一个。约定记在 DEVELOPMENT 的测试改造行：带 EXIT trap 的脚本里未定义变量不会让套件失败，脚本只用自己定义的根路径变量，逐个脚本跑一遍时同时扫 stderr。
+
+**阶段 4：六个模块的文本守卫改为行为测试**（2026-10-27）：按第五批的判法逐条读，先列出每个守卫钉在“已被真实测试链接的单元”上的条数（57 个守卫有，其余钉的全是 UIKit / SpringBoard 单元），再按 §10 的顺序取模块。
+- 桥核心（Runtime，第五批点名的下一个）：新建 `MFBridgeCoreContractTests`，`#import` 真实的 `MFInterprocessBridgeCore.m`、只换两个端口原语与 Darwin post，每个场景一个进程——弹幕点按请求（专用消息号 8、App 侧在非主线程发送且只带标识符；合格且新鲜的请求到达处理器，不合格发送者 / 过期 / 超长 / 多余字段都丢）、键盘收起命令（shrink 范围的收起带 bundle 与空 scene、不需外置会话；scope 键只许 shrink 命令；每条命令都做精确 bundle 核对）、前台状态发布（语义相同不重发、几何代际与方向变化重发、越界代际拒绝）。`MFBarrageTapOpenSourceTests`、`MFFullscreenShrinkKeyboardSourceTests`、`MFPerformanceSourceTests`、`MFSmallWindowOrientationSourceTests` 删 15 条；客户端五次重试的常量与日志 token 保留。
+- 通知查找（§10 点名）：`MFNotificationConversationLookupTests` 本就链接真实的查找、遍历、挑战与信封代码，加五个场景——平台比较精确（前缀 / 后缀 / 大小写变体都不算）、只经严格 getter 读（返回 Class 的 `threadID` 不读）、QQ 信封恰成一个 token 且 QQ 从清单匹配到、微信信封是唯一 token（不再加通用字段 token）、一条通知里两个信封即歧义、不登记。顺带新建 `MFPrivateABIObjectGetterTests`（`Runtime/MFPrivateABI.h` 原样编译：只调无参、编码以 `@` 开头的方法，Class 返回除非点名否则拒绝，异常与未知 selector 读作 nil）。七个守卫删 21 条（含 `MFNotificationDiagnosticSourceTests` 钉共用 getter 门的三条与查找 helper 的一条）；禁止回退与日志 token 保留。读代码时见到：查找的微信分支把信封计数只写进日志行、不写进引用的 `details`（QQ 分支两处都写）——`details` 只供日志，未改。
+- 对象图 walker（Notification）：`MFNotificationObjectGraphWalkerTests` 原样编译头文件，在小图上验证广度优先、每对象一次（共享子节点与环）、节点上限、深度门、enqueue 拒绝 nil / 自身 / 满队列、停止信号、七个子 selector；守卫的 4 条头文件钉子删，三个 UIKit 调用方的规则钉子留。
+- 工厂重置（Runtime）：`MFFactoryResetTests` 加断言 `MFFactoryResetOwnsPreferenceName` 认领悬浮球 PNG / GIF、不认领外来偏好文件；`MFLauncherOrbImageSourceTests` 的 2 条删。
+- OpenRoutePolicy / StartupRoleGeometry（§10 点名）：`MFSmallWindowOpenRoutePolicyTests.c` 早已覆盖 `MFDirectSceneLaunchSourceTests` 钉的全部输入 / 结果 / 顺序，`MFSmallWindowStartupRoleGeometryTests.c` 覆盖三个启动角色与 Mini 缩放：17 条删；`chromeHeight` 在 Mini 摆位里的份额测试没断言，1 条留。
+- Dock 投影（§10 的 Dock 协调器）：协调器与视图是 UIKit 单元、没有 Foundation 测试，它们的钉子全留；`MFQuickReplyDockProjectionTests` 覆盖的投影策略顺序钉与入口钉 2 条删。
+合计 61 条实现文本钉子删除、三个新测试脚本（桥核心、walker、getter）、两个既有测试加场景（查找、工厂重置），`tools/audit_tests.py`：编译脚本 188 → 191，文本守卫脚本数不变（没有整个删掉的脚本），切片 95 不变。SessionRegistry（§10 点名）没有文本守卫钉它、行为测试早已真实链接，无事可做；弹幕合成只有设置页的范围核对读它的文本，留。
+
+**模拟器探路**（2026-10-27）：为阶段 4 剩下的 92 个切片测试试了模拟器路线：`MFSmallWindowShellPresenter.m`、`MFKeyboardCarrierController.m`、`MFFullscreenShrinkGestureRecognizer.m`、`MFSmallWindowDisplayCoordinateMapper.m` 四个 UIKit 单元用 iPhoneSimulator SDK 能原样编成目标文件（无告警）；但本机只有 iOS 27.0 / 27.1 的模拟器运行时，产品面向 iOS 16–17，而且这些单元在 SpringBoard 里靠私有 ABI 与 hook，模拟器 App 进程里没有宿主对象——能证明的只是“编得过”与纯 UIKit 几何，每个测试仍是一次重写，还给套件加一个 Xcode / 模拟器依赖。没有动手，等用户裁决。
+
+**本批数字**（工具复算）：主 dylib 编译单元 195 → 196（`MFSmallWindowReportingController`）、四目标去重 213 → 214、主 dylib 编译单元行数 78,869 → 78,986、闭包 498 / 114,409 → 500 / 114,565、`.inc` 24 个不变（基类 8 + `Router.inc` + 子类 13 + 两个控制器切片）、Service 基类本体 443 行 + 8 个切片 3,188（Lifecycle 切片 392 行）、子类 100 + 13 个切片 6,825、准入控制器 167 行 / 24 个属性 + `Router.inc` 1,986、锁屏恢复控制器 111 + 切片 912、Switcher 遮挡控制器 282 行、报告控制器 99 + 切片 400、Router 公开属性 14 → 11、跨模块边 544 → 586（SW/Service → Core 62、→ Scene 75、→ Runtime 46；QuickReply → Runtime 40）、主 dylib 常开 `NSLog` / `MFVerboseLog` 437 / 314；测试 506 个文件、307 个脚本（编译 191、切片 95、文本 116、模板 58，`run.sh` 外 0 个）。
+
+**本批未做与理由**：
+- **阶段 4 其余 92 个切片测试**：见第四批普查与上面的模拟器探路；需要 UIKit 外的 Service 测试缝或模拟器。
+- **其他模块的文本守卫**：按钉在已真实链接单元上的条数排下一批——ABI 能力解析器（`MFABICapabilityResolverSourceTests` 20 条，`MFABICapabilityResolverTests.m` 在）、QQ / 微信通知服务身份与 protobuf（三个守卫约 15 条，各自的 `.m` 测试在）、横幅收起（`MFNotificationBannerDismissSourceTests` 14 条，`run_notification_banner_dismissal.sh` 真实链接）、Scene 方向观察者的详细证据门（`MFVerboseEvidenceGateSourceTests` 21 条 python 断言，`MFSceneOrientationSystemObserverTests.m` 在）、Service 守卫钉的四个 `.c` 策略（各 1 条）与 Scene handoff 控制器 / 任务生命周期桥（`MFSmallWindowHardBoundarySourceTests` 46 + 27 条，先要判定链接它们的 `.sh` 是真实单元还是带桩）；其余守卫钉的都是 UIKit / SpringBoard 单元，留。
+- **Router**：没有裸状态可收，见上。
+
+本批以一个包 `1.0.4-009`（代码提交 `9141977`）发布到越狱源（2026-10-27，未上机）：总包验收清单见 HISTORY 该行。
