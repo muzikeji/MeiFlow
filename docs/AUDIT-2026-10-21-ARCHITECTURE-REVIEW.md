@@ -221,12 +221,12 @@ M21–M32 改正；本文取代 2026-10-19 审查。另一项需要产品决定�
 
 ### 阶段 3：拆万能对象（分多包，先建行为测试）
 
-1. **D14 第一刀**（在阶段 1 第 1 项之后）：`Service+Router.inc` → `MFSmallWindowAdmissionController`，Router 的 `pending*` / `transition*` / `activeNotification*` 属性随之搬走；三条回归路径（Mini ↔ 轻量、全屏 ↔ 浮窗、普通关闭）验收。之后按 OpenPipeline、SurfaceReadiness、各 Handoff、Close 逐片进行。（后记：切片编进控制器与 32 个转发器已做；属性搬移 2026-10-26 第二批已做；D1 第三批做完——五个带根分支的切片搬入子类、Lifecycle / Reporting 分半、`routerMode` 删除；Router 命令接口的第一个对象（锁屏恢复见证）与 SessionRecord weak 第四批已做，见 §11。）
+1. **D14 第一刀**（在阶段 1 第 1 项之后）：`Service+Router.inc` → `MFSmallWindowAdmissionController`，Router 的 `pending*` / `transition*` / `activeNotification*` 属性随之搬走；三条回归路径（Mini ↔ 轻量、全屏 ↔ 浮窗、普通关闭）验收。之后按 OpenPipeline、SurfaceReadiness、各 Handoff、Close 逐片进行。（后记：切片编进控制器与 32 个转发器已做；属性搬移 2026-10-26 第二批已做；D1 第三批做完——五个带根分支的切片搬入子类、Lifecycle / Reporting 分半、`routerMode` 删除；Router 命令接口的第一个对象（锁屏恢复见证）与 SessionRecord weak 第四批已做；第二步（准入控制器再收 5 个字段、保留任务改命令、Switcher 遮挡成对象）第五批已做，见 §11。）
 2. **D3 通知模块独立**、**D15 QuickReply 按进程分目录**、**D2 拆 Environment**（并入 D18 的 `MFPreferences`）、**D16 搬 `MFAppSceneStatePublisher` 与改名 `MFExternalApplicationDiagnostics`**、**D6 拆 QQ / 抖音适配器**、**D9 / D4**：与上轮计划相同。（后记：D3、D15、D2 + D18、D16 已做；D4 两步、D9、D6 第一刀 2026-10-26 第二批已做；D6 第二步、D4 第三步（分锁）、R5、D17 / R2 第三批已做，见 §11。）
 
 ### 阶段 4：测试改造（与阶段 3 同步）
 
-100 个切片测试按模块改为链接真实编译单元的行为测试（优先 Transport、Dock 协调器、通知查找、SessionRegistry、OpenRoutePolicy、弹幕合成 / 合并）；109 个文本检查只保留“禁止回退”护栏；测试名与 reason 去掉候选号（D11，100 个字符串、24 个文件名）。`tools/audit_tests.py` 的 `slices` 数应逐包下降。（后记：D11 2026-10-26 第二批已做，101 个字面量、24 个文件；切片测试与文本守卫的改造第三批仍未动；第四批 Transport 四个与键盘帧桥改为真实单元（切片 100 → 95），其余切片与文本守卫的理由见 §11。）
+100 个切片测试按模块改为链接真实编译单元的行为测试（优先 Transport、Dock 协调器、通知查找、SessionRegistry、OpenRoutePolicy、弹幕合成 / 合并）；109 个文本检查只保留“禁止回退”护栏；测试名与 reason 去掉候选号（D11，100 个字符串、24 个文件名）。`tools/audit_tests.py` 的 `slices` 数应逐包下降。（后记：D11 2026-10-26 第二批已做，101 个字面量、24 个文件；切片测试与文本守卫的改造第三批仍未动；第四批 Transport 四个与键盘帧桥改为真实单元（切片 100 → 95）；第五批 Transport 的文本守卫改为真实单元上的行为测试，其余见 §11。）
 
 ### 不建议做的事
 
@@ -412,7 +412,7 @@ sh tests/run.sh
 
 本批以一个包 `1.0.4-006`（代码提交 `dcd16de`）发布到越狱源（2026-10-26，未上机）：总包验收清单见 HISTORY 该行。
 
-2026-10-26 用户在真机验证前三批的全部改动无误之后要求：把剩下的全部做完。第四批同日在工作树完成，以 `1.0.4-007`（代码提交 `6b60902`）出包、未上机。逐项（每项一个提交；改生产代码的提交前 Theos 构建通过，每个提交前完整 `tests/run.sh` 通过，结果见 BASELINE）：
+2026-10-26 用户在真机验证前三批的全部改动无误之后要求：把剩下的全部做完。第四批同日在工作树完成，以 `1.0.4-007`（代码提交 `6b60902`）出包；用户 2026-10-27 实机验证通过。逐项（每项一个提交；改生产代码的提交前 Theos 构建通过，每个提交前完整 `tests/run.sh` 通过，结果见 BASELINE）：
 
 **锁屏恢复见证状态对象**（2026-10-26，Router 命令接口的第一个对象）：Router 的 22 个 `lockStateRecovery*` 字段与 `pendingLockStateRecoveryWitnesses` 搬进 `SmallWindow/Service/MFSmallWindowLockRecoveryController`（Router 持有，`lockRecovery`），`LockRecovery.inc` 改名 `MFSmallWindowLockRecoveryController.inc` 编进它（11 个方法 912 行），属性去掉 `lockStateRecovery` 前缀（`lockStateDiagnosticSequence` → `diagnosticSequence`、`lockStateRecoveryDebounceGeneration` → `debounceGeneration`、`…WitnessArmed` → `witnessArmed`、`…InFlight` → `inFlight`、`…OperationGeneration` → `operationGeneration`、`…VisualFreezeActive` / `…VisualFreezeSequence` → `visualFreezeActive` / `visualFreezeSequence`、`…WitnessSequence` → `witnessSequence`、`pendingLockStateRecoveryWitnesses` → `pendingWitnesses`、`…WitnessRecord` / `Worker` / `Context` / `Coordinator` / `Session` / `RecordGeneration` / `CallbackGeneration` / `RecordIdentifier` / `SessionIdentifier` / `SceneToken` / `HandleToken` / `ProcessToken` / `Role` → `witness*`）。Service 留 `lockRecovery` 访问器与锁屏通知的一行转发器 `handleSystemLockStateDidChangeNotification:`，RoleContracts / RoleInteraction / Reporting / Router 切片读 `self.lockRecovery.<名字>`（16 处），控制器把四个根动作（`reconcileCameraAccessScope`、`drainPendingLauncherIntentForReason:`、`validateFloatingContractForWorker:`、`requestCloseWorker:`）交回 Service；报告键保留旧名（HISTORY 对照）。Router 公开属性 42 → 21。测试：夹具宏 `lockRecovery` 返回同一个桩，8 个测试文件跟改名，3 个守卫改钉。控制器单元照搬了 Service 的 import 集合，同批按第三批的规则收窄（59 → 48 个头文件）。
 
@@ -433,4 +433,19 @@ sh tests/run.sh
 - **阶段 4 其余 92 个切片测试**：见普查；需要 UIKit 或 Service 的测试缝。
 - **Router 命令接口的其余**：Router 仍有 21 个公开属性（Worker 表、Launcher、横屏等）由切片经 `routingComponent` 直接读写；把它们收成方法要逐族设计，锁屏恢复是第一个族。
 
-本批以一个包 `1.0.4-007`（代码提交 `6b60902`）发布到越狱源（2026-10-26，未上机）：总包验收清单见 HISTORY 该行。
+本批以一个包 `1.0.4-007`（代码提交 `6b60902`）发布到越狱源（2026-10-26；用户 2026-10-27 实机验证通过）：总包验收清单见 HISTORY 该行。
+
+2026-10-27 用户实机验证 `1.0.4-007` 无误后要求继续做剩下的内容。第五批同日在工作树完成，以 `1.0.4-008`（代码提交 `6359414`）出包、未上机。逐项（每项一个提交；改生产代码的提交前 Theos 构建通过，每个提交前完整 `tests/run.sh` 通过，结果见 BASELINE）：
+
+**Router 命令接口第二步**（2026-10-27）：Router 剩下的 21 个公开属性里 13 个是裸状态，按族处理。①准入族：`keepAliveCloseInFlight` / `keepAliveCloseSupersededByLauncher`（关闭请求）、`pendingLauncherInteractionEvents`（Launcher 意图）、`fullscreenTargetBundleIdentifier`（transition*）、`notificationOutcomeHandler`（通知会话激活）归 `MFSmallWindowAdmissionController`，D14 第二步同一套做法：Router 切片读自己的属性，其余切片读 `self.admissionController.<名字>`（36 处）；经可能为 nil 的 transition worker 读到的那一处保留显式的 nil 判断。②保留后台任务：`retainedBackgroundTasks` 原是每个切片直接下标的公开可变字典，改为 Router 私有，Router 答六个命令（`retainedBackgroundTaskForBundleIdentifier:`、`setRetainedBackgroundTask:forBundleIdentifier:`、`removeRetainedBackgroundTaskForBundleIdentifier:`、`removeRetainedBackgroundTasksForBundleIdentifiers:`、`enumerateRetainedBackgroundTasksUsingBlock:`、`retainedBackgroundTaskCount`），语义与字典逐一对应（nil 任务即删除，下标赋 nil 本来如此）；39 处调用一一改写，含两处先经 worker 的 routingComponent 再回退根的 `?:` 写法照搬。③AppSwitcher 视觉遮挡：Router 的 `visibleSwitcherWindow` / `switcherVisualOcclusionActive` 与 Lifecycle 切片拥有它们的三个方法（Switcher 窗口可见性通知、语义 AppSwitcher 状态变化、遮挡调和）成为 `SmallWindow/Service/MFSmallWindowSwitcherOcclusionController`（Router 持有，`switcherOcclusion`；属性改名 `visibleWindow` / `visualOcclusionActive`），方法原文搬入，锁屏恢复的配方：Router 在创建锁屏恢复控制器处创建它，服务留两个通知入口的一行转发器给组合根，其余切片读 `self.switcherOcclusion.visualOcclusionActive`（10 处）；单元 import 按第三批的规则收窄到 47 个（第一轮因共用的私有头要宿主的 import 报错，照搬锁屏恢复控制器的集合再收）。Router 公开属性 21 → 14：剩下的是 8 个对象引用与委托（准入 / 锁屏恢复 / Switcher 遮挡三个控制器、过渡对象、Launcher、报告仓、worker 表、会话登记表）、`started`，以及只有根 Reporting 切片读写的 4 个报告去抖字段（根活动会话索引持久化的调度与代、键盘外置的指纹与代）——再收要先定报告状态的归属。测试：夹具宏答 `admissionController` / `switcherOcclusion` 与六个保留任务命令（经 KVC 走桩自己的字典），4 个桩改名属性，4 个守卫改钉（More 面板守卫改读含控制器的服务全文：遮挡转发给 Launcher 的那行搬进了控制器）。
+
+**阶段 4：Transport 的文本守卫改为行为测试**（2026-10-27）：读过 13 个钉 Transport 文本的守卫后逐条判定。钉实现文本而行为可测的，改为真实单元上的场景：客户端新建 `MFPlatformClientContractTests`（经第四批的 harness，15 个场景——hello 恰好七个键与值、QQ 专用端口且不与抖音 / 微信共用、认证请求恰好元组加 op、进程代非 UUID / 无处理器 / 进程名不对三道门（最后一道由同一二进制改名 `NotQQ` 运行）、live display 发布为消息 105 / op `publish-live-display-v2`、回复丢失重试一次后接受、session-invalid 先重握手、四次耗尽报 `transport-exhausted`、拒绝也走满预算、接受且 `notificationLookupReady` 时立即 fetch、查找答案六种归一化（not-found / not-ready / 未知理由 → not-ready / matched / 记录非 UUID → not-ready / ambiguous 原样））；服务端在 `MFQuickReplyTransportBoundaryTests` 新增两组场景（hello 多键 / 缺键 / 超长字符串拒绝且不抛异常、QQ hello 投到抖音端点不建任何状态、同会话 hello 保留待处理激活并沿用 nonce、单飞（待处理时第二次入队返回 nil）、激活成功清目标未读、未读批次一条畸形即全不生效、未读变化只重发一次快照、相同未读不重发、ambiguous 立即失败关闭、not-ready 与"记录尚未发布"都等下一修订、发布该记录的修订恢复查找并派发激活、客户代只在主线程作答；查找 not-found 后约一秒以同一请求重发、过期后不再重发）。禁止回退（退役符号、共享端点、强制转型、不存在的 libSandy 符号）与常量（重发间隔 1.0 秒、上限 8）的钉子保留；设备才能证明的事实（沙盒 profile 名的映射）保留；"必须用共享 libSandy 加载器"改为禁止 Transport 自己 `dlsym(`。共删 52 条实现文本钉子：`MFPlatformQuickReplyProductionSourceTests` 的五个 awk / sed 结构断言与它的自变异检查、13 条 `require`；`MFNotificationLookupReissueSourceTests` 8 → 2 条；`MFNotificationUnreadGateSourceTests`、`MFNotificationConversationRuleSourceTests`、`MFNotificationLiveV2SourceTests`、`MFGlobalDockProductionSourceTests`、`MFQQPersistentDockSourceTests`、`MFQQStableLivePublicationSourceTests`、`MFSingleAccountLiveDockBoundarySourceTests`、`MFQQNotificationIdentityActivationSourceTests`、`MFWeChatNotificationIdentityActivationSourceTests` 各删它们钉 Transport 客户端 / 服务端文本的部分。`tools/audit_tests.py`：文本守卫脚本数不变（没有整个删掉的脚本），编译脚本 187 → 188。其他模块的文本守卫未动：同样逐条读，一次一个模块。
+
+**本批数字**（工具复算）：主 dylib 编译单元 194 → 195（`MFSmallWindowSwitcherOcclusionController`）、四目标去重 212 → 213、主 dylib 编译单元行数 78,539 → 78,869、闭包 496 / 114,242 → 498 / 114,409、`.inc` 36 个不变、Service 基类本体 424 行 + 9 个切片 3,589（Lifecycle 切片 390 行）、子类 100 + 13 个切片 6,825、准入控制器 167 行 / 24 个属性 + `Router.inc` 1,986、锁屏恢复控制器 111 + 切片 912、Switcher 遮挡控制器 282 行、Router 公开属性 21 → 14、跨模块边 506 → 544（SW/Service → Core 55、→ Scene 64、→ Runtime 40；QuickReply → Runtime 40）、主 dylib 常开 `NSLog` / `MFVerboseLog` 437 / 314；测试 500 个文件、304 个脚本（编译 188、切片 95、文本 116、模板 58，`run.sh` 外 0 个），`MFPlatformQuickReplyProductionSourceTests` 1,174 → 898 行。
+
+**本批未做与理由**：
+- **文本守卫（Transport 以外）**：按模块逐条读，下一个是桥核心（7 个守卫钉 `MFInterprocessBridgeCore.m`，`MFBarrageBridgeDeliveryTests` 与键盘帧测试已经是真实核心）。
+- **阶段 4 其余 92 个切片测试**：见第四批普查；需要 UIKit 或 Service 的测试缝。
+- **Router 的 4 个报告去抖字段与 `started`**：见上。
+
+本批以一个包 `1.0.4-008`（代码提交 `6359414`）发布到越狱源（2026-10-27，未上机）：总包验收清单见 HISTORY 该行。
