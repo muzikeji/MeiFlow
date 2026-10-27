@@ -18,11 +18,10 @@ for file in "$MF_DECODER_HEADER" "$MF_DECODER_SOURCE" \
     [ -s "$file" ] || fail "required E0.1 input is missing: $file"
 done
 
+# The acme inspection (the 57392 ordinary route, the two fixed candidate paths,
+# value-free log rows, bounded field numbers) is behavior-tested by
+# MFQQNotificationServiceProtobufTests (2026-10-27); the two size caps stay pinned.
 for required in \
-    'msgBody.field8' 'msgBody.content.field1' \
-    'MFQQNotificationServiceInspectAcme' \
-    'MFQQNotificationServiceProtobufLogRows' \
-    'routeMatchesOrdinaryMessage' '57392' \
     'MFQQNotificationServiceMaximumProtobufBytes' \
     'MFQQNotificationServiceMaximumFieldCount'; do
     grep -Fq -- "$required" "$MF_DECODER_SOURCE" ||

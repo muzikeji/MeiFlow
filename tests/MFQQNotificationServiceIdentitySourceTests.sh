@@ -24,10 +24,8 @@ for required in \
     'didReceiveNotificationRequest:withContentHandler:' \
     'v32@0:8@16@?24' \
     'MFABIContractMetadataSnapshot' \
-    'QQNotificationService' \
     'MFPrivateABIInstallHook(' \
     'MFQQNotificationServiceOriginal(' \
-    'MFQQNotificationServiceWrapContentHandler' \
     'rawValueLogged=0' \
     'contentLogged=0' \
     'notificationMutated=0'; do
@@ -35,6 +33,9 @@ for required in \
         fail "exact read-only probe contract is missing: $required"
 done
 
+# The process identity match and the content-handler wrapper (observe both
+# attempts, forward once) are behavior-tested by MFQQNotificationServiceIdentityTests
+# (2026-10-27).
 [ "$(grep -Fc 'MFQQNotificationServiceOriginal(' "$MF_SOURCE")" -eq 1 ] ||
     fail 'the QQ extension original method must be dispatched exactly once'
 

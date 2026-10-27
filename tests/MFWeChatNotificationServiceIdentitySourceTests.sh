@@ -27,9 +27,7 @@ for required in \
     'handleNotificationContent:userInfo:contentHandler:' \
     'v40@0:8@16@24@?32' \
     'MFABIContractMetadataSnapshot' \
-    'WeChatNotificationServiceExtension' \
     'MFPrivateABIInstallHook(' \
-    'MFWeChatNotificationServiceObserveAndForwardInnerInvocation' \
     'originalForwarded=1' \
     'rawValueLogged=0' \
     'contentLogged=0' \
@@ -41,6 +39,9 @@ for required in \
         fail "exact inner identity producer contract is missing: $required"
 done
 
+# The process identity match and the observe-and-forward seam (observer and
+# original once each, every argument unchanged) are behavior-tested by
+# MFWeChatNotificationServiceIdentityTests (2026-10-27).
 [ "$(grep -Fc 'original(receiver, selector, content, userInfo, handler);' \
         "$MF_SOURCE")" -eq 1 ] ||
     fail 'the WeChat extension original inner method must dispatch exactly once'
