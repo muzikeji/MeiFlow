@@ -83,7 +83,7 @@
     if(!role||!scene||!handle||!process)return nil;
     BOOL userActionVisible=([role isEqual:@"lightweight"]||[role isEqual:@"mini"])&&
         context.presenter.hostRevealed&&context.presenter.inputContractSatisfied&&
-        !context.presenter.systemSwitcherVisuallyOccluded&&!root.routingComponent.switcherVisualOcclusionActive&&
+        !context.presenter.systemSwitcherVisuallyOccluded&&!root.switcherOcclusion.visualOcclusionActive&&
         MFResolveSystemLockState(NULL)==MFSystemLockStateResolutionUnlocked&&
         !MFSystemOverlayOccludesStablePresentations(NULL);
     return @{@"bundle":bundle,@"role":role,@"context":contextIdentifier ?: @"",

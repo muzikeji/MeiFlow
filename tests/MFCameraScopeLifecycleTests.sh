@@ -37,7 +37,7 @@ static NSArray *published;static BOOL enabled;
 - (id)recordForBundleIdentifier:(NSString*)b{(void)b;return self.record;}
 @end
 @interface MFSmallWindowService:NSObject
-@property BOOL routerMode,switcherVisualOcclusionActive;@property MFSmallWindowService *router;
+@property BOOL routerMode,visualOcclusionActive;@property MFSmallWindowService *router;
 @property NSMutableDictionary<NSString*,MFSmallWindowService*> *workersByBundle;@property Registry *sessionRegistry;@property MFSmallWindowSessionContext *context;
 @end
 MF_ROUTER_STATE_STUB(MFSmallWindowService)
@@ -63,7 +63,7 @@ int main(void){@autoreleasepool{
  w.context.openTransaction.deadline=[NSDate dateWithTimeIntervalSinceNow:-1];[r reconcileCameraAccessScope];assert(published.count==0&&"an expired shrink transaction grants nothing");
  w.context.openTransaction.isInFlight=NO;w.context.openTransaction.deadline=nil;[r reconcileCameraAccessScope];assert(published.count==0&&"a retained record without a transaction stays out");
  w.context.coordinator.state=MFSmallWindowStateLightweight;r.sessionRegistry.record.workspaceFullRetained=NO;
- r.switcherVisualOcclusionActive=YES;[r reconcileCameraAccessScope];assert(!enabled&&published.count==0);r.switcherVisualOcclusionActive=NO;
+ r.visualOcclusionActive=YES;[r reconcileCameraAccessScope];assert(!enabled&&published.count==0);r.visualOcclusionActive=NO;
  lockState=2;[r reconcileCameraAccessScope];assert(!enabled&&published.count==0);lockState=1;
  feature=NO;[r reconcileCameraAccessScope];assert(!enabled&&published.count==0);
  puts("PASS production camera scope lifecycle: opening/visible, edge, closing, fullscreen (retained stays out unless its shrink transaction is in flight), switcher, lock and feature disable");

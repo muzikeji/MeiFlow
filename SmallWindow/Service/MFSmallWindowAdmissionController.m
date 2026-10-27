@@ -83,6 +83,10 @@
     return self.routingComponent.lockRecovery;
 }
 
+- (MFSmallWindowSwitcherOcclusionController *)switcherOcclusion {
+    return self.routingComponent.switcherOcclusion;
+}
+
 - (MFSmallWindowService *)rootService {
     return self.service;
 }

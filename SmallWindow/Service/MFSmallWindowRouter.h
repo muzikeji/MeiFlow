@@ -7,6 +7,7 @@ NS_ASSUME_NONNULL_BEGIN
 @class MFSmallWindowRouter;
 @class MFSmallWindowAdmissionController;
 @class MFSmallWindowLockRecoveryController;
+@class MFSmallWindowSwitcherOcclusionController;
 @class MFFullscreenShrinkTransition;
 @class MFSmallWindowWorker;
 @class MFSmallWindowBundleSession;
@@ -19,7 +20,6 @@ NS_ASSUME_NONNULL_BEGIN
 @class MFSmallWindowSessionContext;
 @class MFSmallWindowCoordinator;
 @protocol MFHostedSceneSession;
-@class UIWindow;
 
 /// The only callback surface a bundle worker may use to report lifecycle
 /// changes to the cross-bundle owner.  The worker never reaches into Service
@@ -51,6 +51,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// The root lock-state recovery controller (audit D19 follow-up, 2026-10-26): the
 /// LockRecovery slice and its witness state as an object, reached as `lockRecovery.<name>`.
 @property (nonatomic, strong, nullable) MFSmallWindowLockRecoveryController *lockRecovery;
+/// The AppSwitcher visual occlusion (the Router command interface, second step,
+/// 2026-10-27): the Switcher window evidence and the suppression it arms, as an
+/// object, reached as `switcherOcclusion.<name>`.
+@property (nonatomic, strong, nullable) MFSmallWindowSwitcherOcclusionController *switcherOcclusion;
 
 @property (nonatomic, weak, nullable) id<MFSmallWindowRouterWorkerDelegate> delegate;
 @property (nonatomic, assign) BOOL started;
@@ -69,8 +73,6 @@ NS_ASSUME_NONNULL_BEGIN
 /// The Full -> Mini transition in flight (audit D9): interaction, recognizer
 /// intent, candidate sampling and progress; its delegate is the root service.
 @property (nonatomic, strong, readonly) MFFullscreenShrinkTransition *fullscreenShrinkTransition;
-@property (nonatomic, weak, nullable) UIWindow *visibleSwitcherWindow;
-@property (nonatomic, assign) BOOL switcherVisualOcclusionActive;
 
 - (instancetype)init NS_UNAVAILABLE;
 - (instancetype)initWithMaximumFloatingSessionCount:(NSUInteger)maximumCount

@@ -239,12 +239,12 @@
             @"pendingLauncherInteractionEventCount":
                 @(self.admissionController.pendingLauncherInteractionEvents.count),
             @"switcherVisualOcclusionActive": @(
-                self.routingComponent.switcherVisualOcclusionActive),
+                self.switcherOcclusion.visualOcclusionActive),
             @"visibleSwitcherWindowToken":
-                MFSmallWindowObjectToken(self.routingComponent.visibleSwitcherWindow),
+                MFSmallWindowObjectToken(self.switcherOcclusion.visibleWindow),
             @"visibleSwitcherWindowLevel": @(
-                self.routingComponent.visibleSwitcherWindow == nil ? -1.0 :
-                self.routingComponent.visibleSwitcherWindow.windowLevel),
+                self.switcherOcclusion.visibleWindow == nil ? -1.0 :
+                self.switcherOcclusion.visibleWindow.windowLevel),
             @"pendingInteractiveReplacementBundleIdentifier":
                 self.admissionController.pendingInteractiveReplacementBundleIdentifier ?: @"",
             @"fullscreenTargetBundleIdentifier":

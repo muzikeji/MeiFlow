@@ -278,7 +278,7 @@
         &overlayDetails);
     BOOL transientBlocked =
         lockState != MFSystemLockStateResolutionUnlocked ||
-        root.routingComponent.switcherVisualOcclusionActive || overlayBlocksLauncher;
+        root.switcherOcclusion.visualOcclusionActive || overlayBlocksLauncher;
     if (transientBlocked) {
         NSLog(@"[MeiFlow] small-window launcher-intent event=deferred-transient generation=%@ bundle=%@ source=%@ trigger=%@ lockState=%@ lockRoute=%@ switcherOccluded=%d overlayBlocksLauncher=%d overlayRoute=%@ ageMs=%.0f latestWins=1 sceneMutation=0",
               intent[@"intentGeneration"] ?: @0,
@@ -287,7 +287,7 @@
               reason ?: @"",
               MFSystemLockStateResolutionName(lockState),
               lockRoute ?: @"",
-              root.routingComponent.switcherVisualOcclusionActive,
+              root.switcherOcclusion.visualOcclusionActive,
               overlayBlocksLauncher,
               overlayDetails[@"route"] ?: @"",
               age * 1000.0);

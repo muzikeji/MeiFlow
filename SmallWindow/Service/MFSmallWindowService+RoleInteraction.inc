@@ -20,7 +20,7 @@
 - (NSString *)floatingEnvironmentDeferralReason {
     if (self.lockRecovery.inFlight || self.lockRecovery.witnessArmed)
         return @"lock-recovery";
-    if (self.routingComponent.switcherVisualOcclusionActive) return @"app-switcher";
+    if (self.switcherOcclusion.visualOcclusionActive) return @"app-switcher";
     if (MFResolveSystemLockState(NULL) != MFSystemLockStateResolutionUnlocked)
         return @"system-locked-or-unresolved";
     if (MFSystemOverlayOccludesStablePresentations(NULL)) return @"system-overlay";

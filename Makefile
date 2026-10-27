@@ -226,6 +226,7 @@ MF_SMALL_WINDOW_SERVICE_FILES = \
 	SmallWindow/Service/MFSmallWindowComposition.m \
 	SmallWindow/Service/MFSmallWindowAdmissionController.m \
 	SmallWindow/Service/MFSmallWindowLockRecoveryController.m \
+	SmallWindow/Service/MFSmallWindowSwitcherOcclusionController.m \
 	SmallWindow/Service/MFSmallWindowBundleSession.m \
 	SmallWindow/Service/MFFullscreenShrinkTransition.m \
 	SmallWindow/Service/MFSmallWindowService+NotificationOpening.m \

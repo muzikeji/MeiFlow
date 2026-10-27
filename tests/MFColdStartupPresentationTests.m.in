@@ -77,7 +77,7 @@ enum {MFSmallWindowInitialPresentationMini=1, MFSmallWindowMiniAnchorSideLeft=0}
 @property BOOL appSelectionExpanded;
 @property(strong) Context *context;
 @property(weak) Service *router;
-@property BOOL switcherVisualOcclusionActive;
+@property BOOL visualOcclusionActive;
 @property BOOL nativeSurfaceOnly;
 @end
 MF_ROUTER_STATE_STUB(Service)

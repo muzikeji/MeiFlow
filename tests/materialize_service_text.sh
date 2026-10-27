@@ -16,6 +16,9 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
 # the lock-state recovery controller (audit D19 follow-up) next
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_SERVICE_DIR/MFSmallWindowLockRecoveryController.m"
+# the AppSwitcher visual occlusion controller (2026-10-27) next
+sh "$MF_TEST_DIR/materialize_local_includes.sh" \
+    "$MF_SERVICE_DIR/MFSmallWindowSwitcherOcclusionController.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_SERVICE_DIR/MFSmallWindowService.m"
 sh "$MF_TEST_DIR/materialize_local_includes.sh" \

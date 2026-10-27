@@ -53,7 +53,7 @@ static __attribute__((unused)) BOOL MFSystemOverlayOccludesStablePresentations(N
 @interface MFSmallWindowService:NSObject
 @property(copy) NSString *pendingInitialMiniBundleIdentifier;
 @property BOOL routerMode;
-@property BOOL switcherVisualOcclusionActive;
+@property BOOL visualOcclusionActive;
 @property BOOL pendingFloatingIntentDrainScheduled;
 @property BOOL routerTransitionInFlight;
 @property BOOL routerTransitionRequiresGeneration;
@@ -180,24 +180,24 @@ int main(void){@autoreleasepool{
  r.witnessArmed=NO;[r drainPendingRoleRequest];assert(a.fullscreenCalls==1);
  r=fixture();a=r.workersByBundle[@"a"];
  [r requestRoleChangeForWorker:a action:MFSmallWindowRoleActionYieldToWorkspace];
- r.switcherVisualOcclusionActive=YES;retired(r,@"b");
+ r.visualOcclusionActive=YES;retired(r,@"b");
  assert(a.moves==0 && r.pendingRoleRequest!=nil && r.closed.count==1 && "occlusion must defer, never treat temporary input loss as corruption");
- r.switcherVisualOcclusionActive=NO;[r drainPendingRoleRequest];assert(a.moves==1);
+ r.visualOcclusionActive=NO;[r drainPendingRoleRequest];assert(a.moves==1);
  r=fixture();a=r.workersByBundle[@"a"];testOverlay=YES;
  [r requestRoleChangeForWorker:a action:MFSmallWindowRoleActionYieldToWorkspace];assert(r.closed.count==0 && r.pendingRoleRequest!=nil);
  testOverlay=NO;testLocked=YES;[r drainPendingRoleRequest];assert(r.closed.count==0);
  testLocked=NO;[r drainPendingRoleRequest];assert(r.closed.count==1);
  // Visibility notifications schedule one deferred drain after UIKit unwinds.
- MFSmallWindowService *resumed=fixture();resumed.switcherVisualOcclusionActive=YES;
+ MFSmallWindowService *resumed=fixture();resumed.visualOcclusionActive=YES;
  [resumed requestRoleChangeForWorker:resumed.workersByBundle[@"a"] action:MFSmallWindowRoleActionMinimize];
  [resumed schedulePendingFloatingIntentDrain];[resumed schedulePendingFloatingIntentDrain];
- resumed.switcherVisualOcclusionActive=NO;
- MFSmallWindowService *stale=fixture();stale.switcherVisualOcclusionActive=YES;
+ resumed.visualOcclusionActive=NO;
+ MFSmallWindowService *stale=fixture();stale.visualOcclusionActive=YES;
  MFSmallWindowService *oldWorker=stale.workersByBundle[@"a"];
  [stale requestRoleChangeForWorker:oldWorker action:MFSmallWindowRoleActionFullscreen];
  [stale schedulePendingFloatingIntentDrain];
  [stale.sessionRegistry removeRecord:[stale.sessionRegistry recordForBundleIdentifier:@"a"] error:nil];
- [stale.workersByBundle removeObjectForKey:@"a"];stale.switcherVisualOcclusionActive=NO;
+ [stale.workersByBundle removeObjectForKey:@"a"];stale.visualOcclusionActive=NO;
  dispatch_async(dispatch_get_main_queue(), ^{
   assert(resumed.exchanges==0 && resumed.pendingRoleRequest!=nil && !resumed.pendingFloatingIntentDrainScheduled);
   assert(([resumed.closed isEqual:@[@"b"]]));retired(resumed,@"b");

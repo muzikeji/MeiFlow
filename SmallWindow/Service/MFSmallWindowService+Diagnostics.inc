@@ -66,7 +66,7 @@
     MFSmallWindowService *root=self.rootService;
     if(!root)return;
     BOOL enabled=MFSmallWindowPreferenceBool(@"SmallWindowEnabled",YES) &&
-        MFResolveSystemLockState(NULL)==MFSystemLockStateResolutionUnlocked && !root.routingComponent.switcherVisualOcclusionActive;
+        MFResolveSystemLockState(NULL)==MFSystemLockStateResolutionUnlocked && !root.switcherOcclusion.visualOcclusionActive;
     NSMutableArray *entries=[NSMutableArray new];
     if(enabled)for(NSString *bundle in [root.routingComponent.bundleSessionBundleIdentifiersSnapshot sortedArrayUsingSelector:@selector(compare:)]) {
         MFSmallWindowSessionContext *c=((MFSmallWindowService *)[root.routingComponent bundleSessionForBundleIdentifier:bundle]).context;

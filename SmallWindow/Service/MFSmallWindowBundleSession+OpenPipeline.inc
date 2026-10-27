@@ -815,7 +815,7 @@
     MFOpenTimelineMark(@"presenter-create");
     MFSmallWindowShellPresenter *presenter = [MFSmallWindowShellPresenter new];
     [presenter setSystemSwitcherVisuallyOccluded:
-        self.router.routingComponent.switcherVisualOcclusionActive
+        self.router.switcherOcclusion.visualOcclusionActive
                                           reason:@"presenter-created"];
     presenter.defersInitialRevealUntilClientLayer = YES;
     presenter.interactiveShrink = self.context.interactiveShrink;

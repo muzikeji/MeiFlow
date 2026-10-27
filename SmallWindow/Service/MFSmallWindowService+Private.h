@@ -7,6 +7,7 @@
 #import "MFSmallWindowWorker.h"
 #import "MFSmallWindowAdmissionController.h"
 #import "MFSmallWindowLockRecoveryController.h"
+#import "MFSmallWindowSwitcherOcclusionController.h"
 #import "MFSmallWindowBundleSession.h"
 #import "MFFullscreenShrinkTransition.h"
 
@@ -143,9 +144,6 @@
     (NSNotification *)notification;
 - (void)handleSystemLockStateDidChangeNotification:(NSNotification *)notification;
 - (void)handlePreferencesDidChangeNotification:(NSNotification *)notification;
-- (void)reconcileSwitcherVisualOcclusionForReason:(NSString *)reason
-                                          occluded:(BOOL)occluded
-                                             level:(CGFloat)level;
 - (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
                                            reason:(NSString *)reason;
 - (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundleIdentifier
@@ -452,6 +450,11 @@
 @interface MFSmallWindowService (LockRecovery)
 /// The root lock-state recovery controller (audit D19 follow-up); a worker reaches the root's.
 - (MFSmallWindowLockRecoveryController *)lockRecovery;
+@end
+
+@interface MFSmallWindowService (SwitcherOcclusion)
+/// The root AppSwitcher visual occlusion controller (2026-10-27); a worker reaches the root's.
+- (MFSmallWindowSwitcherOcclusionController *)switcherOcclusion;
 @end
 
 @interface MFSmallWindowService (AdmissionController)

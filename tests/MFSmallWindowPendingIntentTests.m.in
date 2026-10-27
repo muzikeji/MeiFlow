@@ -48,7 +48,7 @@ typedef NSInteger MFSmallWindowMiniAnchorSide;
 @property NSUInteger pendingLauncherIntentGeneration,closeRequests;
 @property(copy) NSDictionary *pendingRoleRequest,*pendingLauncherIntent;
 @property(strong) MFSmallWindowRequestOutcome *activeNotificationOutcome;
-@property BOOL routerMode,routerTransitionInFlight,switcherVisualOcclusionActive,simulateExistingFocus;
+@property BOOL routerMode,routerTransitionInFlight,visualOcclusionActive,simulateExistingFocus;
 @property(copy) NSString *routerTransitionBundleIdentifier;
 @property(strong) Context *context;
 @property(strong) Registry *sessionRegistry;
@@ -70,7 +70,7 @@ MF_ROUTER_STATE_STUB(MFSmallWindowService)
 - (BOOL)validateFloatingContractForWorker:(MFSmallWindowService*)w expectedPresentation:(MFSmallWindowSessionPresentation)p requireSettled:(BOOL)settled diagnostics:(NSDictionary**)d error:(NSError**)e{
  (void)w;(void)p;(void)settled;(void)e;if(d)*d=@{};
  // Native input boundary: the real Mini provider is unavailable while occluded.
- return !self.switcherVisualOcclusionActive;
+ return !self.visualOcclusionActive;
 }
 - (void)requestCloseWorker:(MFSmallWindowService*)w reason:(NSString*)reason{(void)w;[self.closed addObject:reason];}
 - (void)finishRouterTransitionForBundleIdentifier:(NSString*)b reason:(NSString*)r{(void)b;(void)r;self.routerTransitionInFlight=NO;}
@@ -122,13 +122,13 @@ int main(void){@autoreleasepool{
  r.routerTransitionInFlight=NO;[r drainPendingRouterRequest];
  assert(([r.routed isEqual:@[@"B"]]) && r.pendingOpenRequests.count==0);
  puts("PASS newer B replaces optional D replay after required cleanup");
- r=root();r.simulateExistingFocus=YES;r.switcherVisualOcclusionActive=YES;
+ r=root();r.simulateExistingFocus=YES;r.visualOcclusionActive=YES;
  r.sessionRegistry.focusedRecord=[MFSmallWindowSessionRecord new];r.sessionRegistry.focusedRecord.presentation=2;
  MFSmallWindowService*b=[MFSmallWindowService new];b.context=[Context new];r.workersByBundle[@"B"]=b;
  [r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"B",@"source":@(MFSmallWindowRequestSourceEdgeGesture)}];
  [r drainPendingRouterRequest];assert(r.closed.count==0 && r.routed.count==0 && r.pendingOpenRequests.count==1);
  puts("PASS occluded restore remains queued without closing its valid window");
- r.closed=[NSMutableArray new];r.switcherVisualOcclusionActive=NO;r.routerTransitionInFlight=NO;
+ r.closed=[NSMutableArray new];r.visualOcclusionActive=NO;r.routerTransitionInFlight=NO;
  [r schedulePendingFloatingIntentDrain];
  NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:0.03];[NSRunLoop.mainRunLoop runUntilDate:deadline];
  assert(r.closed.count==0 && r.routed.count==1 && r.pendingOpenRequests.count==0);

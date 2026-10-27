@@ -175,6 +175,21 @@ static NSTimeInterval const
     return self.routingComponent.lockRecovery;
 }
 
+// The Router command interface, second step: the AppSwitcher visual occlusion
+// lives in MFSmallWindowSwitcherOcclusionController (the Router owns it); the
+// service keeps the two notification entry points as forwarders.
+- (MFSmallWindowSwitcherOcclusionController *)switcherOcclusion {
+    return self.routingComponent.switcherOcclusion;
+}
+
+- (void)handleSwitcherWindowVisibilityNotification:(NSNotification *)notification {
+    [self.switcherOcclusion handleSwitcherWindowVisibilityNotification:notification];
+}
+
+- (void)handleSystemAppSwitcherStateDidChangeNotification:(NSNotification *)notification {
+    [self.switcherOcclusion handleSystemAppSwitcherStateDidChangeNotification:notification];
+}
+
 - (void)handleSystemLockStateDidChangeNotification:(NSNotification *)notification {
     [self.lockRecovery handleSystemLockStateDidChangeNotification:notification];
 }
