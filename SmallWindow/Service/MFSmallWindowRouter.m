@@ -78,7 +78,7 @@ NS_ASSUME_NONNULL_BEGIN
     __weak MFSmallWindowRouter *weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
         MFSmallWindowRouter *strongSelf = weakSelf;
-        if (strongSelf == nil ||
+        if (strongSelf != nil &&
             strongSelf.workersByBundle[bundleIdentifier] == worker) {
             return;
         }
