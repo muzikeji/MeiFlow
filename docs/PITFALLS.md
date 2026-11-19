@@ -482,6 +482,24 @@ pending snapshot 会调用宿主并触发布局/可见性工作。274 在这些�
 - **当前规则**：带期限的状态要有自己的定时清理，定时器只在还有状态时存在；测试里用真实定时器核对“没有后续事件时也会释放”（`MFBarrageComposerTests` 的 idle release、`MFBarrageSpringBoardPipelineTests` 的 recall expiry），期限用编译期宏缩短（`MF_BARRAGE_RECENT_BULLETIN_SECONDS`）。
 - **设备验证状态**：未上机；离线只证明对象被释放。
 
+### 7.30 App 容器里的文件不归我们管：微信会清掉它不认识的目录
+
+- **版本与范围**：1.0.4-003 至 1.0.4-011，微信假名密钥 `Library/Application Support/MeiFlowQuickReplyIdentity/wechat-pseudonym-material-v1.bin`。
+- **直接证据**（iPhone 15 Pro，微信 8.0.80.34，2026-11-19）：密钥 14:51:18 生成；14:55:22 微信的磁盘扫描在 `Library/WechatPrivate/DiskUsageScan/FolderWrapCache` 里把该目录记为 0 个文件，同一秒建了 `tmp/DiskScanTrash/2026-11-19_14`；下一次启动（16:08:56）重新生成密钥，SpringBoard 随即清空固定项与黑名单。QQ、抖音同一套代码，密钥未动。
+- **错误认识**：放进 App 自己的容器、排除备份，就是稳妥的持久化。
+- **根因**：未抓到删除那一刻的日志；微信主程序里有按路径规则“should delete / move to trash and delete”的扫描器，时间与记录都对得上。
+- **当前规则**：宿主 App 容器里的文件随时可能被宿主清理。不能丢的记录要在宿主清理不到的地方留副本（微信：自身 standard defaults + App Group 镜像），读取顺序固定、只有全部缺失才新建；加一种存放位置前先确认“重置所有设置”也会删它。
+- **自动验证**：`sh tests/run_wechat_stable_session_pseudonym.sh`（文件被删、整个目录被删、只剩镜像、三处全空）。
+- **设备验证状态**：修复未上机；待验：固定一个头像 → 等微信下一次扫描或手动删掉密钥文件 → 重开微信，彩虹圈仍在，日志 `wechat-pseudonym-material event=loaded origin=copy`。
+
+### 7.31 采集里没有某行日志，不等于那件事没发生
+
+- **版本与范围**：1.0.4-011 诊断采集，2026-11-19 排查抖音键盘直角。
+- **错误认识**：采集到的日志里没有 `keyboard-externalization … active=1 bundle=抖音`，所以 SpringBoard 没有为抖音打开悬浮键盘。
+- **直接证据**：抖音冷启动的 10 秒里，采集到的行数从每秒两千多掉到 256–512（128 的整数倍），SpringBoard 每秒只剩个位数行，而同一时段的会话历史记着完整的开窗事件；`sequenceGaps=0` 只统计采集器自己的序号。截图上抖音键盘的下边两角与微信是同一条 28 pt 圆弧，说明外置与客户端圆角都在工作。
+- **当前规则**：用“没有某行”下结论前，先核对该时段每秒行数与同一时段的会话历史；能用屏幕像素或持久化状态交叉验证的，先交叉验证。
+- **设备验证状态**：不涉及。
+
 ### RootHide 的 SSH 路径不等于 SpringBoard 的可执行路径
 
 302 的手机样本报告重置 `spawn-2`，系统原始根没有 `/usr/bin/sbreload`，越狱 SSH 则能看到该路径。必须像其他 RootHide 资源一样使用 `jbroot()` 解析，不能用 SSH 中 command -v 成功代替 SpringBoard 的可执行路径验证。303 同时让失败在当前设置页可见；路径受控检查不等于设备已实际重载。
