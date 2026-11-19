@@ -28,8 +28,8 @@ int main(void) {
     @autoreleasepool {
         NSArray<NSDictionary<NSString *, id> *> *descriptors =
             MFWeChatDisplayCapabilityDescriptors();
-        MFAssert(descriptors.count == 13,
-                 @"WeChat registry must expose 13 display contracts");
+        MFAssert(descriptors.count == 14,
+                 @"WeChat registry must expose 14 display contracts");
         NSMutableSet *keys = [NSMutableSet set];
         for (NSDictionary *descriptor in descriptors) {
             MFAssert(descriptor.count == 10 &&
@@ -81,6 +81,19 @@ int main(void) {
                  !inventoryOnly.nicknameReady &&
                  !inventoryOnly.avatarReady,
                  @"context root incorrectly gates WeChat leaf inventory");
+        MFAssert([inventoryOnly implementationForCapability:
+                     MFWeChatDisplayCapabilityIsInBrandServiceBox] == NULL,
+                 @"a WeChat without the service account box must still have an inventory");
+        MFWeChatDisplayCapabilityRegistry *withBox =
+            [MFWeChatDisplayCapabilityRegistry
+                registryForTestingImplementations:MFImplementations(
+                    [inventoryKeys arrayByAddingObject:
+                        @(MFWeChatDisplayCapabilityIsInBrandServiceBox)])];
+        MFAssert(withBox.inventoryReady &&
+                 [withBox implementationForCapability:
+                     MFWeChatDisplayCapabilityIsInBrandServiceBox] ==
+                     (IMP)MFDummyImplementation,
+                 @"the service account box getter is not handed to the inventory");
         puts("MFWeChatDisplayCapabilityRegistry tests passed");
     }
     return 0;

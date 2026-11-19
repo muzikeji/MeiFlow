@@ -76,6 +76,7 @@ static BOOL MFPseudonymNameValid(NSString *name) {
 @interface MFQuickReplyPseudonymKeyMaterial ()
 @property (nonatomic, copy, readwrite) NSData *key;
 @property (nonatomic, copy, readwrite) NSString *keyID;
+@property (nonatomic, copy, readwrite, nullable) NSString *origin;
 @end
 
 @implementation MFQuickReplyPseudonymKeyMaterial
@@ -103,18 +104,21 @@ static BOOL MFPseudonymNameValid(NSString *name) {
                            keyID:keyID];
 }
 
++ (nullable NSData *)recordWithMagic:(NSData *)magic
+                            material:(MFQuickReplyPseudonymKeyMaterial *)material {
+    NSMutableData *data = [magic mutableCopy];
+    [data appendData:material.key];
+    [data appendData:[material.keyID dataUsingEncoding:NSUTF8StringEncoding]];
+    return data.length == MFPseudonymMaterialLength ? [data copy] : nil;
+}
+
 // A fresh key and key ID as one record.
 + (nullable NSData *)newRecordWithMagic:(NSData *)magic
                                material:(MFQuickReplyPseudonymKeyMaterial **)material {
     NSMutableData *key = [NSMutableData dataWithLength:MFPseudonymKeyLength];
     arc4random_buf(key.mutableBytes, key.length);
-    NSString *keyID = NSUUID.UUID.UUIDString;
-    NSMutableData *data = [magic mutableCopy];
-    [data appendData:key];
-    [data appendData:[keyID dataUsingEncoding:NSUTF8StringEncoding]];
-    *material = data.length == MFPseudonymMaterialLength ?
-        [self materialWithKey:[key copy] keyID:keyID] : nil;
-    return *material != nil ? [data copy] : nil;
+    *material = [self materialWithKey:[key copy] keyID:NSUUID.UUID.UUIDString];
+    return *material != nil ? [self recordWithMagic:magic material:*material] : nil;
 }
 
 + (nullable instancetype)loadOrCreateNamed:(NSString *)name
@@ -122,14 +126,15 @@ static BOOL MFPseudonymNameValid(NSString *name) {
                             inDirectoryURL:(NSURL *)directoryURL
                                      error:(NSError **)error {
     return [self loadOrCreateNamed:name magic:magic inDirectoryURL:directoryURL
-          migratingFromUserDefaults:nil defaultsKey:nil error:error];
+                 copyInUserDefaults:nil defaultsKey:nil recovery:nil error:error];
 }
 
 + (nullable instancetype)loadOrCreateNamed:(NSString *)name
                                      magic:(NSString *)magic
                             inDirectoryURL:(NSURL *)directoryURL
-                 migratingFromUserDefaults:(NSUserDefaults *)defaults
+                        copyInUserDefaults:(NSUserDefaults *)defaults
                                defaultsKey:(NSString *)defaultsKey
+                                  recovery:(MFQuickReplyPseudonymKeyMaterial *)recovery
                                      error:(NSError **)error {
     if (error != NULL) *error = nil;
     NSData *magicData = MFPseudonymMagicData(magic);
@@ -164,36 +169,45 @@ static BOOL MFPseudonymNameValid(NSString *name) {
         MFPseudonymSetError(error, MFPseudonymErrorUnsafeFilesystem, @"key material file contract failed");
         return nil;
     }
-    BOOL legacyPresent = defaults != nil && defaultsKey.length > 0 &&
-        [defaults objectForKey:defaultsKey] != nil;
+    BOOL keepsCopy = defaults != nil && defaultsKey.length > 0;
+    id copy = keepsCopy ? [defaults objectForKey:defaultsKey] : nil;
+    void (^updateCopy)(NSData *) = ^(NSData *record) {
+        if (keepsCopy && ![copy isEqual:record]) {
+            [defaults setObject:record forKey:defaultsKey];
+            [defaults synchronize];
+        }
+    };
     if (MFPseudonymFileContract(materialURL)) {
         NSData *data = [NSData dataWithContentsOfURL:materialURL options:0 error:nil];
         MFQuickReplyPseudonymKeyMaterial *material = [self materialWithRecord:data magic:magicData];
         if (material != nil && MFPseudonymExcludeFromBackup(materialURL)) {
-            if (legacyPresent) {
-                [defaults removeObjectForKey:defaultsKey];
-                [defaults synchronize];
-            }
+            material.origin = @"file";
+            updateCopy(data);
             return material;
         }
         MFPseudonymSetError(error, MFPseudonymErrorRead, @"persisted key material is invalid");
         return nil;
     }
 
-    // No file yet: a legacy defaults record moves in unchanged (B22); only
-    // without one is a fresh key created.
+    // No file: the copy, then the recovery key, bring the same record back;
+    // only without either is a fresh key created.
     MFQuickReplyPseudonymKeyMaterial *created = nil;
     NSData *data = nil;
-    if (legacyPresent) {
-        id stored = [defaults objectForKey:defaultsKey];
-        created = [self materialWithRecord:stored magic:magicData];
+    if (copy != nil) {
+        created = [self materialWithRecord:copy magic:magicData];
         if (created == nil) {
-            MFPseudonymSetError(error, MFPseudonymErrorRead, @"legacy defaults material is invalid");
+            MFPseudonymSetError(error, MFPseudonymErrorRead, @"defaults copy of the material is invalid");
             return nil;
         }
-        data = [stored copy];
+        data = [copy copy];
+        created.origin = @"copy";
+    } else if ((created = recovery == nil ? nil :
+                    [self materialWithKey:recovery.key keyID:recovery.keyID]) != nil) {
+        data = [self recordWithMagic:magicData material:created];
+        created.origin = @"recovery";
     } else {
         data = [self newRecordWithMagic:magicData material:&created];
+        created.origin = @"created";
     }
     if (data == nil ||
         ![data writeToURL:materialURL
@@ -206,10 +220,7 @@ static BOOL MFPseudonymNameValid(NSString *name) {
         MFPseudonymSetError(error, MFPseudonymErrorWrite, @"key material write failed");
         return nil;
     }
-    if (legacyPresent) {
-        [defaults removeObjectForKey:defaultsKey];
-        [defaults synchronize];
-    }
+    updateCopy(data);
     return created;
 }
 
@@ -217,13 +228,14 @@ static BOOL MFPseudonymNameValid(NSString *name) {
                                                        magic:(NSString *)magic
                                                        error:(NSError **)error {
     return [self loadOrCreateNamedInCurrentContainer:name magic:magic
-                           migratingFromUserDefaults:nil defaultsKey:nil error:error];
+                                  copyInUserDefaults:nil defaultsKey:nil recovery:nil error:error];
 }
 
 + (nullable instancetype)loadOrCreateNamedInCurrentContainer:(NSString *)name
                                                        magic:(NSString *)magic
-                                   migratingFromUserDefaults:(NSUserDefaults *)defaults
+                                          copyInUserDefaults:(NSUserDefaults *)defaults
                                                  defaultsKey:(NSString *)defaultsKey
+                                                    recovery:(MFQuickReplyPseudonymKeyMaterial *)recovery
                                                        error:(NSError **)error {
     NSURL *supportURL = [NSFileManager.defaultManager URLForDirectory:NSApplicationSupportDirectory
                                                              inDomain:NSUserDomainMask
@@ -238,8 +250,9 @@ static BOOL MFPseudonymNameValid(NSString *name) {
                              magic:magic
                     inDirectoryURL:[supportURL URLByAppendingPathComponent:MFPseudonymDirectoryName
                                                                isDirectory:YES]
-         migratingFromUserDefaults:defaults
+                copyInUserDefaults:defaults
                        defaultsKey:defaultsKey
+                          recovery:recovery
                              error:error];
 }
 

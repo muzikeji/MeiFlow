@@ -17,6 +17,8 @@ typedef NS_ENUM(NSUInteger, MFWeChatDisplayCapabilityKey) {
     MFWeChatDisplayCapabilityIsInChatBox,
     MFWeChatDisplayCapabilityNickname,
     MFWeChatDisplayCapabilityAvatar,
+    // Not part of inventoryReady: a WeChat without it has no service account box.
+    MFWeChatDisplayCapabilityIsInBrandServiceBox,
 };
 
 FOUNDATION_EXPORT NSArray<NSDictionary<NSString *, id> *> *

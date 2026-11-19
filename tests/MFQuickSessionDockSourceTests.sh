@@ -294,8 +294,8 @@ assert_sequence "$MF_DOCK_SOURCE" \
     '_selectionRingView.layer.borderWidth =' \
     'MFQuickSessionDockSelectedRingWidth;' \
     '- (void)applyAvatarImage:' \
-    'self.selectionRingView.hidden = !selected || pinned || hasUnread;' \
-    "the selected ring must yield to pin and unread visuals"
+    'self.selectionRingView.hidden = !selected || pinned;' \
+    "the selected ring must yield to the pin visual only"
 contains "$MF_DOCK_HEADER" \
     '@property (nonatomic, assign, readonly, getter=isPinned) BOOL pinned;' \
     "the immutable Dock item must carry pin presentation state"
@@ -322,12 +322,12 @@ assert_sequence_five "$MF_DOCK_SOURCE" \
     'UIColor.systemPurpleColor.CGColor' \
     "the pinned avatar must render a rainbow ring"
 assert_sequence_five "$MF_DOCK_SOURCE" \
-    'self.unreadRingView.hidden = !hasUnread || pinned;' \
-    'self.selectionRingView.hidden = !selected || pinned || hasUnread;' \
+    'self.unreadRingView.hidden = !hasUnread || pinned || selected;' \
+    'self.selectionRingView.hidden = !selected || pinned;' \
     'self.pinnedRingView.hidden = !pinned;' \
     'self.accessibilityValue = hasUnread ? @"有新消息" : nil;' \
     'selected ? UIAccessibilityTraitSelected : 0' \
-    "pin must stay rainbow-only while non-pinned unread overrides blue"
+    "pin must stay rainbow-only; the conversation on screen is blue, other unread ones green"
 excludes "$MF_DOCK_SOURCE" \
     'self.pinnedRingView.hidden = !pinned || hasUnread;' \
     "unread state must never hide the persistent pin rainbow"

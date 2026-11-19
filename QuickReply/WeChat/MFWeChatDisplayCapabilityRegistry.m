@@ -77,7 +77,11 @@ MFWeChatDisplayCapabilityDescriptors(void) {
             MFWeChatDescriptor(MFWeChatDisplayCapabilityAvatar,
                 @"CContact", @"getContactHeadImage", NO, @"CBaseContact",
                 @"@16@0:8", 2, @"WeChat",
-                MFABICapabilityImagePolicyExact, 13291472)
+                MFABICapabilityImagePolicyExact, 13291472),
+            MFWeChatDescriptor(MFWeChatDisplayCapabilityIsInBrandServiceBox,
+                @"MMSessionInfo", @"isInBrandServiceBox", NO, @"MMSessionInfo",
+                @"B16@0:8", 2, @"WeChat",
+                MFABICapabilityImagePolicyExact, 76813764)
         ];
     });
     return descriptors;
@@ -110,7 +114,7 @@ MFWeChatDisplayCapabilityDescriptors(void) {
             NSUInteger value = key.unsignedIntegerValue;
             const void *pointer = implementations[key].pointerValue;
             if (value >= MFWeChatDisplayCapabilityDefaultCenter &&
-                value <= MFWeChatDisplayCapabilityAvatar &&
+                value <= MFWeChatDisplayCapabilityIsInBrandServiceBox &&
                 pointer != NULL) {
                 safe[key] = [NSValue valueWithPointer:pointer];
             }

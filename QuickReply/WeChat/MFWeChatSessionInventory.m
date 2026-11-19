@@ -853,6 +853,8 @@ static void MFInventoryEmitCapability190Metadata(void) {
     SEL sessionInfoIsHiddenSelector = NSSelectorFromString(@"isHidden");
     SEL sessionInfoIsInChatBoxSelector =
         NSSelectorFromString(@"isInChatBox");
+    SEL sessionInfoIsInBrandServiceBoxSelector =
+        NSSelectorFromString(@"isInBrandServiceBox");
     SEL methodSignatureSelector =
         NSSelectorFromString(@"methodSignatureForSelector:");
     SEL sourcePushSelector = NSSelectorFromString(
@@ -893,6 +895,9 @@ static void MFInventoryEmitCapability190Metadata(void) {
         implementationForCapability:MFWeChatDisplayCapabilityIsHidden];
     IMP sessionInfoIsInChatBoxImplementation = [displayCapabilities
         implementationForCapability:MFWeChatDisplayCapabilityIsInChatBox];
+    IMP sessionInfoIsInBrandServiceBoxImplementation = [displayCapabilities
+        implementationForCapability:
+            MFWeChatDisplayCapabilityIsInBrandServiceBox];
     BOOL defaultCenterContract = defaultCenterImplementation != NULL;
     BOOL getServiceContract = getServiceImplementation != NULL;
     BOOL methodSignatureContract = methodSignatureImplementation != NULL;
@@ -978,6 +983,7 @@ static void MFInventoryEmitCapability190Metadata(void) {
     NSUInteger hiddenSessionCount = 0;
     NSUInteger nonChatSessionCount = 0;
     NSUInteger inChatBoxCount = 0;
+    NSUInteger inBrandServiceBoxCount = 0;
     NSUInteger visibilityContractFailureCount = 0;
     NSUInteger nilCount = 0;
     NSUInteger exactContactCount = 0;
@@ -1210,6 +1216,7 @@ static void MFInventoryEmitCapability190Metadata(void) {
                 BOOL isChatSession = NO;
                 BOOL isHidden = YES;
                 BOOL isInChatBox = NO;
+                BOOL isInBrandServiceBox = NO;
                 BOOL visibilityReturned = NO;
                 @try {
                     isChatSession = ((MFInventoryBooleanIMP)(void *)
@@ -1221,6 +1228,11 @@ static void MFInventoryEmitCapability190Metadata(void) {
                     isInChatBox = ((MFInventoryBooleanIMP)(void *)
                         sessionInfoIsInChatBoxImplementation)(
                             object, sessionInfoIsInChatBoxSelector);
+                    if (sessionInfoIsInBrandServiceBoxImplementation != NULL) {
+                        isInBrandServiceBox = ((MFInventoryBooleanIMP)(void *)
+                            sessionInfoIsInBrandServiceBoxImplementation)(
+                                object, sessionInfoIsInBrandServiceBoxSelector);
+                    }
                     visibilityReturned = YES;
                 } @catch (__unused NSException *exception) {
                     exceptionCount += 1;
@@ -1240,6 +1252,14 @@ static void MFInventoryEmitCapability190Metadata(void) {
                 // entry; isChatSession remains diagnostic-only.
                 if (isInChatBox) {
                     inChatBoxCount += 1;
+                    continue;
+                }
+                // Device evidence (8.0.80.34, 2026-11-19): of 284 reported
+                // rows the main list shows 216. The 68 it leaves out are the
+                // accounts folded into the service account box; the box's
+                // own row stays on the list.
+                if (isInBrandServiceBox) {
+                    inBrandServiceBoxCount += 1;
                     continue;
                 }
                 visiblePrimarySessionCount += 1;
@@ -1416,7 +1436,7 @@ static void MFInventoryEmitCapability190Metadata(void) {
     } else {
         [[MFWeChatLiveDisplayProducer sharedProducer] invalidateInventory];
     }
-    MFVerboseLog(@"[MeiFlow] quick-reply-session-inventory event=completed contextProviderReturned=%d contextProviderRoute=%@ contextExactClass=%d contextClassChain=%@ getServiceReturned=%d serviceWrapperExactClass=%d sessionManagerExactClass=%d sessionManagerClassFamily=%d sessionManagerClassChain=%@ countSignatureReturned=%d countSignatureMatches=%d countSignature=%@ indexSignatureReturned=%d indexSignatureMatches=%d indexSignature=%@ forwardingSignaturesMatch=%d invocationRoute=%@ countReturned=%d countWithinBound=%d reportedCount=%u enumeratedCount=%lu visiblePrimarySessionCount=%lu chatSessionCount=%lu nonChatSessionCount=%lu hiddenSessionCount=%lu inChatBoxCount=%lu visibilityContractFailureCount=%lu nilCount=%lu exactContactCount=%lu otherClassCount=%lu returnedClasses=%@ sessionInfoContactContract=%d sessionInfoContactReturnedCount=%lu sessionInfoContactNilCount=%lu sessionInfoContactExactClassCount=%lu sessionInfoContactOtherClassCount=%lu sessionInfoContactClasses=%@ sessionInfoUsernameContract=%d sessionInfoUsernameAttemptedCount=%lu sessionInfoUsernameNilCount=%lu sessionInfoUsernameStringCount=%lu sessionInfoUsernameNonStringCount=%lu sessionInfoUsernameEmptyCount=%lu sessionInfoUsernameLength1To16Count=%lu sessionInfoUsernameLength17To32Count=%lu sessionInfoUsernameLength33To64Count=%lu sessionInfoUsernameLength65To128Count=%lu sessionInfoUsernameLength129OrMoreCount=%lu usernameValueLogged=0 usernameDisplayed=0 usernamePersisted=0 usernameTransmitted=0 exceptionCount=%lu sessionCountSafetyLimit=%u enumeratedReportedCount=1 primaryListStructuralFilter=1 isChatSessionDiagnosticOnly=1 nonemptyVisibleInventory=%d maximumClassChainDepth=8 main=1 privateInvocation=1 objectClassRead=1 signatureRead=1 visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0 snapshotPublished=0 navigationMutated=0",
+    MFVerboseLog(@"[MeiFlow] quick-reply-session-inventory event=completed contextProviderReturned=%d contextProviderRoute=%@ contextExactClass=%d contextClassChain=%@ getServiceReturned=%d serviceWrapperExactClass=%d sessionManagerExactClass=%d sessionManagerClassFamily=%d sessionManagerClassChain=%@ countSignatureReturned=%d countSignatureMatches=%d countSignature=%@ indexSignatureReturned=%d indexSignatureMatches=%d indexSignature=%@ forwardingSignaturesMatch=%d invocationRoute=%@ countReturned=%d countWithinBound=%d reportedCount=%u enumeratedCount=%lu visiblePrimarySessionCount=%lu chatSessionCount=%lu nonChatSessionCount=%lu hiddenSessionCount=%lu inChatBoxCount=%lu inBrandServiceBoxCount=%lu visibilityContractFailureCount=%lu nilCount=%lu exactContactCount=%lu otherClassCount=%lu returnedClasses=%@ sessionInfoContactContract=%d sessionInfoContactReturnedCount=%lu sessionInfoContactNilCount=%lu sessionInfoContactExactClassCount=%lu sessionInfoContactOtherClassCount=%lu sessionInfoContactClasses=%@ sessionInfoUsernameContract=%d sessionInfoUsernameAttemptedCount=%lu sessionInfoUsernameNilCount=%lu sessionInfoUsernameStringCount=%lu sessionInfoUsernameNonStringCount=%lu sessionInfoUsernameEmptyCount=%lu sessionInfoUsernameLength1To16Count=%lu sessionInfoUsernameLength17To32Count=%lu sessionInfoUsernameLength33To64Count=%lu sessionInfoUsernameLength65To128Count=%lu sessionInfoUsernameLength129OrMoreCount=%lu usernameValueLogged=0 usernameDisplayed=0 usernamePersisted=0 usernameTransmitted=0 exceptionCount=%lu sessionCountSafetyLimit=%u enumeratedReportedCount=1 primaryListStructuralFilter=1 isChatSessionDiagnosticOnly=1 nonemptyVisibleInventory=%d maximumClassChainDepth=8 main=1 privateInvocation=1 objectClassRead=1 signatureRead=1 visibilityValueRead=1 contactObjectRead=1 usernameValueRead=1 contentCaptured=0 snapshotPublished=0 navigationMutated=0",
           contextProviderReturned, contextProvider.route ?: @"none",
           contextExactClass, contextClassChain,
           getServiceReturned, serviceWrapperExactClass,
@@ -1433,6 +1453,7 @@ static void MFInventoryEmitCapability190Metadata(void) {
           (unsigned long)nonChatSessionCount,
           (unsigned long)hiddenSessionCount,
           (unsigned long)inChatBoxCount,
+          (unsigned long)inBrandServiceBoxCount,
           (unsigned long)visibilityContractFailureCount,
           (unsigned long)nilCount,
           (unsigned long)exactContactCount, (unsigned long)otherClassCount,

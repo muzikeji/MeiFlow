@@ -280,9 +280,11 @@ CGFloat MFQuickSessionDockSnappedContentOffsetX(
                hasUnread:(BOOL)hasUnread {
     self.avatarImageView.image = avatarImage;
     // Pin is a durable visual state and does not participate in unread-ring
-    // presentation. A pinned avatar always shows only its rainbow ring.
-    self.unreadRingView.hidden = !hasUnread || pinned;
-    self.selectionRingView.hidden = !selected || pinned || hasUnread;
+    // presentation. A pinned avatar always shows only its rainbow ring. The
+    // conversation on screen is blue at once: its selection arrives as a
+    // delta, its unread state only clears with the next full inventory.
+    self.unreadRingView.hidden = !hasUnread || pinned || selected;
+    self.selectionRingView.hidden = !selected || pinned;
     self.pinnedRingView.hidden = !pinned;
     self.accessibilityValue = hasUnread ? @"有新消息" : nil;
     self.accessibilityTraits = UIAccessibilityTraitButton |

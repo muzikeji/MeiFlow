@@ -156,20 +156,26 @@ static NSString *MFWeChatLiveUsernameForVisibleChat(
             MFQuickReplyPlatformWeChat)) {
         return self.started;
     }
-    // The record lived in WeChat's standard defaults from 234 to 1.0.4-002; it
-    // now lives in the container file like QQ / Douyin and moves there once,
-    // same key and key ID (audit B22).
+    // WeChat's own disk scan empties the key directory in its container
+    // (device, 2026-11-19); the next start then made a new key and SpringBoard
+    // dropped the pinned and blacklisted sessions bound to the old one. The
+    // record also stays in WeChat's standard defaults, and the app-group
+    // mirror of the same key is the last source before a new key.
     NSError *error = nil;
-    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    NSString *defaultsKey = @"com.xcode.meiflow.quickreply.wechat.pseudonym-material-v1";
-    BOOL legacyPresent = [defaults objectForKey:defaultsKey] != nil;
+    NSURL *mirrorDirectory =
+        MFNotificationIdentityAppGroupDirectoryURL(MFQuickReplyPlatformWeChat);
+    MFNotificationIdentityKeyMaterial *mirror = mirrorDirectory == nil ? nil :
+        MFLoadNotificationIdentityMaterialReadOnly(
+            MFQuickReplyPlatformWeChat, mirrorDirectory, NULL);
     MFQuickReplyPseudonymKeyMaterial *material = [MFQuickReplyPseudonymKeyMaterial
         loadOrCreateNamedInCurrentContainer:@"wechat" magic:@"MFWXKEY1"
-                  migratingFromUserDefaults:defaults defaultsKey:defaultsKey
+                         copyInUserDefaults:NSUserDefaults.standardUserDefaults
+                                defaultsKey:@"com.xcode.meiflow.quickreply.wechat.pseudonym-material-v1"
+                                   recovery:mirror == nil ? nil :
+            [MFQuickReplyPseudonymKeyMaterial materialWithKey:mirror.key keyID:mirror.keyID]
                                       error:&error];
-    NSLog(@"[MeiFlow] wechat-pseudonym-material event=%@ storage=container-file migratedFromDefaults=%d ready=%d identityLogged=0 contentCaptured=0",
-          legacyPresent ? @"migrated" : @"loaded-or-created",
-          legacyPresent && material != nil, material != nil);
+    NSLog(@"[MeiFlow] wechat-pseudonym-material event=loaded origin=%@ ready=%d identityLogged=0 contentCaptured=0",
+          material.origin ?: @"none", material != nil);
     if (material == nil || error != nil) {
         NSLog(@"[MeiFlow] wechat-live-display event=start-rejected reason=key-material errorCode=%ld identityLogged=0",
               (long)error.code);
