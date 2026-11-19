@@ -158,6 +158,12 @@ NS_ASSUME_NONNULL_BEGIN
     [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
 }
 
+- (BOOL)removeRetainedBackgroundTask:(nullable id)task forBundleIdentifier:(NSString *)bundleIdentifier {
+    if (task == nil || self.retainedBackgroundTasks[bundleIdentifier] != task) return NO;
+    [self.retainedBackgroundTasks removeObjectForKey:bundleIdentifier];
+    return YES;
+}
+
 - (void)removeRetainedBackgroundTasksForBundleIdentifiers:(NSArray<NSString *> *)bundleIdentifiers {
     [self.retainedBackgroundTasks removeObjectsForKeys:bundleIdentifiers];
 }

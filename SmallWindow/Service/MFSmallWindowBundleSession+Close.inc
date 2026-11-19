@@ -110,9 +110,7 @@
         NSLog(@"[MeiFlow] small-window live-objects stage=after-close bundle=%@ counts=%@ system=%@",
               self.context.bundleIdentifier, MFLiveObjectsSummary(), MFLiveSystemObjectsSummary());
         if (releaseError != nil) {
-            MFSmallWindowService *root = self.rootService;
             [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
-            [root.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
             self.context.coordinator = nil;
             [self replacePresenter:nil inContext:self.context];
             self.context.activeHostRevealed = NO;
@@ -240,7 +238,6 @@
                 [self.routingComponent setRetainedBackgroundTask:retainedSession forBundleIdentifier:bundleIdentifier];
             } else {
                 [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
-                [root.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
             }
             self.context.surfaceLeaseGeneration += 1;
             BOOL surfaceClosed = MFSmallWindowSurfaceLeaseClose(
@@ -287,9 +284,7 @@
             return;
         }
 
-        MFSmallWindowService *root = self.rootService;
         [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
-        [root.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
         self.context.workspaceFullRetainedSession = nil;
         self.context.surfaceLease = MFSmallWindowSurfaceLeaseMake(
             MFSmallWindowSurfaceOwnerNone,

@@ -1183,7 +1183,6 @@
         [[MFSceneTaskLifecycleBridge sharedBridge]
             beginProtectingSession:callbackCoordinator.activeSession];
         [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
-        [self.router.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
         [self recordReportEvent:@"host-staged-waiting-first-layer"
                         details:@{
             @"hostClass": NSStringFromClass(hostView.class),

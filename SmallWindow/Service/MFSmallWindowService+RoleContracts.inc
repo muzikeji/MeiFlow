@@ -103,8 +103,7 @@
         [self replacePresenter:nil inContext:context];
         context.transitionInFlight = NO;
         record.transitionInFlight = NO;
-        if ([self.routingComponent retainedBackgroundTaskForBundleIdentifier:bundleIdentifier] == retainedTask)
-            [self.routingComponent removeRetainedBackgroundTaskForBundleIdentifier:bundleIdentifier];
+        [self.routingComponent removeRetainedBackgroundTask:retainedTask forBundleIdentifier:bundleIdentifier];
         [self.routingComponent.sessionRegistry removeRecord:record error:nil];
         [self.routingComponent detachWorkerForBundleIdentifier:bundleIdentifier];
         BOOL sameRouterGeneration = self.admissionController.transitionGeneration == routerGeneration;

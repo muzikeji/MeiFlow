@@ -107,9 +107,14 @@ NS_ASSUME_NONNULL_BEGIN
 /// closed window keeps alive). The Router command interface, second step
 /// (2026-10-27): the dictionary is the Router's own; these commands keep its
 /// exact semantics -- a nil task removes the entry, as the subscript did.
+/// removeRetainedBackgroundTaskForBundleIdentifier: clears whatever is retained
+/// (the fail-closed cleanups); removeRetainedBackgroundTask:forBundleIdentifier:
+/// removes only that instance, so a cleanup that finishes late cannot take a
+/// task retained after it looked (2026-09-23 audit A05).
 - (nullable id)retainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier;
 - (void)setRetainedBackgroundTask:(nullable id)task forBundleIdentifier:(NSString *)bundleIdentifier;
 - (void)removeRetainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier;
+- (BOOL)removeRetainedBackgroundTask:(nullable id)task forBundleIdentifier:(NSString *)bundleIdentifier;
 - (void)removeRetainedBackgroundTasksForBundleIdentifiers:(NSArray<NSString *> *)bundleIdentifiers;
 - (void)enumerateRetainedBackgroundTasksUsingBlock:
     (void (NS_NOESCAPE ^)(NSString *bundleIdentifier, id task, BOOL *stop))block;

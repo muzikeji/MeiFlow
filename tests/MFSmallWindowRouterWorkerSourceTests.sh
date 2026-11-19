@@ -72,6 +72,9 @@ fi
 grep -Fq 'retainedBackgroundTaskForBundleIdentifier:' "$RH" || fail 'Router does not answer the retained background-task commands'
 if grep -Fq 'retainedBackgroundTasks;' "$RH"; then fail 'Router exposes the retained background-task dictionary again'; fi
 if grep -Eq '\.retainedBackgroundTasks\b' "$SERVICE" "$ROOT"/SmallWindow/Service/*.inc; then fail 'a slice reaches the retained background-task dictionary instead of the Router commands'; fi
+# 2026-09-23 audit A05: one removal per cleanup, through the slice's own Router; a cleanup that looked earlier names the task it saw.
+if grep -Eq '(root|self\.router)\.routingComponent removeRetainedBackgroundTask' "$ROOT"/SmallWindow/Service/*.inc; then fail 'a cleanup removes the same retained task a second time through the root'; fi
+grep -Fq 'removeRetainedBackgroundTask:retainedTask forBundleIdentifier:bundleIdentifier' "$ROOT/SmallWindow/Service/MFSmallWindowService+RoleContracts.inc" || fail 'the destroyed-scene cleanup does not name the retained task it saw'
 # The witness lives on the lock-state recovery controller (audit D19 follow-up).
 LRH="$ROOT/SmallWindow/Service/MFSmallWindowLockRecoveryController.h"
 grep -Fq 'MFSmallWindowWorker *witnessWorker' "$LRH" || \

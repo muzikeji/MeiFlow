@@ -63,6 +63,7 @@ static inline NSMutableDictionary *MFRouterStubRetained(id object) {
 - (id)retainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier; \
 - (void)setRetainedBackgroundTask:(id)task forBundleIdentifier:(NSString *)bundleIdentifier; \
 - (void)removeRetainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier; \
+- (BOOL)removeRetainedBackgroundTask:(id)task forBundleIdentifier:(NSString *)bundleIdentifier; \
 - (void)removeRetainedBackgroundTasksForBundleIdentifiers:(NSArray<NSString *> *)bundleIdentifiers; \
 - (void)enumerateRetainedBackgroundTasksUsingBlock:(void (NS_NOESCAPE ^)(NSString *bundleIdentifier, id task, BOOL *stop))block; \
 - (NSUInteger)retainedBackgroundTaskCount; \
@@ -117,6 +118,11 @@ static inline NSMutableDictionary *MFRouterStubRetained(id object) {
 - (id)retainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier { return MFRouterStubRetained(self)[bundleIdentifier]; } \
 - (void)setRetainedBackgroundTask:(id)task forBundleIdentifier:(NSString *)bundleIdentifier { MFRouterStubRetained(self)[bundleIdentifier] = task; } \
 - (void)removeRetainedBackgroundTaskForBundleIdentifier:(NSString *)bundleIdentifier { [MFRouterStubRetained(self) removeObjectForKey:bundleIdentifier]; } \
+- (BOOL)removeRetainedBackgroundTask:(id)task forBundleIdentifier:(NSString *)bundleIdentifier { \
+    if (task == nil || MFRouterStubRetained(self)[bundleIdentifier] != task) return NO; \
+    [MFRouterStubRetained(self) removeObjectForKey:bundleIdentifier]; \
+    return YES; \
+} \
 - (void)removeRetainedBackgroundTasksForBundleIdentifiers:(NSArray<NSString *> *)bundleIdentifiers { [MFRouterStubRetained(self) removeObjectsForKeys:bundleIdentifiers]; } \
 - (void)enumerateRetainedBackgroundTasksUsingBlock:(void (NS_NOESCAPE ^)(NSString *bundleIdentifier, id task, BOOL *stop))block { [MFRouterStubRetained(self) enumerateKeysAndObjectsUsingBlock:block]; } \
 - (NSUInteger)retainedBackgroundTaskCount { return MFRouterStubRetained(self).count; } \
