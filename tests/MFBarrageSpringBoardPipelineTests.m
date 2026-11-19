@@ -25,10 +25,14 @@
 - (NSInteger)contentPreviewSetting { return self.previews ? 0 : 2; }
 @end
 
-static BOOL MFTestPreviewsAllowed = YES;
+static _Atomic(BOOL) MFTestPreviewsAllowed = YES;
+static dispatch_queue_t MFTestServerQueue;
+static const char MFTestServerQueueKey;
 @implementation BBServer
 - (id)_sectionInfoForSectionID:(NSString *)sectionID effective:(BOOL)effective {
     (void)sectionID; (void)effective;
+    assert((MFTestServerQueue == nil || dispatch_get_specific(&MFTestServerQueueKey) != NULL) &&
+           "section info is read only on the queue the server published on");
     MFTestSectionInfo *info = [MFTestSectionInfo new];
     info.previews = MFTestPreviewsAllowed;
     return info;
@@ -46,7 +50,9 @@ static void (^MFTestOpenRequestHandler)(NSDictionary<NSString *, id> *);
 }
 @end
 
-static BOOL MFTestSourceEnabled = YES;
+NSNotificationName const MFBarragePreferencesDidReloadNotification = @"test.barrage-preferences.did-reload";
+static _Atomic(BOOL) MFTestEnabled = YES;
+static _Atomic(BOOL) MFTestWeChatSourceEnabled = YES;
 static BOOL MFTestTapOpenEnabled = YES;
 static _Atomic(MFBarrageDisplayFormat) MFTestFormat = MFBarrageDisplayFormatFollowSystem;
 static _Atomic(NSUInteger) MFTestLimit = 80;
@@ -58,13 +64,15 @@ static _Atomic(NSUInteger) MFTestLimit = 80;
     return shared;
 }
 - (instancetype)initWithDomain:(NSString *)domain { (void)domain; return [super init]; }
-- (BOOL)enabled { return YES; }
+- (BOOL)enabled { return MFTestEnabled; }
 - (BOOL)hidesWhenCaptured { return YES; }
 - (BOOL)tapOpenEnabled { return MFTestTapOpenEnabled; }
 - (MFBarrageDisplayFormat)displayFormat { return MFTestFormat; }
 - (NSUInteger)maximumCharacters { return MFTestLimit; }
 - (NSUInteger)reloadCount { return 1; }
-- (BOOL)sourceEnabledForSectionIdentifier:(NSString *)sectionIdentifier { (void)sectionIdentifier; return MFTestSourceEnabled; }
+- (BOOL)sourceEnabledForSectionIdentifier:(NSString *)sectionIdentifier {
+    return MFTestWeChatSourceEnabled || ![sectionIdentifier isEqualToString:@"com.tencent.xin"];
+}
 - (NSDictionary<NSString *, id> *)renderingConfiguration { return @{@"BarrageLaneCount": @1}; }
 - (void)reload {}
 @end
@@ -121,6 +129,75 @@ static void MFTestLoneFollowUp(BBServer *server, NSString *section, BOOL receive
            event[@"title"] == nil && event[@"message"] == nil && "a lone follow-up must honor the flush-time policy");
 }
 
+static void MFTestPreviewSwitchedOffWhileWaiting(BBServer *server) {
+    MFTestFormat = MFBarrageDisplayFormatFollowSystem;
+    MFTestLimit = 80;
+    MFTestPreviewsAllowed = YES;
+    NSString *section = @"com.tencent.mqq";
+    NSUInteger next = MFTestPublishedCount() + 1;
+    MFTestServerQueue = dispatch_queue_create("test.bulletin-server", DISPATCH_QUEUE_SERIAL);
+    dispatch_queue_set_specific(MFTestServerQueue, &MFTestServerQueueKey, (void *)&MFTestServerQueueKey, NULL);
+    dispatch_sync(MFTestServerQueue, ^{
+        for (NSString *message in @[@"first", @"waiting"]) {
+            [MFBarrageSpringBoardPipeline handlePublishedBulletin:MFTestBulletin(message, section, @"P", message)
+                                                           server:server destinations:1];
+        }
+    });
+    assert(MFTestPublishedCount() == next && [MFTestPublished[next - 1][@"displayLine"] isEqual:@"QQ · P：first"]);
+    MFTestPreviewsAllowed = NO;
+    NSDictionary *event = MFTestWaitForEvent(next);
+    assert([event[@"displayLine"] isEqual:@"QQ · 新消息"] && [event[@"privateLine"] isEqual:@"QQ · 新消息"] &&
+           "a follow-up must not show content once the App's previews are off");
+
+    section = @"com.ss.iphone.ugc.Aweme";
+    next = MFTestPublishedCount() + 1;
+    MFTestPreviewsAllowed = YES;
+    dispatch_queue_t stalled = dispatch_queue_create("test.bulletin-server.stalled", DISPATCH_QUEUE_SERIAL);
+    dispatch_queue_set_specific(stalled, &MFTestServerQueueKey, (void *)&MFTestServerQueueKey, NULL);
+    MFTestServerQueue = stalled;
+    dispatch_sync(stalled, ^{
+        for (NSString *message in @[@"first", @"waiting"]) {
+            [MFBarrageSpringBoardPipeline handlePublishedBulletin:MFTestBulletin(message, section, @"T", message)
+                                                           server:server destinations:1];
+        }
+    });
+    dispatch_suspend(stalled);
+    MFTestPreviewsAllowed = NO;
+    assert([MFTestWaitForEvent(next)[@"displayLine"] isEqual:@"抖音 · T：waiting"] &&
+           "a server queue that does not answer in time leaves the follow-up on the permission seen at receipt");
+    dispatch_resume(stalled);
+    dispatch_sync(stalled, ^{});
+    assert(MFTestPublishedCount() == next + 1 && "the late answer publishes nothing more");
+    MFTestServerQueue = nil;
+    MFTestPreviewsAllowed = YES;
+}
+
+#ifdef MF_BARRAGE_RECENT_BULLETIN_SECONDS
+static void MFTestRecallExpiry(BBServer *server) {
+    __weak BBBulletin *kept = nil;
+    __block NSUInteger opened = 0;
+    [MFBarrageSpringBoardPipeline setOpenHandler:^(id bulletin, NSString *section, BOOL conversationGoal) {
+        (void)bulletin; (void)section; (void)conversationGoal;
+        opened += 1;
+    }];
+    NSDictionary *request = @{@"eventIdentifier": @"expiring", @"sectionIdentifier": @"com.tencent.xin"};
+    @autoreleasepool {
+        BBBulletin *bulletin = MFTestBulletin(@"expiring", @"com.tencent.xin", @"张三", @"你好");
+        kept = bulletin;
+        [MFBarrageSpringBoardPipeline handlePublishedBulletin:bulletin server:server destinations:1];
+        MFTestOpenRequestHandler(request);
+    }
+    assert(MFTestPublishedCount() == 1 && opened == 1 && kept != nil && "a fresh barrage recalls its bulletin");
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:MF_BARRAGE_RECENT_BULLETIN_SECONDS + 3.0];
+    while (kept != nil && deadline.timeIntervalSinceNow > 0) {
+        @autoreleasepool { [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]]; }
+    }
+    assert(kept == nil && "an expired bulletin is released without waiting for another barrage");
+    MFTestOpenRequestHandler(request);
+    assert(opened == 1 && "an expired barrage opens nothing");
+}
+#endif
+
 static void MFTestGeneratedIdentifiers(BBServer *server) {
     NSString *section = @"com.tencent.xin";
     BBBulletin *left = MFTestBulletin(nil, section, @"Left", @"left");
@@ -159,6 +236,72 @@ static void MFTestGeneratedIdentifiers(BBServer *server) {
     assert(MFTestPublishedCount() == start + 5 && [MFTestPublished.lastObject[@"eventIdentifier"] isEqual:firstID]);
 }
 
+static void MFTestAppLevelTapTargets(BBServer *server) {
+    MFTestPreviewsAllowed = YES;
+    MFTestFormat = MFBarrageDisplayFormatFollowSystem;
+    MFTestLimit = 80;
+    NSString *douyin = @"com.ss.iphone.ugc.Aweme", *qq = @"com.tencent.mqq";
+    NSUInteger next = MFTestPublishedCount() + 8;
+    NSMutableDictionary<NSString *, BBBulletin *> *latest = [NSMutableDictionary dictionary];
+    for (NSString *section in @[douyin, qq]) {
+        for (NSString *who in @[@"S1", @"S2", @"S3", @"S4", @"S5", @"S6"]) {
+            if ([who isEqualToString:@"S6"] && [section isEqualToString:douyin]) continue;
+            latest[section] = MFTestBulletin([NSString stringWithFormat:@"%@/cap/%@", section, who], section, who, @"behind the cap");
+            [MFBarrageSpringBoardPipeline handlePublishedBulletin:latest[section] server:server destinations:1];
+        }
+    }
+    assert(MFTestPublishedCount() == next && "senders past the App cap wait for the App-level flush");
+    NSDictionary *summary = MFTestWaitForEvent(next + 1);
+    NSDictionary *lone = MFTestPublished[next];
+    assert([lone[@"displayLine"] isEqual:@"抖音 · S5：behind the cap"] && [summary[@"displayLine"] isEqual:@"QQ · 2 条新消息"]);
+    __block NSArray *opened = nil;
+    [MFBarrageSpringBoardPipeline setOpenHandler:^(id bulletin, NSString *source, BOOL conversationGoal) {
+        opened = @[bulletin, source, @(conversationGoal)];
+    }];
+    MFTestOpenRequestHandler(@{@"eventIdentifier": lone[@"eventIdentifier"], @"sectionIdentifier": douyin});
+    assert(opened[0] == latest[douyin] && [opened[2] boolValue] &&
+           "a barrage that shows one notification opens that conversation");
+    MFTestOpenRequestHandler(@{@"eventIdentifier": summary[@"eventIdentifier"], @"sectionIdentifier": qq});
+    assert(opened[0] == latest[qq] && ![opened[2] boolValue] && "an App-level count opens the App only");
+}
+
+static void MFTestSetSwitch(_Atomic(BOOL) *flag, BOOL value) {
+    *flag = value;
+    [NSNotificationCenter.defaultCenter postNotificationName:MFBarragePreferencesDidReloadNotification object:nil];
+}
+
+static void MFTestSwitchCycles(BBServer *server) {
+    MFTestPreviewsAllowed = YES;
+    MFTestFormat = MFBarrageDisplayFormatFollowSystem;
+    MFTestLimit = 80;
+    NSString *lite = @"com.ss.iphone.ugc.aweme.lite";
+    NSUInteger next = MFTestPublishedCount() + 1;
+    [MFBarrageSpringBoardPipeline handlePublishedBulletin:MFTestBulletin(@"master-first", lite, @"Master", @"first")
+                                                   server:server destinations:1];
+    [MFBarrageSpringBoardPipeline handlePublishedBulletin:MFTestBulletin(@"master-old", lite, @"Master", @"before off")
+                                                   server:server destinations:1];
+    MFTestSetSwitch(&MFTestEnabled, NO);
+    MFTestSetSwitch(&MFTestEnabled, YES);
+    [MFBarrageSpringBoardPipeline handlePublishedBulletin:MFTestBulletin(@"master-new", lite, @"Master", @"after on")
+                                                   server:server destinations:1];
+    assert(MFTestPublishedCount() == next && "the sender's window still holds after the switch cycle");
+    assert([MFTestWaitForEvent(next)[@"displayLine"] isEqual:@"抖音极速版 · Master：after on"] &&
+           "the master switch going off drops what was waiting; what arrives once it is back on publishes");
+
+    next = MFTestPublishedCount() + 2;
+    for (NSString *section in @[@"com.tencent.xin", @"com.ss.iphone.ugc.Aweme"]) {
+        [MFBarrageSpringBoardPipeline handlePublishedBulletin:MFTestBulletin([section stringByAppendingString:@"/first"], section, @"Source", @"first")
+                                                       server:server destinations:1];
+        [MFBarrageSpringBoardPipeline handlePublishedBulletin:MFTestBulletin([section stringByAppendingString:@"/old"], section, @"Source", @"waiting")
+                                                       server:server destinations:1];
+    }
+    assert(MFTestPublishedCount() == next);
+    MFTestSetSwitch(&MFTestWeChatSourceEnabled, NO);
+    MFTestSetSwitch(&MFTestWeChatSourceEnabled, YES);
+    assert([MFTestWaitForEvent(next)[@"displayLine"] isEqual:@"抖音 · Source：waiting"] &&
+           "a source going off drops its own waiting barrages only");
+}
+
 int main(void) {
     @autoreleasepool {
         MFTestPublished = [NSMutableArray array];
@@ -166,8 +309,13 @@ int main(void) {
         NSDate *beforeLoad = [NSDate dateWithTimeIntervalSinceNow:-60];
         [MFBarrageSpringBoardPipeline start];
         assert([MFBarrageSpringBoardPipeline.monitoredSectionIdentifiers containsObject:@"com.tencent.xin"]);
+#ifdef MF_BARRAGE_RECENT_BULLETIN_SECONDS
+        MFTestRecallExpiry(server);
+        NSLog(@"PASS barrage recall expiry: an expired bulletin is released and no longer opens");
+        return 0;
+#endif
 
-        // Filtering: unmonitored, notification-center only, published before load, source off.
+        // Filtering: unmonitored, notification-center only, published before load, source off, master switch off.
         [MFBarrageSpringBoardPipeline handlePublishedBulletin:MFTestBulletin(@"other", @"com.example.app", @"t", @"m")
                                                        server:server destinations:1];
         [MFBarrageSpringBoardPipeline handlePublishedBulletin:MFTestBulletin(@"center", @"com.tencent.xin", @"t", @"m")
@@ -175,10 +323,14 @@ int main(void) {
         BBBulletin *old = MFTestBulletin(@"old", @"com.tencent.xin", @"t", @"m");
         old.publicationDate = beforeLoad;
         [MFBarrageSpringBoardPipeline handlePublishedBulletin:old server:server destinations:1];
-        MFTestSourceEnabled = NO;
+        MFTestWeChatSourceEnabled = NO;
         [MFBarrageSpringBoardPipeline handlePublishedBulletin:MFTestBulletin(@"off", @"com.tencent.xin", @"t", @"m")
                                                        server:server destinations:1];
-        MFTestSourceEnabled = YES;
+        MFTestWeChatSourceEnabled = YES;
+        MFTestEnabled = NO;
+        [MFBarrageSpringBoardPipeline handlePublishedBulletin:MFTestBulletin(@"disabled", @"com.tencent.xin", @"t", @"m")
+                                                       server:server destinations:1];
+        MFTestEnabled = YES;
         assert(MFTestPublishedCount() == 0 && "filtered bulletins publish nothing");
 
         // One line composed in SpringBoard; the title and message stay here.
@@ -234,8 +386,11 @@ int main(void) {
         MFTestLoneFollowUp(server, @"com.tencent.xin", YES, YES, MFBarrageDisplayFormatMessageOnly, 20, @"01234567890123456789…");
         MFTestLoneFollowUp(server, @"com.ss.iphone.ugc.Aweme", YES, NO, MFBarrageDisplayFormatFollowSystem, 80, @"抖音 · 新消息");
         MFTestLoneFollowUp(server, @"com.ss.iphone.ugc.aweme.lite", NO, YES, MFBarrageDisplayFormatFollowSystem, 80, @"抖音极速版 · 新消息");
+        MFTestPreviewSwitchedOffWhileWaiting(server);
         MFTestGeneratedIdentifiers(server);
-        NSLog(@"PASS barrage SpringBoard pipeline: filtering, composing, burst summary, deferred content policy, distinct tap targets and switch");
+        MFTestAppLevelTapTargets(server);
+        MFTestSwitchCycles(server);
+        NSLog(@"PASS barrage SpringBoard pipeline: filtering, composing, burst summary, deferred content policy and preview re-read, distinct and App-level tap targets, tap switch, master and source switch cycles");
     }
     return 0;
 }

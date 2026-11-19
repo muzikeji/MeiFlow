@@ -17,6 +17,16 @@ static const NSTimeInterval MFBarrageCoalescerMinimumTimerDelay = 0.01;
 @end
 
 @implementation MFBarrageCoalescerEntry
+
+- (void)clearPending {
+    self.pending = 0;
+    self.dueDate = nil;
+    self.singleTitle = nil;
+    self.singleMessage = nil;
+    self.latestPayload = nil;
+    self.latestDate = nil;
+}
+
 @end
 
 @interface MFBarrageCoalescer ()
@@ -141,6 +151,7 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
         }
         entry.lastPublishDate = date;
         [dates addObject:date];
+        [self scheduleFlushAtDate:[date dateByAddingTimeInterval:MFBarrageCoalescerIdleSeconds]];
         return YES;
     }
 }
@@ -164,12 +175,7 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
                     snapshot.latestPayload = entry.latestPayload;
                     snapshot.latestDate = entry.latestDate ?: date;
                     [due addObject:snapshot];
-                    entry.pending = 0;
-                    entry.dueDate = nil;
-                    entry.singleTitle = nil;
-                    entry.singleMessage = nil;
-                    entry.latestPayload = nil;
-                    entry.latestDate = nil;
+                    [entry clearPending];
                     entry.lastPublishDate = date;
                     [[self recentPublishDatesForSectionIdentifier:entry.sectionIdentifier date:date] addObject:date];
                 } else if (nextDue == nil || [entry.dueDate compare:nextDue] == NSOrderedAscending) {
@@ -180,6 +186,9 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
                 [self.entries removeObjectForKey:key];
             }
         }
+        if (nextDue == nil && self.entries.count > 0) {
+            nextDue = [date dateByAddingTimeInterval:MFBarrageCoalescerIdleSeconds];
+        }
         if (nextDue != nil) [self scheduleFlushAtDate:nextDue];
     }
     [due sortUsingComparator:^NSComparisonResult(MFBarrageCoalescerEntry *a, MFBarrageCoalescerEntry *b) {
@@ -189,6 +198,14 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
         self.flushHandler(snapshot.sectionIdentifier, snapshot.sender, snapshot.pending,
                           snapshot.singleTitle, snapshot.singleMessage, snapshot.previewsAllowed,
                           snapshot.latestPayload, snapshot.latestDate);
+    }
+}
+
+- (void)discardPendingForSectionIdentifier:(NSString *)sectionIdentifier {
+    @synchronized (self) {
+        for (MFBarrageCoalescerEntry *entry in self.entries.allValues) {
+            if (sectionIdentifier == nil || [entry.sectionIdentifier isEqualToString:sectionIdentifier]) [entry clearPending];
+        }
     }
 }
 

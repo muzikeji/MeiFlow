@@ -34,6 +34,7 @@ typedef void (^MFBarrageCoalescerFlushHandler)(NSString *sectionIdentifier, NSSt
                           date:(NSDate *)date;
 // Emits every summary whose window has closed at `date`; the timers call it.
 - (void)flushDueAtDate:(NSDate *)date;
+- (void)discardPendingForSectionIdentifier:(nullable NSString *)sectionIdentifier;
 @property (nonatomic, assign, readonly) NSUInteger pendingCount;
 
 @end

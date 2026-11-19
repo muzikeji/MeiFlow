@@ -28,3 +28,11 @@ cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
  "$MF_ROOT/Barrage/MFBarrageCoalescer.m" \
  "$MF_ROOT/tests/MFBarrageSpringBoardPipelineTests.m" -o "$MF_TMP/test"
 "$MF_TMP/test"
+cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -DMF_BARRAGE_RECENT_BULLETIN_SECONDS=1.0 \
+ -I "$MF_TMP" -I "$MF_ROOT" \
+ "$MF_ROOT/Barrage/MFBarrageSpringBoardPipeline.m" \
+ "$MF_ROOT/Barrage/MFAppRegistry.m" \
+ "$MF_ROOT/Barrage/MFBarrageComposer.m" \
+ "$MF_ROOT/Barrage/MFBarrageCoalescer.m" \
+ "$MF_ROOT/tests/MFBarrageSpringBoardPipelineTests.m" -o "$MF_TMP/expiry"
+"$MF_TMP/expiry"

@@ -4,6 +4,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+FOUNDATION_EXPORT NSNotificationName const MFBarragePreferencesDidReloadNotification;
+
 // SpringBoard's cached view of the barrage preferences. A notification used
 // to synchronize and read seven keys on the publishing queue every time; the
 // cache loads once and again when the settings page posts

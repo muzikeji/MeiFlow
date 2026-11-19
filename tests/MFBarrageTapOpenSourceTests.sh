@@ -30,7 +30,7 @@ contains "$CLIENT" 'requestOpenForEventIdentifier:event.eventIdentifier' 'the cl
 # behavior-tested on the real core by MFBridgeCoreContractTests (2026-10-27).
 # SpringBoard: recall the bulletin, never run the notification action.
 contains "$PIPELINE" 'MFBarrageRememberBulletin(eventIdentifier, bulletin, sectionID, YES);' 'a published barrage keeps its bulletin'
-contains "$PIPELINE" 'MFBarrageRememberBulletin(eventIdentifier, latestPayload, sectionID, sender.length > 0);' 'a summary keeps its latest bulletin; an App-level one opens the App only'
+contains "$PIPELINE" 'MFBarrageRememberBulletin(eventIdentifier, latestPayload, sectionID, single || sender.length > 0);' 'a summary keeps its latest bulletin; a lone notification opens its conversation, an App-level count the App only'
 contains "$PIPELINE" '[MFBarrageEventBridge setOpenRequestHandler:^(NSDictionary<NSString *, id> *request) {' 'SpringBoard handles tap requests'
 contains "$PIPELINE" 'BOOL known = entry != nil && [section isEqualToString:request[@"sectionIdentifier"]];' 'unknown identifiers are ignored'
 contains "$TWEAK" '[MFBarrageSpringBoardPipeline setOpenHandler:^(id bulletin, NSString *sectionIdentifier, BOOL conversationGoal) {' 'the entry wires the tap to the notification controller'

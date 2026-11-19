@@ -43,7 +43,7 @@
      ├─ MFAppClientFlagsStartPublishing（App 开关快照，之后每次 preferences.changed 重发）
      ├─ MFCameraAccessState 注册 provider，发布空 scope
      ├─ MFExternalApplicationRouter installHooksIfNeeded（首次，路由器未绑定）
-     ├─ MFBarrageSpringBoardPipeline start（加载时间、来源、偏好缓存、洪峰合并器）
+     ├─ MFBarrageSpringBoardPipeline start（加载时间、来源、偏好缓存、洪峰合并器、偏好重读观察）
      ├─ MFRuntimeServer start   ← 启动全局 IPC 端口（2026-10-26 计划 M1：Runtime 自己的入口，弹幕桥不再代启）
      ├─ 弹幕资格 provider = MFSmallWindowService allowsFullscreenBarrageForBundleIdentifier:；
      │   过渡准备、Switcher 状态、前台状态三个通知触发资格重算
@@ -269,15 +269,18 @@ SpringBoard  BBServer publishBulletin（Tweak.xm hook）→ MFBarrageSpringBoard
        → MFBulletinSectionShowsPreview：BBServer _sectionInfoForSectionID:effective: → showsMessagePreview
        → MFBarrageCoalescer admit：同发送者 2.5 秒内只放行第一条；同 App 2.5 秒内已放行 4 条后改为 App 级汇总
        → 立即放行：MFBarrageComposeLine（显示格式 × 预览许可）得到 displayLine，另给只含应用名的 privateLine
-       → 保留通知供点按回查（64 条、120 秒）→ MFBarrageEventBridge publishEvent（全局 IPC 缓冲 + Darwin barrage-event）
-     洪峰窗口结束 → MFPublishBarrageSummary：按当前设置合成单条原文或计数行 → 保留通知 → 发布
+       → 保留通知供点按回查（64 条、120 秒，到期定时释放）→ MFBarrageEventBridge publishEvent（全局 IPC 缓冲 + Darwin barrage-event）
+     洪峰窗口结束 → MFFlushBarrageSummary：跟随系统且将显示内容时，回到 BBServer 发布该通知的队列重读预览许可
+       （0.5 秒无应答沿用收到时的许可）→ MFPublishBarrageSummary：按当前设置合成单条原文或计数行 → 保留通知 → 发布
+     偏好重读 → MFBarragePreferencesDidReloadNotification：总开关或来源已关闭时，MFBarrageCoalescer 丢弃该范围的待发通知
+     合并器清扫：发送者最后一次发布 60 秒后释放其状态；没有状态时不留定时器
 App          MFForegroundBarrageClient 拉取 → 前台活跃 + SpringBoard 资格
   └─ MFBarrageController：队列 40、同时滚动 24（3 轨 × 8）、128 个 id 去重；
      UIScreen.isCaptured 且开启录屏隐藏时显示 privateLine；
      覆盖层只在滚动中的文字上（按呈现层位置）接收点按，其余触摸到达 App
 点按         App：MFBarrageEventBridge requestOpenForEventIdentifier:… → IPC 8
              SpringBoard：资格校验 → MFBarrageSpringBoardPipeline 取回保留的通知 → Tweak.xm 接线 → openBarrageBulletin:…（与通知下拉同一身份挑战；
-             App 级汇总只开 App）→ openBarrageBundleIdentifierIfAdmissible:…（来源 barrage），不执行系统通知动作
+             单条原文与发送者汇总定位会话，App 级计数行只开 App）→ openBarrageBundleIdentifierIfAdmissible:…（来源 barrage），不执行系统通知动作
 资格         MFSmallWindowService allowsFullscreenBarrageForBundleIdentifier:（系统全屏、横屏、非小窗、非过渡）；
              撤销时 Darwin barrage-revoke.<bundle>，客户端立即清空
 ```

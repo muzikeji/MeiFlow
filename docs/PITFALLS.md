@@ -475,6 +475,13 @@ pending snapshot 会调用宿主并触发布局/可见性工作。274 在这些�
 
 301 持久重置的受控失败样本为 completed=0、残留缓存仍在、pending=0。清 domain 会一起清掉 pending，而后续删除可能失败。必须区分发起、重载和清理完成，以一次 reset 的明确结果和可重试项目收束；301 失败反馈未闭环，见审计 A04（`git show 7f9e8e8:docs/history/AUDIT-2026-09-08.md`）；302 已加入同 ID 部分失败/重试和设置页结果。该复现仅在临时目录和独立测试偏好域执行，不是设备重置验收。
 
+### 7.29 只挂在“下一个事件”上的清理，最后一批永远不清
+
+- **错误认识**：状态在下一次入队 / 补发时顺手清理就够了。
+- **后果**：1.0.4-011 前，弹幕合并器只在补发时清理发送者状态，一直直发的来源一条也不清（500 个发送者后仍是 500 个条目）；点按回查表只在登记下一条弹幕时清理过期通知，最后一批（最多 64 条通知对象）一直留在 SpringBoard 内存里。两处都不崩溃、不落盘，只是不释放。
+- **当前规则**：带期限的状态要有自己的定时清理，定时器只在还有状态时存在；测试里用真实定时器核对“没有后续事件时也会释放”（`MFBarrageComposerTests` 的 idle release、`MFBarrageSpringBoardPipelineTests` 的 recall expiry），期限用编译期宏缩短（`MF_BARRAGE_RECENT_BULLETIN_SECONDS`）。
+- **设备验证状态**：未上机；离线只证明对象被释放。
+
 ### RootHide 的 SSH 路径不等于 SpringBoard 的可执行路径
 
 302 的手机样本报告重置 `spawn-2`，系统原始根没有 `/usr/bin/sbreload`，越狱 SSH 则能看到该路径。必须像其他 RootHide 资源一样使用 `jbroot()` 解析，不能用 SSH 中 command -v 成功代替 SpringBoard 的可执行路径验证。303 同时让失败在当前设置页可见；路径受控检查不等于设备已实际重载。

@@ -64,7 +64,13 @@ int main(void) { @autoreleasepool {
     CFPreferencesAppSynchronize(cfDomain);
     // Not yet reloaded: the cache answers from before.
     assert(preferences.enabled && preferences.reloadCount == 1);
+    __block NSUInteger notices = 0;
+    __block BOOL enabledAtNotice = YES;
+    id token = [NSNotificationCenter.defaultCenter addObserverForName:MFBarragePreferencesDidReloadNotification object:preferences
+        queue:nil usingBlock:^(__unused NSNotification *notice) { notices += 1; enabledAtNotice = preferences.enabled; }];
     [preferences reload];
+    [NSNotificationCenter.defaultCenter removeObserver:token];
+    assert(notices == 1 && !enabledAtNotice && "the reload notice is posted once the new values are readable");
     assert(!preferences.enabled && !preferences.hidesWhenCaptured && preferences.reloadCount == 2 &&
            preferences.displayFormat == MFBarrageDisplayFormatSenderOnly && preferences.maximumCharacters == 120 &&
            ![preferences sourceEnabledForSectionIdentifier:@"com.tencent.xin"] &&
@@ -135,8 +141,44 @@ int main(void) { @autoreleasepool {
     eq(flushes[2], @"dy||2|6|1");
     eq(flushes[3], @"dy|S1|1|1b|1");
     assert(ADMIT(@"dy", @"S7", @"7", 106.0));   // the burst over, a new sender publishes directly
+    assert(ADMIT(@"wx", @"D", @"d1", 200.0) && !ADMIT(@"wx", @"D", @"d2", 200.5) &&
+           ADMIT(@"qq", @"D", @"e1", 200.0) && !ADMIT(@"qq", @"D", @"e2", 200.5));
+    [coalescer discardPendingForSectionIdentifier:@"wx"];
+    assert(coalescer.pendingCount == 1 && !ADMIT(@"wx", @"D", @"d3", 201.0) && "a discard keeps the sender's window");
+    [coalescer flushDueAtDate:[t0 dateByAddingTimeInterval:202.5]];
+    assert(flushes.count == 6);
+    eq(flushes[4], @"qq|D|1|e2|1");
+    eq(flushes[5], @"wx|D|1|d3|1");
+    assert(!ADMIT(@"wx", @"D", @"d4", 203.0) && !ADMIT(@"qq", @"D", @"e3", 203.0));
+    [coalescer discardPendingForSectionIdentifier:nil];
+    [coalescer flushDueAtDate:[t0 dateByAddingTimeInterval:205.0]];
+    assert(coalescer.pendingCount == 0 && flushes.count == 6 && "discarded notifications never flush");
 #undef ADMIT
-    puts("PASS barrage composer: formats, follow-system preview, fallbacks, truncation, summaries; cached preferences: defaults, keys, reload, rendering subset; coalescer: sender window, lone follow-up, App cap");
+    dispatch_queue_t queue = dispatch_queue_create("test.barrage.idle", DISPATCH_QUEUE_SERIAL);
+    MFBarrageCoalescer *idle = [[MFBarrageCoalescer alloc] initWithWindow:2.5 maximumSendersPerWindow:4 queue:queue
+        flushHandler:^(__unused NSString *s, __unused NSString *w, __unused NSUInteger n, __unused NSString *t,
+                       __unused NSString *m, __unused BOOL p, __unused id b, __unused NSDate *d) { abort(); }];
+    NSDate *start = [NSDate dateWithTimeIntervalSinceNow:-1600];
+    dispatch_sync(queue, ^{
+        for (int i = 0; i <= 500; i++) {
+            NSString *who = [NSString stringWithFormat:@"sender-%d", i];
+            assert([idle admitSectionIdentifier:@"wx" sender:who title:who message:nil previewAllowed:YES payload:nil
+                                           date:i < 500 ? [start dateByAddingTimeInterval:3 * i] : [NSDate date]]);
+        }
+    });
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:2];
+    NSUInteger retained;
+    NSDate *nextSweep;
+    do {
+        @synchronized (idle) {
+            retained = [[idle valueForKey:@"entries"] count];
+            nextSweep = [idle valueForKey:@"scheduledFlushDate"];
+        }
+        if (retained > 1) [NSThread sleepForTimeInterval:0.01];
+    } while (retained > 1 && deadline.timeIntervalSinceNow > 0);
+    assert(retained == 1 && "a direct-only stream must not retain idle senders indefinitely");
+    assert(nextSweep.timeIntervalSinceNow > 50 && "the sender still in use keeps a sweep scheduled");
+    puts("PASS barrage composer: formats, follow-system preview, fallbacks, truncation, summaries; cached preferences: defaults, keys, reload and its notice, rendering subset; coalescer: sender window, lone follow-up, App cap, discard, idle release");
 } return 0; }
 EOF
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework CoreFoundation \

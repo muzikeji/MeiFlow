@@ -3,6 +3,9 @@
 
 #import "../Runtime/MFConstants.h"
 
+NSNotificationName const MFBarragePreferencesDidReloadNotification =
+    @"com.xcode.meiflow.barrage-preferences.did-reload";
+
 static NSString *const MFBarrageSourceKeyPrefix = @"BarrageSource.";
 
 @interface MFBarragePreferences ()
@@ -52,6 +55,7 @@ static NSString *const MFBarrageSourceKeyPrefix = @"BarrageSource.";
         self.values = values;
         self.reloadCount += 1;
     }
+    [NSNotificationCenter.defaultCenter postNotificationName:MFBarragePreferencesDidReloadNotification object:self];
 }
 
 - (id)valueForPreference:(NSString *)key {

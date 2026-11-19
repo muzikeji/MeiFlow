@@ -145,18 +145,28 @@ static NSString *MFStableBulletinFallbackIdentifier(BBBulletin *bulletin, NSStri
 static const NSTimeInterval MFBarrageCoalesceWindowSeconds = 2.5;
 static const NSUInteger MFBarrageMaximumSendersPerWindow = 4;
 
-// The preview permission seen with each App's latest notification, read by a
-// summary that publishes later, off BBServer's queue.
+// The preview permission last read for each App (with its latest notification
+// or by a summary's re-read), and the server with the queue it published that
+// notification on. A summary publishes later, off that queue: when it would
+// show content it goes back there to read the permission again, and keeps this
+// sample otherwise or when that queue does not answer in time.
 static NSMutableDictionary<NSString *, NSNumber *> *MFBarragePreviewBySection(void) {
     static NSMutableDictionary<NSString *, NSNumber *> *previews;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ previews = [NSMutableDictionary dictionary]; });
     return previews;
 }
+static BBServer *MFBarrageServer;
+static dispatch_queue_t MFBarrageServerQueue;
+static const NSTimeInterval MFBarragePreviewRereadTimeoutSeconds = 0.5;
 
 // The bulletins behind the barrages on screen, kept briefly so a tap can route
-// to the conversation with the same identity challenge the pull-down uses.
-static const NSTimeInterval MFBarrageRecentBulletinSeconds = 120.0;
+// to the conversation with the same identity challenge the pull-down uses, and
+// released by a timer once they can no longer be recalled.
+#ifndef MF_BARRAGE_RECENT_BULLETIN_SECONDS
+#define MF_BARRAGE_RECENT_BULLETIN_SECONDS 120.0
+#endif
+static const NSTimeInterval MFBarrageRecentBulletinSeconds = MF_BARRAGE_RECENT_BULLETIN_SECONDS;
 static const NSUInteger MFBarrageRecentBulletinLimit = 64;
 static NSMutableDictionary<NSString *, NSDictionary *> *MFBarrageRecentBulletins(void) {
     static NSMutableDictionary<NSString *, NSDictionary *> *table;
@@ -165,14 +175,34 @@ static NSMutableDictionary<NSString *, NSDictionary *> *MFBarrageRecentBulletins
     return table;
 }
 
+static void MFBarragePruneRecentBulletins(BOOL timerFired) {
+    static BOOL scheduled;
+    NSMutableDictionary<NSString *, NSDictionary *> *table = MFBarrageRecentBulletins();
+    @synchronized (table) {
+        if (timerFired) scheduled = NO;
+        NSDate *now = [NSDate date];
+        NSDate *oldest = nil;
+        for (NSString *key in table.allKeys) {
+            NSDate *date = table[key][@"date"];
+            if ([now timeIntervalSinceDate:date] > MFBarrageRecentBulletinSeconds) {
+                [table removeObjectForKey:key];
+            } else if (oldest == nil || [date compare:oldest] == NSOrderedAscending) {
+                oldest = date;
+            }
+        }
+        if (oldest == nil || scheduled) return;
+        scheduled = YES;
+        NSTimeInterval delay = MFBarrageRecentBulletinSeconds - [now timeIntervalSinceDate:oldest] + 0.05;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
+                       dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ MFBarragePruneRecentBulletins(YES); });
+    }
+}
+
 static void MFBarrageRememberBulletin(NSString *eventIdentifier, id bulletin, NSString *sectionID, BOOL conversationGoal) {
     if (eventIdentifier.length == 0 || sectionID.length == 0) return;
     NSDate *now = [NSDate date];
     NSMutableDictionary<NSString *, NSDictionary *> *table = MFBarrageRecentBulletins();
     @synchronized (table) {
-        for (NSString *key in table.allKeys) {
-            if ([now timeIntervalSinceDate:table[key][@"date"]] > MFBarrageRecentBulletinSeconds) [table removeObjectForKey:key];
-        }
         while (table.count >= MFBarrageRecentBulletinLimit) {
             NSString *oldest = nil;
             for (NSString *key in table) {
@@ -183,6 +213,7 @@ static void MFBarrageRememberBulletin(NSString *eventIdentifier, id bulletin, NS
         table[eventIdentifier] = @{@"section": sectionID, @"date": now, @"conversationGoal": @(conversationGoal),
                                    @"bulletin": bulletin ?: NSNull.null};
     }
+    MFBarragePruneRecentBulletins(NO);
 }
 
 static NSDictionary *MFBarrageRecalledBulletin(NSString *eventIdentifier) {
@@ -196,17 +227,13 @@ static NSDictionary *MFBarrageRecalledBulletin(NSString *eventIdentifier) {
 }
 
 static void MFPublishBarrageSummary(NSString *sectionID, NSString *sender, NSUInteger count,
-                                    NSString *singleTitle, NSString *singleMessage, BOOL receivedPreviewsAllowed,
-                                    id latestPayload, NSDate *latestDate) {
+                                    NSString *singleTitle, NSString *singleMessage, BOOL previewAllowed,
+                                    NSString *previewRoute, id latestPayload, NSDate *latestDate) {
     MFBarragePreferences *preferences = MFBarragePreferences.sharedPreferences;
     if (!preferences.enabled || ![preferences sourceEnabledForSectionIdentifier:sectionID]) {
         NSLog(@"[MeiFlow] barrage event=summary-skip section=%@ count=%lu reason=%@", sectionID,
               (unsigned long)count, preferences.enabled ? @"source-off" : @"disabled");
         return;
-    }
-    BOOL previewAllowed;
-    @synchronized (MFBarragePreviewBySection()) {
-        previewAllowed = receivedPreviewsAllowed && MFBarragePreviewBySection()[sectionID].boolValue;
     }
     NSString *appDisplayName = MFDisplayNameForSectionIdentifier(sectionID);
     MFBarrageDisplayFormat format = preferences.displayFormat;
@@ -218,12 +245,12 @@ static void MFPublishBarrageSummary(NSString *sectionID, NSString *sender, NSUIn
     NSString *privateLine = MFBarragePrivateLineWithCount(appDisplayName, count);
     NSDate *now = [NSDate date];
     NSString *eventIdentifier = [NSString stringWithFormat:@"%@/summary/%@", sectionID, NSUUID.UUID.UUIDString];
-    NSLog(@"[MeiFlow] barrage event=summary section=%@ count=%lu senderScoped=%d single=%d format=%@ previewAllowed=%d lineChars=%lu latestAgeMilliseconds=%.0f",
+    NSLog(@"[MeiFlow] barrage event=summary section=%@ count=%lu senderScoped=%d single=%d format=%@ previewAllowed=%d previewRoute=%@ lineChars=%lu latestAgeMilliseconds=%.0f",
           sectionID, (unsigned long)count, (int)(sender.length > 0), (int)single,
-          MFBarrageDisplayFormatName(format), previewAllowed, (unsigned long)displayLine.length,
+          MFBarrageDisplayFormatName(format), previewAllowed, previewRoute, (unsigned long)displayLine.length,
           latestDate != nil ? [now timeIntervalSinceDate:latestDate] * 1000.0 : 0.0);
-    // One sender's summary opens that conversation; an App-level one opens the App.
-    MFBarrageRememberBulletin(eventIdentifier, latestPayload, sectionID, sender.length > 0);
+    // One sender's summary or a lone notification opens that conversation; an App-level count opens the App.
+    MFBarrageRememberBulletin(eventIdentifier, latestPayload, sectionID, single || sender.length > 0);
     [MFBarrageEventBridge publishEvent:@{
         @"eventIdentifier": eventIdentifier,
         @"sectionIdentifier": sectionID,
@@ -233,6 +260,47 @@ static void MFPublishBarrageSummary(NSString *sectionID, NSString *sender, NSUIn
         @"date": now,
         @"barrageConfiguration": [preferences renderingConfiguration]
     }];
+}
+
+static void MFFlushBarrageSummary(NSString *sectionID, NSString *sender, NSUInteger count,
+                                  NSString *singleTitle, NSString *singleMessage, BOOL receivedPreviewsAllowed,
+                                  id latestPayload, NSDate *latestDate) {
+    BOOL previewAllowed;
+    BBServer *server;
+    dispatch_queue_t serverQueue;
+    @synchronized (MFBarragePreviewBySection()) {
+        previewAllowed = receivedPreviewsAllowed && MFBarragePreviewBySection()[sectionID].boolValue;
+        server = MFBarrageServer;
+        serverQueue = MFBarrageServerQueue;
+    }
+    if (!previewAllowed || server == nil || serverQueue == nil ||
+        MFBarragePreferences.sharedPreferences.displayFormat != MFBarrageDisplayFormatFollowSystem) {
+        MFPublishBarrageSummary(sectionID, sender, count, singleTitle, singleMessage, previewAllowed, @"received",
+                                latestPayload, latestDate);
+        return;
+    }
+    NSObject *once = [NSObject new];
+    __block BOOL published = NO;
+    void (^publish)(BOOL, NSString *) = ^(BOOL allowed, NSString *previewRoute) {
+        @synchronized (once) {
+            if (published) return;
+            published = YES;
+        }
+        MFPublishBarrageSummary(sectionID, sender, count, singleTitle, singleMessage, allowed, previewRoute,
+                                latestPayload, latestDate);
+    };
+    dispatch_async(serverQueue, ^{
+        NSString *previewRoute = @"";
+        BOOL latest = MFBulletinSectionShowsPreview(server, sectionID, &previewRoute);
+        @synchronized (MFBarragePreviewBySection()) {
+            MFBarragePreviewBySection()[sectionID] = @(latest);
+        }
+        publish(latest, previewRoute);
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MFBarragePreviewRereadTimeoutSeconds * NSEC_PER_SEC)),
+                   dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        publish(previewAllowed, @"received-timeout");
+    });
 }
 
 static MFBarrageCoalescer *MFBarrageCoalescerShared(void) {
@@ -246,7 +314,7 @@ static MFBarrageCoalescer *MFBarrageCoalescerShared(void) {
                                               flushHandler:^(NSString *sectionID, NSString *sender, NSUInteger count,
                                                              NSString *singleTitle, NSString *singleMessage,
                                                              BOOL previewsAllowed, id latestPayload, NSDate *latestDate) {
-            MFPublishBarrageSummary(sectionID, sender, count, singleTitle, singleMessage, previewsAllowed, latestPayload, latestDate);
+            MFFlushBarrageSummary(sectionID, sender, count, singleTitle, singleMessage, previewsAllowed, latestPayload, latestDate);
         }];
     });
     return shared;
@@ -258,8 +326,18 @@ static MFBarrageCoalescer *MFBarrageCoalescerShared(void) {
     MFLoadedAt = [NSDate date];
     MFTargetSectionIDs = MFMonitoredSectionIdentifiers();
     // Loads the cache and starts observing the settings page's change notice.
-    (void)MFBarragePreferences.sharedPreferences;
-    (void)MFBarrageCoalescerShared();
+    MFBarragePreferences *preferences = MFBarragePreferences.sharedPreferences;
+    MFBarrageCoalescer *coalescer = MFBarrageCoalescerShared();
+    [NSNotificationCenter.defaultCenter addObserverForName:MFBarragePreferencesDidReloadNotification object:nil queue:nil
+                                                usingBlock:^(__unused NSNotification *notification) {
+        if (!preferences.enabled) {
+            [coalescer discardPendingForSectionIdentifier:nil];
+            return;
+        }
+        for (NSString *sectionID in MFTargetSectionIDs) {
+            if (![preferences sourceEnabledForSectionIdentifier:sectionID]) [coalescer discardPendingForSectionIdentifier:sectionID];
+        }
+    }];
 }
 
 + (NSSet<NSString *> *)monitoredSectionIdentifiers {
@@ -339,6 +417,11 @@ static MFBarrageCoalescer *MFBarrageCoalescerShared(void) {
     NSString *message = bulletin.message;
     @synchronized (MFBarragePreviewBySection()) {
         MFBarragePreviewBySection()[sectionID] = @(previewAllowed);
+        MFBarrageServer = server;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        MFBarrageServerQueue = dispatch_get_current_queue();
+#pragma clang diagnostic pop
     }
     NSString *sender = [MFSingleLine(title)
         stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
