@@ -28,6 +28,12 @@ int main(void) { @autoreleasepool {
     eq(MFBarrageComposeLine(@"抖音", @"", @"第一行\n第二行", MFBarrageDisplayFormatMessageOnly, YES, 80), @"第一行 第二行");
     eq(MFBarrageComposeLine(@"微信", @"张三", @"一二三四五六七八九十", MFBarrageDisplayFormatMessageOnly, YES, 20), @"一二三四五六七八九十");
     eq(MFBarrageComposeLine(@"微信", @"张三", @"一二三四五六七八九十", MFBarrageDisplayFormatMessageOnly, YES, 4), @"一二三四…");
+    NSString *cluster = @"\U0001F469\u200D\U0001F4BB";
+    NSString *twenty = [cluster stringByAppendingString:@"1234567890123456789"];
+    eq(MFBarrageComposeLine(@"App", nil, twenty, MFBarrageDisplayFormatMessageOnly, YES, 20), twenty);
+    eq(MFBarrageComposeLine(@"App", nil, [twenty stringByAppendingString:@"X"],
+                            MFBarrageDisplayFormatMessageOnly, YES, 20), [twenty stringByAppendingString:@"…"]);
+    eq(MFBarrageComposeLine(@"App", nil, @"e\u0301xy", MFBarrageDisplayFormatMessageOnly, YES, 2), @"e\u0301x…");
     eq(MFBarragePrivateLine(@""), @"新消息 · 新消息");
     assert(MFBarrageDisplayFormatFromPreference(nil) == MFBarrageDisplayFormatFollowSystem);
     assert(MFBarrageDisplayFormatFromPreference(@"app-sender-message") == MFBarrageDisplayFormatFull);

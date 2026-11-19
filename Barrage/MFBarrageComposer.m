@@ -8,9 +8,13 @@ static NSString *MFBarrageSanitized(NSString *value) {
 }
 
 static NSString *MFBarrageTruncated(NSString *text, NSUInteger maximumCharacters) {
-    if (text.length <= maximumCharacters) return text;
-    NSRange range = [text rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, maximumCharacters)];
-    return [[text substringWithRange:range] stringByAppendingString:@"…"];
+    NSUInteger length = text.length;
+    if (length <= maximumCharacters) return text;
+    NSUInteger end = 0;
+    for (NSUInteger count = 0; count < maximumCharacters && end < length; count++) {
+        end = NSMaxRange([text rangeOfComposedCharacterSequenceAtIndex:end]);
+    }
+    return end == length ? text : [[text substringToIndex:end] stringByAppendingString:@"…"];
 }
 
 MFBarrageDisplayFormat MFBarrageDisplayFormatFromPreference(id value) {
