@@ -348,6 +348,9 @@ MF_LIVE_OBJECTS_TRACK(MFSmallWindowShellRootController)
 - (CGPoint)clampedCompactPhysicalCenter:(CGPoint)center;
 - (CGFloat)minimumCompactPhysicalCenterY;
 - (void)reloadGlobalLightweightGeometry;
+- (void)reloadGlobalMiniAnchor;
+- (void)persistLightweightGeometry;
+- (void)persistMiniAnchor;
 - (CGRect)bottomIndicatorDoubleTapLocalHitFrame;
 - (CGRect)bottomIndicatorDoubleTapHitFrame;
 - (BOOL)lightweightPanTransitionActive;
@@ -2388,30 +2391,26 @@ static NSString *MFSmallWindowInputContractName(
         CGPointMake(MFClamp(center.x,minimumX,maximumX),MFClamp(center.y,minimumY,maximumY)));
 }
 
+// Each window form has one stored position, whichever App holds it, so a
+// window stores only the form it is in. Storing everything let a lightweight
+// window rewrite the Mini position from where its own Mini once was, and a
+// Mini rewrite the lightweight position, so each App kept its own places.
+// An edge-hidden window stores nothing: its anchor was stored when it was
+// pushed out, and the Mini position may have moved since.
 - (void)persistGeometry {
     [self rememberContentLayoutProfile];
+    if (self.edgeHidden) return;
+    if (self.compact) {
+        [self persistMiniAnchor];
+    } else {
+        [self persistLightweightGeometry];
+    }
+}
+
+- (void)persistLightweightGeometry {
     // Window attachment and a stable display basis precede persistence. Save
     // the committed drag/resize destination, never an animation's current pose.
     if (![self hasStableGeometryCoordinateSpace]) return;
-    if (self.landscapeWorkspaceActive) {
-        CGRect bounds = self.overlayWindow.screen.coordinateSpace.bounds;
-        if (CGRectIsEmpty(bounds) || self.geometryBundleIdentifier.length == 0) return;
-        CGPoint center = MFSmallWindowPhysicalPointForView(
-            self.overlayWindow.rootViewController.view,
-            self.normalCenter);
-        MFSetSmallWindowGlobalGeometryPreferenceCGFloat(MFShellLandscapeGeometryComponent(@"CenterXRatio", self.targetContentSize),
-            (center.x - CGRectGetMinX(bounds)) / CGRectGetWidth(bounds));
-        MFSetSmallWindowGlobalGeometryPreferenceCGFloat(MFShellLandscapeGeometryComponent(@"CenterYRatio", self.targetContentSize),
-            (center.y - CGRectGetMinY(bounds)) / CGRectGetHeight(bounds));
-        MFSetSmallWindowGlobalGeometryPreferenceCGFloat(MFShellLandscapeGeometryComponent(@"Scale", self.targetContentSize), self.currentScale);
-        if (!CGPointEqualToPoint(self.compactCenter, CGPointZero)) {
-            MFSetSmallWindowGlobalGeometryPreferenceCGFloat(MFShellLandscapeGeometryComponent(@"MiniCenterYRatio", self.targetContentSize), [self physicalMiniCenterYRatio]);
-        }
-        if (self.persistedCompactSideValid) {
-            MFSetSmallWindowGlobalGeometryPreferenceCGFloat(MFShellLandscapeGeometryComponent(@"MiniOnLeft", self.targetContentSize), self.compactOnLeft ? 1.0 : 0.0);
-        }
-        return;
-    }
     CGRect displayBounds = self.overlayWindow.screen.coordinateSpace.bounds;
     CGSize boundsSize = displayBounds.size;
     if (boundsSize.width <= 0.0 || boundsSize.height <= 0.0 ||
@@ -2420,35 +2419,48 @@ static NSString *MFSmallWindowInputContractName(
     }
     CGPoint center = MFSmallWindowPhysicalPointForView(
         self.overlayWindow.rootViewController.view, self.normalCenter);
-    NSString *miniCenterYComponent = self.presentationGeometry.valid &&
-            !self.presentationGeometry.displayLandscape &&
-            self.presentationGeometry.targetLandscape
-        ? @"LandscapeMiniCenterYRatio" : @"MiniCenterYRatio";
+    CGFloat centerXRatio = (center.x - CGRectGetMinX(displayBounds)) / boundsSize.width;
+    CGFloat centerYRatio = (center.y - CGRectGetMinY(displayBounds)) / boundsSize.height;
+    if (self.landscapeWorkspaceActive) {
+        MFSetSmallWindowGlobalGeometryPreferenceCGFloat(MFShellLandscapeGeometryComponent(@"CenterXRatio", self.targetContentSize), centerXRatio);
+        MFSetSmallWindowGlobalGeometryPreferenceCGFloat(MFShellLandscapeGeometryComponent(@"CenterYRatio", self.targetContentSize), centerYRatio);
+        MFSetSmallWindowGlobalGeometryPreferenceCGFloat(MFShellLandscapeGeometryComponent(@"Scale", self.targetContentSize), self.currentScale);
+        return;
+    }
     if (self.portraitLandscapeCardActive) {
         if(self.appliedContentLayout) {
             MFSetSmallWindowGlobalGeometryPreferenceCGFloat(@"PortraitLandscapeScale",self.currentScale);
-            MFSetSmallWindowGlobalGeometryPreferenceCGFloat(@"PortraitLandscapeCenterXRatio",(center.x-CGRectGetMinX(displayBounds))/boundsSize.width);
-            MFSetSmallWindowGlobalGeometryPreferenceCGFloat(@"PortraitLandscapeCenterYRatio",(center.y-CGRectGetMinY(displayBounds))/boundsSize.height);
-        }
-        if (self.compactCenter.y > 0.0) {
-            MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
-                miniCenterYComponent,
-                [self physicalMiniCenterYRatio]);
-        }
-        if (self.persistedCompactSideValid) {
-            MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
-                @"MiniOnLeft", self.compactOnLeft ? 1.0 : 0.0);
+            MFSetSmallWindowGlobalGeometryPreferenceCGFloat(@"PortraitLandscapeCenterXRatio",centerXRatio);
+            MFSetSmallWindowGlobalGeometryPreferenceCGFloat(@"PortraitLandscapeCenterYRatio",centerYRatio);
         }
         return;
     }
-    MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
-        @"CenterXRatio", (center.x - CGRectGetMinX(displayBounds)) / boundsSize.width);
-    MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
-        @"CenterYRatio", (center.y - CGRectGetMinY(displayBounds)) / boundsSize.height);
+    MFSetSmallWindowGlobalGeometryPreferenceCGFloat(@"CenterXRatio", centerXRatio);
+    MFSetSmallWindowGlobalGeometryPreferenceCGFloat(@"CenterYRatio", centerYRatio);
     MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
         @"Scale", MFClamp(self.currentScale,
                            MFSmallWindowMinimumScale,
                            MFSmallWindowMaximumScale));
+}
+
+// The side and height shared by the Mini and the edge capsule.
+- (void)persistMiniAnchor {
+    if (![self hasStableGeometryCoordinateSpace]) return;
+    CGRect displayBounds = self.overlayWindow.screen.coordinateSpace.bounds;
+    if (CGRectIsEmpty(displayBounds) || self.geometryBundleIdentifier.length == 0) return;
+    if (self.landscapeWorkspaceActive) {
+        if (!CGPointEqualToPoint(self.compactCenter, CGPointZero)) {
+            MFSetSmallWindowGlobalGeometryPreferenceCGFloat(MFShellLandscapeGeometryComponent(@"MiniCenterYRatio", self.targetContentSize), [self physicalMiniCenterYRatio]);
+        }
+        if (self.persistedCompactSideValid) {
+            MFSetSmallWindowGlobalGeometryPreferenceCGFloat(MFShellLandscapeGeometryComponent(@"MiniOnLeft", self.targetContentSize), self.compactOnLeft ? 1.0 : 0.0);
+        }
+        return;
+    }
+    NSString *miniCenterYComponent = self.presentationGeometry.valid &&
+            !self.presentationGeometry.displayLandscape &&
+            self.presentationGeometry.targetLandscape
+        ? @"LandscapeMiniCenterYRatio" : @"MiniCenterYRatio";
     if (self.compactCenter.y > 0.0) {
         MFSetSmallWindowGlobalGeometryPreferenceCGFloat(
             miniCenterYComponent,
@@ -5023,24 +5035,7 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
         }
         return NO;
     }
-    CGSize nativeContentSize = self.targetContentSize.width > 0.0 &&
-        self.targetContentSize.height > 0.0
-        ? self.targetContentSize
-        : self.hostView.bounds.size;
-    UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
-    MFSmallWindowPresentationGeometry latestGeometry =
-        [self currentPresentationGeometryForDisplayBounds:
-            screen.coordinateSpace.bounds
-                                         nativeContentSize:nativeContentSize];
-    if (latestGeometry.valid) {
-        self.presentationGeometry = latestGeometry;
-    }
-    CGFloat persistedMiniSide = MFSmallWindowGlobalGeometryPreferenceCGFloat(
-        self.landscapeWorkspaceActive ? MFShellLandscapeGeometryComponent(@"MiniOnLeft", self.targetContentSize) : @"MiniOnLeft", self.geometryBundleIdentifier, -1.0);
-    if (persistedMiniSide >= 0.0 && persistedMiniSide <= 1.0) {
-        self.compactOnLeft = persistedMiniSide >= 0.5;
-        self.persistedCompactSideValid = YES;
-    }
+    [self reloadGlobalMiniAnchor];
     BOOL minimizeLeft = self.pendingCompactSideValid
         ? self.pendingCompactOnLeft
         : (self.persistedCompactSideValid
@@ -5083,6 +5078,8 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     // provider reads the presentation layer while the visual spring settles.
     [self updateInteractionRegions];
     self.lastInteraction = minimizeLeft ? @"minimized-left" : @"minimized-right";
+    // Lightweight until this call, the Mini from now on.
+    [self persistLightweightGeometry];
     [self persistGeometry];
     return YES;
 }
@@ -5120,6 +5117,10 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     self.miniSystemInputFailClosed = NO;
     self.edgeHidden = NO;
     self.compact = YES;
+    // The Mini position may have moved while this window was at the edge.
+    [self reloadGlobalMiniAnchor];
+    self.compactCenter = [self compactCenterForLeft:self.compactOnLeft
+                                 preferredPhysicalY:NAN];
     self.edgeRestorationGeneration=generation;
     CGFloat miniRoleScale = self.presentationGeometry.valid
         ? self.presentationGeometry.miniRoleScale
@@ -5207,6 +5208,7 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     NSUInteger generation = self.presentationTransitionGeneration;
     self.edgeRestoreIntentLatched = NO;
     CGRect bounds = self.overlayWindow.screen.coordinateSpace.bounds;
+    BOOL pushedOutAsMini = self.compact;
     BOOL hideLeft = self.compact
         ? self.compactOnLeft
         : MFSmallWindowPhysicalPointForView(self.overlayWindow.rootViewController.view,
@@ -5240,6 +5242,10 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     }];
     self.lastInteraction = hideLeft ? @"edge-hidden-left" : @"edge-hidden-right";
     [self persistGeometry];
+    // Where the Mini left the screen is where the next Mini appears.
+    if (pushedOutAsMini) {
+        [self persistMiniAnchor];
+    }
     return YES;
 }
 
@@ -5543,14 +5549,39 @@ static double MFShellPathVelocity(CGPoint velocity, MFSmallWindowTransitionPose 
     return [self compactCenterForLeft:left preferredPhysicalY:y];
 }
 
+// A window entering the Mini form takes the stored height, not the height
+// its own Mini had the last time: that one made the position follow the App.
 - (CGPoint)miniEntryCenterForLeft:(BOOL)left {
     UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
     CGRect displayBounds = screen.coordinateSpace.bounds;
     if (CGRectGetWidth(displayBounds) <= CGRectGetHeight(displayBounds)) {
-        return [self compactCenterForLeft:left];
+        return [self compactCenterForLeft:left preferredPhysicalY:NAN];
     }
     return [self compactCenterForLeft:left
                    preferredPhysicalY:[self minimumCompactPhysicalCenterY]];
+}
+
+// The stored Mini height (through the presentation geometry) and side as they
+// are now; another App's Mini may have been moved since this window read them.
+- (void)reloadGlobalMiniAnchor {
+    CGSize nativeContentSize = self.targetContentSize.width > 0.0 &&
+        self.targetContentSize.height > 0.0
+        ? self.targetContentSize
+        : self.hostView.bounds.size;
+    UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+    MFSmallWindowPresentationGeometry latestGeometry =
+        [self currentPresentationGeometryForDisplayBounds:
+            screen.coordinateSpace.bounds
+                                         nativeContentSize:nativeContentSize];
+    if (latestGeometry.valid) {
+        self.presentationGeometry = latestGeometry;
+    }
+    CGFloat persistedMiniSide = MFSmallWindowGlobalGeometryPreferenceCGFloat(
+        self.landscapeWorkspaceActive ? MFShellLandscapeGeometryComponent(@"MiniOnLeft", self.targetContentSize) : @"MiniOnLeft", self.geometryBundleIdentifier, -1.0);
+    if (persistedMiniSide >= 0.0 && persistedMiniSide <= 1.0) {
+        self.compactOnLeft = persistedMiniSide >= 0.5;
+        self.persistedCompactSideValid = YES;
+    }
 }
 
 - (CGPoint)clampedCompactPhysicalCenter:(CGPoint)center {

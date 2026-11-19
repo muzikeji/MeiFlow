@@ -1,0 +1,247 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import "MFSmallWindowPresentationGeometry.h"
+#include <assert.h>
+#include <math.h>
+static double MFClamp(double x, double a, double b) { return fmin(fmax(x, a), b); }
+static const double MFSmallWindowCompactScale = .34, MFSmallWindowMinimumScale = .7, MFSmallWindowMaximumScale = 1.35;
+static double MFShellAnimationDuration(double d) { return d; }
+static NSString *NSStringFromCGPoint(CGPoint p) { return [NSString stringWithFormat:@"%g,%g", p.x, p.y]; }
+static NSError *MFShellError(NSInteger code, NSString *message) { return [NSError errorWithDomain:@"test" code:code userInfo:@{NSLocalizedDescriptionKey: message}]; }
+typedef struct { CGFloat top, left, bottom, right; } UIEdgeInsets;
+static CGRect UIEdgeInsetsInsetRect(CGRect r, UIEdgeInsets i) {
+    return CGRectMake(r.origin.x + i.left, r.origin.y + i.top, r.size.width - i.left - i.right, r.size.height - i.top - i.bottom);
+}
+typedef NS_ENUM(NSInteger, MFSystemMiniGestureIntent) {
+    MFSystemMiniGestureIntentNone, MFSystemMiniGestureIntentSettleLeft, MFSystemMiniGestureIntentSettleRight,
+    MFSystemMiniGestureIntentHideLeft, MFSystemMiniGestureIntentHideRight,
+};
+
+// One store for every App, as SmallWindowGeometry.Global.* is.
+static NSMutableDictionary<NSString *, NSNumber *> *store;
+static CGFloat MFSmallWindowGlobalGeometryPreferenceCGFloat(NSString *key, NSString *legacy, CGFloat fallback) {
+    (void)legacy; NSNumber *value = store[key]; return value ? value.doubleValue : fallback;
+}
+static void MFSetSmallWindowGlobalGeometryPreferenceCGFloat(NSString *key, CGFloat value) { store[key] = @(value); }
+
+@interface Space : NSObject
+@property CGRect bounds;
+@end
+@implementation Space @end
+@interface UIScreen : NSObject
+@property (strong) Space *coordinateSpace;
++ (UIScreen *)mainScreen;
+@end
+@implementation UIScreen
++ (UIScreen *)mainScreen { return nil; }
+@end
+@interface Layout : NSObject
+@property CGRect layoutFrame;
+@end
+@implementation Layout @end
+@class Controller;
+@interface UIView : NSObject
+@property (strong) UIView *window;
+@property (strong) UIScreen *screen;
+@property (strong) Layout *safeAreaLayoutGuide;
+@property (strong) Controller *rootViewController;
+@property UIEdgeInsets safeAreaInsets;
+@property CGRect bounds;
+@property CGPoint center;
+@property CGAffineTransform transform;
+@property CGFloat alpha;
+@property BOOL hidden, userInteractionEnabled;
++ (void)animateWithDuration:(double)duration animations:(void (^)(void))animations;
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id)space;
+- (CGPoint)convertPoint:(CGPoint)p fromCoordinateSpace:(id)space;
+- (CGRect)convertRect:(CGRect)r toCoordinateSpace:(id)space;
+@end
+@implementation UIView
++ (void)animateWithDuration:(double)duration animations:(void (^)(void))animations { (void)duration; animations(); }
+- (CGPoint)convertPoint:(CGPoint)p toCoordinateSpace:(id)space { (void)space; return p; }
+- (CGPoint)convertPoint:(CGPoint)p fromCoordinateSpace:(id)space { (void)space; return p; }
+- (CGRect)convertRect:(CGRect)r toCoordinateSpace:(id)space { (void)space; return r; }
+@end
+@interface Controller : NSObject
+@property (strong) UIView *view;
+@end
+@implementation Controller @end
+@interface MFSmallWindowRequest : NSObject
+@end
+@implementation MFSmallWindowRequest @end
+/* PROFILE */
+/* MAPPER */
+
+@interface Presenter : NSObject
+@property (strong) UIView *overlayWindow, *shellView, *hostView, *edgeHiddenControl, *edgeHiddenCapsuleView;
+@property MFSmallWindowPresentationGeometry presentationGeometry;
+@property CGPoint compactCenter, normalCenter;
+@property BOOL compactOnLeft, pendingCompactSideValid, pendingCompactOnLeft, persistedCompactSideValid;
+@property BOOL pendingMiniEntryRestoresExistingCenter, edgeRestoreIntentLatched;
+@property BOOL compact, edgeHidden, miniSystemInputFailClosed, hostRevealed;
+@property BOOL portraitLandscapeCardActive, landscapeWorkspaceActive, appliedContentLayout;
+@property NSUInteger presentationTransitionGeneration, edgeRestorationGeneration;
+@property CGFloat lastLightweightDirectedVelocity, currentScale;
+@property (copy) NSString *lastInteraction, *geometryBundleIdentifier;
+@property CGSize targetContentSize;
+@property (copy) dispatch_block_t hideAtEdgeRequestHandler;
+- (CGPoint)compactCenterForLeft:(BOOL)left;
+- (CGPoint)compactCenterForLeft:(BOOL)left preferredPhysicalY:(CGFloat)preferredY;
+- (CGPoint)miniEntryCenterForLeft:(BOOL)left;
+- (void)persistGeometry;
+@end
+@interface Presenter (Sliced)
+- (void)reloadGlobalMiniAnchor;
+- (void)persistLightweightGeometry;
+- (void)persistMiniAnchor;
+@end
+@implementation Presenter
+- (void)rememberContentLayoutProfile {}
+- (void)emitInteractionEvent:(NSString *)event details:(NSDictionary *)details { (void)event; (void)details; }
+- (CGPoint)clampedCenter:(CGPoint)center scale:(CGFloat)scale { (void)scale; return center; }
+- (CGAffineTransform)shellTransformForScale:(CGFloat)scale { return CGAffineTransformMakeScale(scale, scale); }
+- (void)applyWindowLevelForCurrentPresentationRole {}
+- (void)interruptVisualTransition {}
+- (void)setPrimaryInteractionRegionsHidden:(BOOL)hidden { (void)hidden; }
+- (void)updateInputOwnership {}
+- (void)updateInteractionRegions {}
+- (void)updateCompactInputControlFrame {}
+- (void)updateEdgeHiddenControlFrame {}
+- (void)animateLiveToCenter:(CGPoint)center scale:(CGFloat)scale alpha:(CGFloat)alpha duration:(NSTimeInterval)duration
+            initialVelocity:(CGFloat)velocity completion:(dispatch_block_t)completion {
+    (void)duration; (void)velocity; (void)completion;
+    self.shellView.center = center; self.shellView.transform = [self shellTransformForScale:scale]; self.shellView.alpha = alpha;
+}
+- (void)animateLiveToCenter:(CGPoint)center scale:(CGFloat)scale alpha:(CGFloat)alpha duration:(NSTimeInterval)duration
+                 completion:(dispatch_block_t)completion {
+    [self animateLiveToCenter:center scale:scale alpha:alpha duration:duration initialVelocity:0 completion:completion];
+}
+/* PRODUCTION */
+@end
+
+static UIScreen *screen;
+// A window of one App as attachHostView: leaves it: lightweight, its Mini
+// anchor taken from the store as it is at that moment.
+static Presenter *Attach(NSString *bundle) {
+    Presenter *p = [Presenter new];
+    UIView *window = [UIView new]; window.window = window; window.screen = screen;
+    window.safeAreaInsets = (UIEdgeInsets){59, 0, 34, 0};
+    window.rootViewController = [Controller new];
+    UIView *root = [UIView new]; root.window = window;
+    root.safeAreaLayoutGuide = [Layout new]; root.safeAreaLayoutGuide.layoutFrame = CGRectMake(0, 59, 393, 759);
+    window.rootViewController.view = root;
+    p.overlayWindow = window;
+    p.shellView = [UIView new]; p.shellView.bounds = CGRectMake(0, 0, 259, 585.5);
+    p.hostView = [UIView new]; p.hostView.bounds = CGRectMake(0, 0, 393, 852);
+    p.edgeHiddenControl = [UIView new]; p.edgeHiddenCapsuleView = [UIView new];
+    p.targetContentSize = CGSizeMake(393, 852); p.geometryBundleIdentifier = bundle; p.hostRevealed = YES;
+    p.presentationGeometry = [p currentPresentationGeometryForDisplayBounds:screen.coordinateSpace.bounds nativeContentSize:p.targetContentSize];
+    p.currentScale = p.presentationGeometry.lightweightRoleScale;
+    p.normalCenter = p.shellView.center = CGPointMake(p.presentationGeometry.lightweightCenter.x, p.presentationGeometry.lightweightCenter.y);
+    CGFloat side = MFSmallWindowGlobalGeometryPreferenceCGFloat(@"MiniOnLeft", bundle, -1.0);
+    p.persistedCompactSideValid = side >= 0.0 && side <= 1.0;
+    if (p.persistedCompactSideValid) p.compactOnLeft = side >= 0.5;
+    p.compactCenter = [p compactCenterForLeft:p.compactOnLeft];
+    __weak Presenter *weak = p;
+    p.hideAtEdgeRequestHandler = ^{ assert([weak hideHostViewAtEdgeForRequest:nil error:nil]); };
+    [p persistGeometry];
+    return p;
+}
+static void DragLightweight(Presenter *p, CGPoint center) {
+    assert(!p.compact && !p.edgeHidden);
+    p.shellView.center = p.normalCenter = center;
+    [p persistGeometry];
+}
+static void DragMini(Presenter *p, BOOL left, CGFloat y) {
+    assert(p.compact);
+    p.shellView.center = CGPointMake(left ? 80 : 300, y);
+    [p endMiniDragWithIntent:left ? MFSystemMiniGestureIntentSettleLeft : MFSystemMiniGestureIntentSettleRight
+              releasedCenter:p.shellView.center];
+}
+static void PushMiniToEdge(Presenter *p, BOOL left, CGFloat y) {
+    assert(p.compact);
+    p.shellView.center = CGPointMake(left ? -20 : 413, y);
+    [p endMiniDragWithIntent:left ? MFSystemMiniGestureIntentHideLeft : MFSystemMiniGestureIntentHideRight
+              releasedCenter:p.shellView.center];
+    assert(p.edgeHidden && !p.compact);
+}
+static void Expect(BOOL condition, const char *message) {
+    if (!condition) { printf("FAIL small window form position: %s\n", message); exit(1); }
+}
+static BOOL Near(double a, double b) { return fabs(a - b) < .01; }
+static BOOL MiniAt(Presenter *p, BOOL left, CGFloat y) {
+    return p.compact && !p.edgeHidden && p.compactOnLeft == left && Near(p.compactCenter.y, y) &&
+        Near(p.compactCenter.x, left ? 54.03 : 338.97) && Near(p.shellView.center.y, y);
+}
+static BOOL StoredMini(BOOL left, CGFloat y) {
+    return store[@"MiniOnLeft"] != nil && (store[@"MiniOnLeft"].doubleValue >= .5) == left &&
+        Near(store[@"MiniCenterYRatio"].doubleValue * 852.0, y);
+}
+static BOOL StoredLightweight(CGPoint center) {
+    return Near(store[@"CenterXRatio"].doubleValue * 393.0, center.x) && Near(store[@"CenterYRatio"].doubleValue * 852.0, center.y);
+}
+
+int main(void) { @autoreleasepool {
+    store = [NSMutableDictionary dictionary];
+    screen = [UIScreen new]; screen.coordinateSpace = [Space new]; screen.coordinateSpace.bounds = CGRectMake(0, 0, 393, 852);
+
+    // Two Apps, both lightweight once; the second one becomes the Mini and is dragged.
+    Presenter *first = Attach(@"com.tencent.xin");
+    Presenter *second = Attach(@"com.tencent.mqq");
+    [second setNextMiniAnchorOnLeft:NO];
+    assert([second minimizeHostViewForRequest:nil error:nil]);
+    DragMini(second, YES, 600);
+    Expect(MiniAt(second, YES, 600) && StoredMini(YES, 600), "a dragged Mini is the stored Mini position");
+
+    // Moving the lightweight window of another App is not a Mini placement.
+    DragLightweight(first, CGPointMake(150, 300));
+    Expect(StoredMini(YES, 600), "moving a lightweight window moved the Mini position");
+    Expect(StoredLightweight(CGPointMake(150, 300)), "the lightweight position was not stored");
+
+    // Role exchange: the other App becomes the Mini, on the side the Mini is on.
+    second.compact = NO;
+    [first setNextMiniAnchorOnLeft:[second isMiniAnchoredLeft]];
+    assert([first minimizeHostViewForRequest:nil error:nil]);
+    Expect(MiniAt(first, YES, 600), "another App's Mini did not land where the Mini was");
+
+    // The lightweight position belongs to the lightweight window, not to a Mini.
+    DragLightweight(second, CGPointMake(250, 400));
+    DragMini(first, NO, 200);
+    Expect(StoredMini(NO, 200), "a dragged Mini is the stored Mini position");
+    Expect(StoredLightweight(CGPointMake(250, 400)), "dragging a Mini moved the lightweight position");
+
+    // Pushed out at the edge: the capsule is where the Mini left the screen.
+    PushMiniToEdge(first, YES, 500);
+    Expect(first.compactOnLeft && Near(first.compactCenter.y, 500) && StoredMini(YES, 500),
+           "the edge capsule is not where the Mini was pushed out");
+
+    // A new Mini of another App, then dragged elsewhere.
+    [second setNextMiniAnchorOnLeft:NO];
+    assert([second minimizeHostViewForRequest:nil error:nil]);
+    Expect(MiniAt(second, NO, 500), "a Mini entered on the side of the gesture must take the stored height");
+    DragMini(second, NO, 250);
+
+    // Back from the edge: to the Mini position, not to where this App's capsule was.
+    assert([first restoreMinimizedHostViewForRequest:nil error:nil]);
+    Expect(MiniAt(first, NO, 250), "a window restored from the edge did not go to the Mini position");
+
+    // With nothing else moved in between, it comes back where it was pushed out.
+    PushMiniToEdge(first, YES, 650);
+    assert([first restoreMinimizedHostViewForRequest:nil error:nil]);
+    Expect(MiniAt(first, YES, 650), "a window pushed out and restored did not come back at its capsule");
+
+    // A window closed while it is at the edge, or while lightweight, leaves the Mini position alone.
+    PushMiniToEdge(first, YES, 700);
+    second.compact = YES;
+    DragMini(second, NO, 300);
+    [first persistGeometry];
+    Expect(StoredMini(NO, 300), "an edge-hidden window rewrote the Mini position when it was closed");
+    Presenter *third = Attach(@"com.ss.iphone.ugc.Aweme");
+    Expect(StoredMini(NO, 300) && Near(third.compactCenter.y, 300) && !third.compactOnLeft,
+           "a newly opened window must read the Mini position and leave it as it is");
+    [third setNextMiniAnchorOnLeft:YES];
+    assert([third minimizeHostViewForRequest:nil error:nil]);
+    Expect(MiniAt(third, YES, 300) && StoredMini(YES, 300), "the side chosen by the gesture becomes the Mini side");
+
+    puts("PASS small window form position: the Mini and the edge capsule have one position for every App; a lightweight window never moves the Mini position and a Mini never moves the lightweight one; a window restored from the edge goes to the Mini position");
+} }

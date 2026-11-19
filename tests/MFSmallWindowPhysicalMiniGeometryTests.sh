@@ -110,6 +110,7 @@ klass=r'''
 - (void)updateInteractionRegions{}
 - (void)updateCompactInputControlFrame{}
 - (void)persistGeometry{}
+- (void)persistLightweightGeometry{}
 '''
 main=r'''
 @end
@@ -139,8 +140,10 @@ int main(void){@autoreleasepool{
    assert([p respondsToSelector:@selector(miniEntryCenterForLeft:)] &&
        "Presenter must distinguish a fresh Mini entry from an existing dragged Mini");
    p.landscapeWorkspaceActive=direction!=0;
+   // Portrait: the stored height every App shares (100), not the one this
+   // window's own Mini last had (220). Landscape: always the top.
    CGPoint entry=MFSmallWindowPhysicalPointForView(root,[p miniEntryCenterForLeft:left]);
-   near(entry.y,direction?[p minimumCompactPhysicalCenterY]:220);
+   near(entry.y,direction?[p minimumCompactPhysicalCenterY]:100);
    // A finger can interrupt restoration while only part of the Mini is visible.
    // Cancelling that finger must return to a legal edge anchor, not freeze the
    // intermediate, partly offscreen animation position.

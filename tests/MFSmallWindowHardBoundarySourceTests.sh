@@ -2135,18 +2135,36 @@ assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
 assert_file_contains "$MF_ENVIRONMENT_SOURCE" \
     '@"SmallWindowGeometry.Global.%@"' \
     "all Apps must share one explicit global geometry namespace"
-assert_method_contains "$MF_PRESENTER_SOURCE" "persistGeometry" \
+assert_method_contains "$MF_PRESENTER_SOURCE" "persistLightweightGeometry" \
     'MFSetSmallWindowGlobalGeometryPreferenceCGFloat(' \
     "Presenter edits must persist into the global geometry source"
-assert_method_contains "$MF_PRESENTER_SOURCE" "persistGeometry" \
+assert_method_contains "$MF_PRESENTER_SOURCE" "persistMiniAnchor" \
     '@"MiniCenterYRatio"' \
     "Standard Mini and Edge must persist their shared global height"
-assert_method_contains "$MF_PRESENTER_SOURCE" "persistGeometry" \
+assert_method_contains "$MF_PRESENTER_SOURCE" "persistMiniAnchor" \
     '@"LandscapeMiniCenterYRatio"' \
     "Portrait-display landscape Mini must persist an independent height"
-assert_method_contains "$MF_PRESENTER_SOURCE" "persistGeometry" \
+assert_method_contains "$MF_PRESENTER_SOURCE" "persistMiniAnchor" \
     '@"MiniOnLeft"' \
     "Mini and Edge must persist their shared global side"
+assert_method_excludes "$MF_PRESENTER_SOURCE" "persistLightweightGeometry" \
+    'MiniOnLeft' \
+    "A lightweight window must not rewrite the Mini position"
+assert_method_excludes "$MF_PRESENTER_SOURCE" "persistMiniAnchor" \
+    '@"CenterXRatio"' \
+    "A Mini must not rewrite the lightweight position"
+assert_method_sequence "$MF_PRESENTER_SOURCE" "persistGeometry" \
+    "if (self.edgeHidden) return;" \
+    "if (self.compact) {" \
+    "[self persistMiniAnchor];" \
+    "[self persistLightweightGeometry];" \
+    "A window stores only the position of the form it is in"
+assert_method_contains "$MF_PRESENTER_SOURCE" "minimizeHostViewForRequest:" \
+    "[self reloadGlobalMiniAnchor];" \
+    "Entering Mini must read the position every App shares"
+assert_method_contains "$MF_PRESENTER_SOURCE" "restoreMinimizedHostViewForRequest:" \
+    "[self reloadGlobalMiniAnchor];" \
+    "A window restored from the edge must go to the shared Mini position"
 assert_method_contains "$MF_PRESENTER_SOURCE" "attachHostView:" \
     'MFSmallWindowGlobalGeometryPreferenceCGFloat(' \
     "every App attach must consume the global geometry source"

@@ -99,7 +99,10 @@ enum { MFHostedSceneSessionPhaseReady=1 };
 - (void)applyWindowLevelForCurrentPresentationRole{}
 - (void)updateEdgeHiddenControlFrame{}
 - (void)persistGeometry{}
+- (void)persistMiniAnchor{}
+- (void)reloadGlobalMiniAnchor{}
 - (CGPoint)compactCenterForLeft:(BOOL)l{return CGPointMake(l?50:343,180);}
+- (CGPoint)compactCenterForLeft:(BOOL)l preferredPhysicalY:(double)y{(void)y;return [self compactCenterForLeft:l];}
 - (void)animateLiveToCenter:(CGPoint)c scale:(double)s alpha:(double)a duration:(double)d completion:(dispatch_block_t)b{(void)c;(void)s;(void)a;(void)d;self.visualTransition.active=YES;self.visualCompletion=b;}
 @end
 /* PRODUCTION */
