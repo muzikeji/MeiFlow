@@ -22,6 +22,8 @@ static NSNotification *MFKeyboardClientLastKeyboardNotification;
 static unsigned long long MFKeyboardClientLastPublishedGeneration;
 static BOOL MFKeyboardClientHasPublishedGeneration;
 static id MFKeyboardClientStateObserver;
+static __weak UIWindow *MFKeyboardClientKeyboardWindow;
+static NSMapTable<UIView *, NSArray<NSNumber *> *> *MFKeyboardClientTopCornerOriginals;
 
 static id MFKeyboardClientObjectGetter(id object, NSString *selectorName) {
     return MFPrivateABIObjectGetter(object, selectorName);
@@ -76,21 +78,81 @@ static BOOL MFKeyboardClientMatchesScene(UIWindowScene *scene) {
         [MFKeyboardClientSceneIdentifier(scene) isEqualToString:targetScene];
 }
 
+// Rounds every input set under the keyboard window. The keyboard scene keeps a
+// placeholder at the top of a set for an accessory view the App's own scene
+// draws (Douyin's comment field: 40 pt). Nothing is drawn there, so the set's
+// top corners fall on clear pixels; the views that start right below it carry
+// them instead, until a later pass no longer finds them there (nil: none).
 static void MFKeyboardClientRoundInputHostViews(UIView *rootView) {
-    if (![rootView isKindOfClass:UIView.class]) {
-        return;
+    Class placeholderClass = NSClassFromString(@"_UIRemoteKeyboardPlaceholderView");
+    NSMutableArray<UIView *> *topViews = [NSMutableArray array];
+    NSMutableArray<UIView *> *queue = [NSMutableArray array];
+    if ([rootView isKindOfClass:UIView.class]) {
+        [queue addObject:rootView];
     }
-    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:rootView];
     for (NSUInteger index = 0; index < queue.count && index < 96; index += 1) {
         UIView *view = queue[index];
         if ([view isKindOfClass:NSClassFromString(@"UIInputSetHostView")]) {
             view.layer.cornerRadius = 28.0;
             view.layer.masksToBounds = YES;
+            CGFloat clearHeight = 0.0;
+            for (UIView *subview in view.subviews) {
+                if (placeholderClass != Nil && [subview isKindOfClass:placeholderClass] &&
+                    CGRectGetMinY(subview.frame) < 0.5) {
+                    clearHeight = MAX(clearHeight, CGRectGetMaxY(subview.frame));
+                }
+            }
+            NSMutableArray<UIView *> *below = [NSMutableArray array];
+            for (UIView *subview in view.subviews) {
+                if (clearHeight < 0.5 || [subview isKindOfClass:placeholderClass] ||
+                    subview.hidden || CGRectGetHeight(subview.frame) < 0.5) {
+                    continue;
+                }
+                if (CGRectGetMinY(subview.frame) < clearHeight - 0.5) {
+                    // Drawn across the placeholder: the set's own corners show.
+                    [below removeAllObjects];
+                    break;
+                }
+                if (CGRectGetMinY(subview.frame) < clearHeight + 0.5) {
+                    [below addObject:subview];
+                }
+            }
+            [topViews addObjectsFromArray:below];
         }
         if (queue.count < 96) {
             [queue addObjectsFromArray:view.subviews ?: @[]];
         }
     }
+    if (MFKeyboardClientTopCornerOriginals == nil) {
+        MFKeyboardClientTopCornerOriginals = [NSMapTable weakToStrongObjectsMapTable];
+    }
+    for (UIView *view in MFKeyboardClientTopCornerOriginals.keyEnumerator.allObjects) {
+        if ([topViews containsObject:view]) {
+            continue;
+        }
+        NSArray<NSNumber *> *original = [MFKeyboardClientTopCornerOriginals objectForKey:view];
+        view.layer.cornerRadius = original[0].doubleValue;
+        view.layer.maskedCorners = original[1].unsignedIntegerValue;
+        view.layer.masksToBounds = original[2].boolValue;
+        [MFKeyboardClientTopCornerOriginals removeObjectForKey:view];
+    }
+    for (UIView *view in topViews) {
+        if ([MFKeyboardClientTopCornerOriginals objectForKey:view] == nil) {
+            [MFKeyboardClientTopCornerOriginals setObject:@[
+                @(view.layer.cornerRadius), @(view.layer.maskedCorners), @(view.layer.masksToBounds)
+            ] forKey:view];
+        }
+        view.layer.cornerRadius = 28.0;
+        view.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
+        view.layer.masksToBounds = YES;
+    }
+}
+
+// Where UIKit asks nothing: a keyboard frame that has settled, or a target
+// that changed under a keyboard that stayed up.
+static void MFKeyboardClientRoundKeyboardWindow(void) {
+    MFKeyboardClientRoundInputHostViews(MFKeyboardClientExternalizationActive() ?
+        MFKeyboardClientKeyboardWindow : nil);
 }
 
 static void MFKeyboardClientPublishFrame(NSNotification *notification) {
@@ -270,6 +332,7 @@ static void MFKeyboardClientHandleDismissal(NSNotification *notification) {
                     object:nil queue:NSOperationQueue.mainQueue
                 usingBlock:^(NSNotification *notification) {
         MFKeyboardClientRememberKeyboardNotification(notification);
+        MFKeyboardClientRoundKeyboardWindow();
     }];
     MFKeyboardClientDidShowObserver = [center
         addObserverForName:UIKeyboardDidShowNotification
@@ -290,6 +353,7 @@ static void MFKeyboardClientHandleDismissal(NSNotification *notification) {
                     object:nil queue:NSOperationQueue.mainQueue
                 usingBlock:^(NSNotification *notification) {
         MFKeyboardClientRepublishLastFrameForState(notification.userInfo);
+        MFKeyboardClientRoundKeyboardWindow();
     }];
     MFKeyboardClientDismissObserver = [center
         addObserverForName:MFKeyboardDismissalRequestedNotification
@@ -357,6 +421,7 @@ static void MFKeyboardClientHandleDismissal(NSNotification *notification) {
     UIWindow *keyboardWindow = MFKeyboardClientObjectGetter(
         remoteKeyboards, @"keyboardWindow");
     if ([keyboardWindow isKindOfClass:UIWindow.class]) {
+        MFKeyboardClientKeyboardWindow = keyboardWindow;
         MFKeyboardClientRoundInputHostViews(keyboardWindow);
     }
     if (UIInterfaceOrientationIsLandscape(windowScene.interfaceOrientation)) {
