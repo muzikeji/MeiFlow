@@ -27,8 +27,10 @@ cat > "$MF_TMP/test.m" <<'EOM'
 @property (nonatomic) BOOL hidden;
 @property (nonatomic, strong) CALayer *layer;
 @property (nonatomic, copy) NSArray<UIView *> *subviews;
+- (CGRect)bounds;
 @end
 @implementation UIView
+- (CGRect)bounds { return (CGRect){CGPointZero, self.frame.size}; }
 - (instancetype)init {
     if ((self = [super init])) { _layer = [CALayer layer]; _subviews = @[]; }
     return self;
@@ -43,7 +45,7 @@ MF_TEST_VIEW(_UIKBCompatInputView)
 MF_TEST_VIEW(TUISystemInputAssistantView)
 MF_TEST_VIEW(AWECommentMiniEmoticonPanelView)
 
-static NSMapTable<UIView *, NSArray<NSNumber *> *> *MFKeyboardClientTopCornerOriginals;
+static NSHashTable<UIView *> *MFKeyboardClientMaskedInputSets;
 static __weak UIWindow *MFKeyboardClientKeyboardWindow;
 static BOOL testActive;
 static UIWindow *testKeyboardWindow;
@@ -80,7 +82,6 @@ static void StateChanged(BOOL active) {
 
 static const CACornerMask MFTestAllCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
     kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
-static const CACornerMask MFTestTopCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
 
 static id View(Class cls, CGRect frame) {
     UIView *view = [cls new];
@@ -97,8 +98,25 @@ static UIWindow *Window(UIInputSetHostView *host) {
 static BOOL Untouched(UIView *view) {
     return view.layer.cornerRadius == 0.0 && view.layer.maskedCorners == MFTestAllCorners && !view.layer.masksToBounds;
 }
-static BOOL CarriesTopCorners(UIView *view) {
-    return view.layer.cornerRadius == 28.0 && view.layer.maskedCorners == MFTestTopCorners && view.layer.masksToBounds;
+// The keyboard draws below its own view's bounds (UIKit logged a 241 pt view
+// for a 278 pt keyboard), so that view must never clip: the set carries a mask
+// that starts under the clear band with rounded top corners and has no bottom.
+static UIInputSetHostView *testSet;
+static BOOL CarriesTopCorners(UIView *keyboard) {
+    CAShapeLayer *mask = (CAShapeLayer *)testSet.layer.mask;
+    if (![mask isKindOfClass:CAShapeLayer.class] || mask.path == NULL) return NO;
+    CGFloat top = CGRectGetMinY(keyboard.frame), width = CGRectGetWidth(testSet.frame);
+    BOOL (^inside)(CGFloat, CGFloat) = ^BOOL(CGFloat px, CGFloat py) {
+        return CGPathContainsPoint(mask.path, NULL, CGPointMake(px, py), false);
+    };
+    return keyboard.layer.cornerRadius == 3.0 && !keyboard.layer.masksToBounds &&
+        keyboard.layer.maskedCorners == MFTestAllCorners &&
+        inside(width / 2, top + 1) && inside(1, top + 40) && inside(width - 1, top + 40) &&
+        inside(width / 2, CGRectGetHeight(testSet.frame) + 500) &&
+        !inside(1, top + 1) && !inside(width - 1, top + 1) && !inside(width / 2, top - 1);
+}
+static BOOL KeyboardUntouched(UIView *keyboard) {
+    return testSet.layer.mask == nil && keyboard.layer.cornerRadius == 3.0 && !keyboard.layer.masksToBounds;
 }
 static BOOL SetRounded(UIView *host) {
     return host.layer.cornerRadius == 28.0 && host.layer.maskedCorners == MFTestAllCorners && host.layer.masksToBounds;
@@ -125,6 +143,7 @@ int main(void) { @autoreleasepool {
     assistant.hidden = YES;
     keyboard.layer.cornerRadius = 3.0;
     set.subviews = @[placeholder, keyboard, assistant];
+    testSet = set;
     UIWindow *window = Window(set);
     MFKeyboardClientRoundInputHostViews(window);
     assert(SetRounded(set) && Untouched(placeholder) && Untouched(assistant));
@@ -136,8 +155,7 @@ int main(void) { @autoreleasepool {
     // No longer shown through the carrier: the keyboard gets its own corners back,
     // so the accessory row and the keyboard are one block again in the App.
     MFKeyboardClientRoundInputHostViews(nil);
-    assert(keyboard.layer.cornerRadius == 3.0 && keyboard.layer.maskedCorners == MFTestAllCorners &&
-           !keyboard.layer.masksToBounds && "the keyboard's own layer values are restored");
+    assert(KeyboardUntouched(keyboard) && "nothing of ours stays on the set or the keyboard");
     assert(SetRounded(set));
 
     // The same field again, then one without an accessory: the placeholder is gone
@@ -147,7 +165,7 @@ int main(void) { @autoreleasepool {
     keyboard.frame = CGRectMake(0, 0, 393, 278.33);
     set.subviews = @[keyboard, assistant];
     MFKeyboardClientRoundInputHostViews(window);
-    assert(keyboard.layer.cornerRadius == 3.0 && !keyboard.layer.masksToBounds && SetRounded(set) &&
+    assert(KeyboardUntouched(keyboard) && SetRounded(set) &&
            "without the placeholder the set's own corners are the visible ones");
 
     // Something drawn across the placeholder's band keeps the set's own corners.
@@ -156,7 +174,7 @@ int main(void) { @autoreleasepool {
     covered.subviews = @[View(_UIRemoteKeyboardPlaceholderView.class, CGRectMake(0, 0, 393, 40)), coveredKeyboard,
                          View(UIView.class, CGRectMake(0, 0, 393, 318.33))];
     MFKeyboardClientRoundInputHostViews(Window(covered));
-    assert(SetRounded(covered) && Untouched(coveredKeyboard));
+    assert(SetRounded(covered) && Untouched(coveredKeyboard) && covered.layer.mask == nil);
 
     // The App scene's own set is the mirror image: the accessory is drawn at the
     // top and the placeholder stands for the keyboard below it.
@@ -164,7 +182,7 @@ int main(void) { @autoreleasepool {
     UIView *accessory = View(AWECommentMiniEmoticonPanelView.class, CGRectMake(0, 0, 393, 40));
     appSet.subviews = @[accessory, View(_UIRemoteKeyboardPlaceholderView.class, CGRectMake(0, 40, 393, 278.33))];
     MFKeyboardClientRoundInputHostViews(Window(appSet));
-    assert(SetRounded(appSet) && Untouched(accessory));
+    assert(SetRounded(appSet) && Untouched(accessory) && appSet.layer.mask == nil);
 
     // The runtime: the intersection hook rounds the keyboard window UIKit names and
     // remembers it; a settled keyboard frame and the externalization state decide
@@ -175,13 +193,13 @@ int main(void) { @autoreleasepool {
         testActive = YES;
         HookReadsTheKeyboardWindow();
         assert(MFKeyboardClientKeyboardWindow == testKeyboardWindow && SetRounded(set) &&
-               keyboard.layer.cornerRadius == 3.0 && "the hook saw the set before UIKit placed the accessory");
+               KeyboardUntouched(keyboard) && "the hook saw the set before UIKit placed the accessory");
         keyboard.frame = CGRectMake(0, 40, 393, 278.33);
         set.subviews = @[placeholder, keyboard, assistant];
         Post(UIKeyboardDidChangeFrameNotification);
         assert(CarriesTopCorners(keyboard) && "the settled frame is rounded without waiting for another hook call");
         StateChanged(NO);
-        assert(keyboard.layer.cornerRadius == 3.0 && !keyboard.layer.masksToBounds &&
+        assert(KeyboardUntouched(keyboard) &&
                "a target that is no longer active leaves the App's keyboard as UIKit made it");
         StateChanged(YES);
         assert(CarriesTopCorners(keyboard) &&
@@ -190,9 +208,9 @@ int main(void) { @autoreleasepool {
     }
     assert(MFKeyboardClientKeyboardWindow == nil && "the keyboard window is not kept alive");
     StateChanged(YES);
-    assert(keyboard.layer.cornerRadius == 3.0 && "without a keyboard window nothing carries the corners");
+    assert(KeyboardUntouched(keyboard) && "without a keyboard window nothing carries the corners");
 
-    puts("PASS keyboard input set corners: a set the keyboard fills is rounded as a whole; below a clear accessory placeholder the keyboard carries the top corners, gets its own back when the target is retired and is rounded again when it returns");
+    puts("PASS keyboard input set corners: a set the keyboard fills is rounded as a whole; below a clear accessory placeholder the set is masked from the keyboard's top with rounded corners and no bottom edge, the keyboard's own layer is never clipped, and the mask goes when the target is retired");
 }}
 EOM
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -framework QuartzCore -framework CoreGraphics \

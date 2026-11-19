@@ -23,7 +23,7 @@ static unsigned long long MFKeyboardClientLastPublishedGeneration;
 static BOOL MFKeyboardClientHasPublishedGeneration;
 static id MFKeyboardClientStateObserver;
 static __weak UIWindow *MFKeyboardClientKeyboardWindow;
-static NSMapTable<UIView *, NSArray<NSNumber *> *> *MFKeyboardClientTopCornerOriginals;
+static NSHashTable<UIView *> *MFKeyboardClientMaskedInputSets;
 
 static id MFKeyboardClientObjectGetter(id object, NSString *selectorName) {
     return MFPrivateABIObjectGetter(object, selectorName);
@@ -81,11 +81,15 @@ static BOOL MFKeyboardClientMatchesScene(UIWindowScene *scene) {
 // Rounds every input set under the keyboard window. The keyboard scene keeps a
 // placeholder at the top of a set for an accessory view the App's own scene
 // draws (Douyin's comment field: 40 pt). Nothing is drawn there, so the set's
-// top corners fall on clear pixels; the views that start right below it carry
-// them instead, until a later pass no longer finds them there (nil: none).
+// top corners fall on clear pixels; the set is then masked from the end of
+// that band with rounded top corners. The mask has no bottom edge and no
+// subview is clipped: the keyboard draws below its own view's bounds
+// (1.0.4-012 clipped that view and cut the keyboard's bottom off). A later
+// pass that no longer finds the band removes the mask (nil: all of them).
 static void MFKeyboardClientRoundInputHostViews(UIView *rootView) {
     Class placeholderClass = NSClassFromString(@"_UIRemoteKeyboardPlaceholderView");
-    NSMutableArray<UIView *> *topViews = [NSMutableArray array];
+    NSString *maskName = @"com.xcode.meiflow.keyboard-top";
+    NSHashTable<UIView *> *masked = [NSHashTable weakObjectsHashTable];
     NSMutableArray<UIView *> *queue = [NSMutableArray array];
     if ([rootView isKindOfClass:UIView.class]) {
         [queue addObject:rootView];
@@ -102,50 +106,45 @@ static void MFKeyboardClientRoundInputHostViews(UIView *rootView) {
                     clearHeight = MAX(clearHeight, CGRectGetMaxY(subview.frame));
                 }
             }
-            NSMutableArray<UIView *> *below = [NSMutableArray array];
+            BOOL clearBand = clearHeight >= 0.5;
             for (UIView *subview in view.subviews) {
-                if (clearHeight < 0.5 || [subview isKindOfClass:placeholderClass] ||
+                if (!clearBand || [subview isKindOfClass:placeholderClass] ||
                     subview.hidden || CGRectGetHeight(subview.frame) < 0.5) {
                     continue;
                 }
-                if (CGRectGetMinY(subview.frame) < clearHeight - 0.5) {
-                    // Drawn across the placeholder: the set's own corners show.
-                    [below removeAllObjects];
-                    break;
-                }
-                if (CGRectGetMinY(subview.frame) < clearHeight + 0.5) {
-                    [below addObject:subview];
-                }
+                // Drawn across the placeholder: the set's own corners show.
+                clearBand = CGRectGetMinY(subview.frame) >= clearHeight - 0.5;
             }
-            [topViews addObjectsFromArray:below];
+            CAShapeLayer *mask = (CAShapeLayer *)view.layer.mask;
+            BOOL ours = [mask isKindOfClass:CAShapeLayer.class] && [mask.name isEqualToString:maskName];
+            if (clearBand && (ours || mask == nil)) {
+                if (!ours) {
+                    mask = [CAShapeLayer layer];
+                    mask.name = maskName;
+                    view.layer.mask = mask;
+                }
+                CGFloat width = CGRectGetWidth(view.bounds);
+                CGMutablePathRef path = CGPathCreateMutable();
+                CGPathMoveToPoint(path, NULL, 0.0, 100000.0);
+                CGPathAddArcToPoint(path, NULL, 0.0, clearHeight, 28.0, clearHeight, 28.0);
+                CGPathAddArcToPoint(path, NULL, width, clearHeight, width, clearHeight + 28.0, 28.0);
+                CGPathAddLineToPoint(path, NULL, width, 100000.0);
+                CGPathCloseSubpath(path);
+                mask.path = path;
+                CGPathRelease(path);
+                [masked addObject:view];
+            }
         }
         if (queue.count < 96) {
             [queue addObjectsFromArray:view.subviews ?: @[]];
         }
     }
-    if (MFKeyboardClientTopCornerOriginals == nil) {
-        MFKeyboardClientTopCornerOriginals = [NSMapTable weakToStrongObjectsMapTable];
-    }
-    for (UIView *view in MFKeyboardClientTopCornerOriginals.keyEnumerator.allObjects) {
-        if ([topViews containsObject:view]) {
-            continue;
+    for (UIView *view in MFKeyboardClientMaskedInputSets.allObjects) {
+        if (![masked containsObject:view] && [view.layer.mask.name isEqualToString:maskName]) {
+            view.layer.mask = nil;
         }
-        NSArray<NSNumber *> *original = [MFKeyboardClientTopCornerOriginals objectForKey:view];
-        view.layer.cornerRadius = original[0].doubleValue;
-        view.layer.maskedCorners = original[1].unsignedIntegerValue;
-        view.layer.masksToBounds = original[2].boolValue;
-        [MFKeyboardClientTopCornerOriginals removeObjectForKey:view];
     }
-    for (UIView *view in topViews) {
-        if ([MFKeyboardClientTopCornerOriginals objectForKey:view] == nil) {
-            [MFKeyboardClientTopCornerOriginals setObject:@[
-                @(view.layer.cornerRadius), @(view.layer.maskedCorners), @(view.layer.masksToBounds)
-            ] forKey:view];
-        }
-        view.layer.cornerRadius = 28.0;
-        view.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
-        view.layer.masksToBounds = YES;
-    }
+    MFKeyboardClientMaskedInputSets = masked;
 }
 
 // Where UIKit asks nothing: a keyboard frame that has settled, or a target
