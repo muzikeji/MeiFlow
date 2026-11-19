@@ -9,8 +9,9 @@ static const NSTimeInterval MFBarrageCoalescerMinimumTimerDelay = 0.01;
 @property (nonatomic, strong) NSDate *lastPublishDate;
 @property (nonatomic, strong) NSDate *dueDate;
 @property (nonatomic, assign) NSUInteger pending;
-@property (nonatomic, copy) NSString *latestDisplayLine;
-@property (nonatomic, copy) NSString *latestPrivateLine;
+@property (nonatomic, copy) NSString *singleTitle;
+@property (nonatomic, copy) NSString *singleMessage;
+@property (nonatomic, assign) BOOL previewsAllowed;
 @property (nonatomic, strong) id latestPayload;
 @property (nonatomic, strong) NSDate *latestDate;
 @end
@@ -77,11 +78,12 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
 }
 
 // Callers hold the lock.
-- (void)absorbIntoEntry:(MFBarrageCoalescerEntry *)entry displayLine:(NSString *)displayLine
-            privateLine:(NSString *)privateLine payload:(id)payload date:(NSDate *)date dueDate:(NSDate *)dueDate {
+- (void)absorbIntoEntry:(MFBarrageCoalescerEntry *)entry title:(NSString *)title message:(NSString *)message
+         previewAllowed:(BOOL)previewAllowed payload:(id)payload date:(NSDate *)date dueDate:(NSDate *)dueDate {
+    entry.previewsAllowed = previewAllowed && (entry.pending == 0 || entry.previewsAllowed);
     entry.pending += 1;
-    entry.latestDisplayLine = displayLine;
-    entry.latestPrivateLine = privateLine;
+    entry.singleTitle = entry.pending == 1 ? title : nil;
+    entry.singleMessage = entry.pending == 1 ? message : nil;
     entry.latestPayload = payload;
     entry.latestDate = date;
     if (entry.dueDate == nil || [dueDate compare:entry.dueDate] == NSOrderedAscending) {
@@ -110,7 +112,7 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
 }
 
 - (BOOL)admitSectionIdentifier:(NSString *)sectionIdentifier sender:(NSString *)sender
-                   displayLine:(NSString *)displayLine privateLine:(NSString *)privateLine
+                         title:(NSString *)title message:(NSString *)message previewAllowed:(BOOL)previewAllowed
                        payload:(id)payload date:(NSDate *)date {
     NSString *section = sectionIdentifier ?: @"";
     NSString *who = [sender isKindOfClass:NSString.class]
@@ -119,7 +121,7 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
     @synchronized (self) {
         MFBarrageCoalescerEntry *entry = [self entryForSectionIdentifier:section sender:who];
         if (entry.lastPublishDate != nil && [date timeIntervalSinceDate:entry.lastPublishDate] < self.window) {
-            [self absorbIntoEntry:entry displayLine:displayLine privateLine:privateLine payload:payload date:date
+            [self absorbIntoEntry:entry title:title message:message previewAllowed:previewAllowed payload:payload date:date
                           dueDate:[entry.lastPublishDate dateByAddingTimeInterval:self.window]];
             return NO;
         }
@@ -133,7 +135,8 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
                     dueDate = afterLast;
                 }
             }
-            [self absorbIntoEntry:sectionEntry displayLine:displayLine privateLine:privateLine payload:payload date:date dueDate:dueDate];
+            [self absorbIntoEntry:sectionEntry title:title message:message previewAllowed:previewAllowed
+                          payload:payload date:date dueDate:dueDate];
             return NO;
         }
         entry.lastPublishDate = date;
@@ -155,15 +158,16 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
                     snapshot.sectionIdentifier = entry.sectionIdentifier;
                     snapshot.sender = entry.sender;
                     snapshot.pending = entry.pending;
-                    snapshot.latestDisplayLine = entry.latestDisplayLine;
-                    snapshot.latestPrivateLine = entry.latestPrivateLine;
+                    snapshot.singleTitle = entry.singleTitle;
+                    snapshot.singleMessage = entry.singleMessage;
+                    snapshot.previewsAllowed = entry.previewsAllowed;
                     snapshot.latestPayload = entry.latestPayload;
                     snapshot.latestDate = entry.latestDate ?: date;
                     [due addObject:snapshot];
                     entry.pending = 0;
                     entry.dueDate = nil;
-                    entry.latestDisplayLine = nil;
-                    entry.latestPrivateLine = nil;
+                    entry.singleTitle = nil;
+                    entry.singleMessage = nil;
                     entry.latestPayload = nil;
                     entry.latestDate = nil;
                     entry.lastPublishDate = date;
@@ -183,7 +187,7 @@ static NSString *MFBarrageCoalescerKey(NSString *sectionIdentifier, NSString *se
     }];
     for (MFBarrageCoalescerEntry *snapshot in due) {
         self.flushHandler(snapshot.sectionIdentifier, snapshot.sender, snapshot.pending,
-                          snapshot.latestDisplayLine ?: @"", snapshot.latestPrivateLine ?: @"",
+                          snapshot.singleTitle, snapshot.singleMessage, snapshot.previewsAllowed,
                           snapshot.latestPayload, snapshot.latestDate);
     }
 }

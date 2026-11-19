@@ -48,6 +48,8 @@ static void (^MFTestOpenRequestHandler)(NSDictionary<NSString *, id> *);
 
 static BOOL MFTestSourceEnabled = YES;
 static BOOL MFTestTapOpenEnabled = YES;
+static _Atomic(MFBarrageDisplayFormat) MFTestFormat = MFBarrageDisplayFormatFollowSystem;
+static _Atomic(NSUInteger) MFTestLimit = 80;
 @implementation MFBarragePreferences
 + (instancetype)sharedPreferences {
     static MFBarragePreferences *shared;
@@ -59,8 +61,8 @@ static BOOL MFTestTapOpenEnabled = YES;
 - (BOOL)enabled { return YES; }
 - (BOOL)hidesWhenCaptured { return YES; }
 - (BOOL)tapOpenEnabled { return MFTestTapOpenEnabled; }
-- (MFBarrageDisplayFormat)displayFormat { return MFBarrageDisplayFormatFollowSystem; }
-- (NSUInteger)maximumCharacters { return 80; }
+- (MFBarrageDisplayFormat)displayFormat { return MFTestFormat; }
+- (NSUInteger)maximumCharacters { return MFTestLimit; }
 - (NSUInteger)reloadCount { return 1; }
 - (BOOL)sourceEnabledForSectionIdentifier:(NSString *)sectionIdentifier { (void)sectionIdentifier; return MFTestSourceEnabled; }
 - (NSDictionary<NSString *, id> *)renderingConfiguration { return @{@"BarrageLaneCount": @1}; }
@@ -71,6 +73,17 @@ static NSUInteger MFTestPublishedCount(void) {
     @synchronized (MFTestPublished) { return MFTestPublished.count; }
 }
 
+static NSDictionary *MFTestWaitForEvent(NSUInteger index) {
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:6.0];
+    while (MFTestPublishedCount() <= index && deadline.timeIntervalSinceNow > 0) {
+        [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    }
+    @synchronized (MFTestPublished) {
+        assert(MFTestPublished.count == index + 1 && "expected exactly one deferred publication");
+        return MFTestPublished[index];
+    }
+}
+
 static BBBulletin *MFTestBulletin(NSString *identifier, NSString *section, NSString *title, NSString *message) {
     BBBulletin *bulletin = [BBBulletin new];
     bulletin.bulletinID = identifier;
@@ -79,6 +92,71 @@ static BBBulletin *MFTestBulletin(NSString *identifier, NSString *section, NSStr
     bulletin.message = message;
     bulletin.date = [NSDate date];
     return bulletin;
+}
+
+static void MFTestLoneFollowUp(BBServer *server, NSString *section, BOOL receivedPreview, BOOL latestPreview,
+                               MFBarrageDisplayFormat flushFormat, NSUInteger flushLimit, NSString *expectedLine) {
+    MFTestFormat = MFBarrageDisplayFormatFollowSystem;
+    MFTestLimit = 80;
+    MFTestPreviewsAllowed = receivedPreview;
+    NSUInteger next = MFTestPublishedCount() + 1;
+    BBBulletin *first = MFTestBulletin(@"base", section, @"A", @"first");
+    BBBulletin *pending = MFTestBulletin(@"pending", section, @"A", @"01234567890123456789X");
+    [MFBarrageSpringBoardPipeline handlePublishedBulletin:first server:server destinations:1];
+    [MFBarrageSpringBoardPipeline handlePublishedBulletin:pending server:server destinations:1];
+    assert(MFTestPublishedCount() == next && "only the first bulletin publishes immediately");
+    pending.message = @"later edit";  // The notification text at receipt is the one to render.
+    if (receivedPreview != latestPreview) {
+        MFTestPreviewsAllowed = latestPreview;
+        BBBulletin *other = MFTestBulletin(@"other-sender", section, @"B", @"unrelated");
+        [MFBarrageSpringBoardPipeline handlePublishedBulletin:other server:server destinations:1];
+        next++;
+        assert(MFTestPublishedCount() == next);
+    }
+    MFTestFormat = flushFormat;
+    MFTestLimit = flushLimit;
+    NSDictionary *event = MFTestWaitForEvent(next);
+    assert([event[@"sectionIdentifier"] isEqual:section] && [event[@"displayLine"] isEqual:expectedLine] &&
+           [event[@"privateLine"] isEqual:MFBarragePrivateLine(event[@"appDisplayName"])] &&
+           event[@"title"] == nil && event[@"message"] == nil && "a lone follow-up must honor the flush-time policy");
+}
+
+static void MFTestGeneratedIdentifiers(BBServer *server) {
+    NSString *section = @"com.tencent.xin";
+    BBBulletin *left = MFTestBulletin(nil, section, @"Left", @"left");
+    BBBulletin *right = MFTestBulletin(nil, section, @"Right", @"right");
+    left.publicationDate = right.publicationDate = [NSDate date];
+    MFTestFormat = MFBarrageDisplayFormatMessageOnly;
+    NSUInteger start = MFTestPublishedCount();
+    for (BBBulletin *item in @[left, right]) {
+        [MFBarrageSpringBoardPipeline handlePublishedBulletin:item server:server destinations:1];
+    }
+    assert(MFTestPublishedCount() == start + 2);
+    NSString *firstID = MFTestPublished[start][@"eventIdentifier"];
+    assert(![firstID isEqual:MFTestPublished[start + 1][@"eventIdentifier"]] &&
+           "distinct bulletins without system IDs must not collide at the same publication time");
+
+    for (BBBulletin *item in @[left, right]) {
+        [MFBarrageSpringBoardPipeline handlePublishedBulletin:item server:server destinations:1];
+    }
+    MFTestWaitForEvent(start + 3);  // Both senders have a summary due in the same window.
+    NSMutableSet *identifiers = [NSMutableSet set];
+    __block BBBulletin *recalled = nil;
+    [MFBarrageSpringBoardPipeline setOpenHandler:^(id bulletin, NSString *source, BOOL conversationGoal) {
+        assert([source isEqual:section] && conversationGoal);
+        recalled = bulletin;
+    }];
+    for (NSDictionary *event in [MFTestPublished subarrayWithRange:NSMakeRange(start, 4)]) {
+        NSString *identifier = event[@"eventIdentifier"];
+        assert(![identifiers containsObject:identifier]);
+        [identifiers addObject:identifier];
+        recalled = nil;
+        MFTestOpenRequestHandler(@{@"eventIdentifier": identifier, @"sectionIdentifier": section});
+        assert((recalled == left || recalled == right) && [event[@"displayLine"] isEqual:recalled.message]);
+    }
+    left.title = @"updated";  // A repeat of the same object, admitted without waiting for its old sender.
+    [MFBarrageSpringBoardPipeline handlePublishedBulletin:left server:server destinations:1];
+    assert(MFTestPublishedCount() == start + 5 && [MFTestPublished.lastObject[@"eventIdentifier"] isEqual:firstID]);
 }
 
 int main(void) {
@@ -125,12 +203,7 @@ int main(void) {
         [MFBarrageSpringBoardPipeline handlePublishedBulletin:second server:server destinations:1];
         [MFBarrageSpringBoardPipeline handlePublishedBulletin:third server:server destinations:1];
         assert(MFTestPublishedCount() == 2 && "a sender's follow-ups wait for the summary");
-        NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:6.0];
-        while (MFTestPublishedCount() < 3 && [deadline timeIntervalSinceNow] > 0) {
-            [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
-        }
-        assert(MFTestPublishedCount() == 3);
-        NSDictionary *summary = MFTestPublished[2];
+        NSDictionary *summary = MFTestWaitForEvent(2);
         assert([summary[@"displayLine"] isEqual:@"微信 · 张三 · 2 条新消息"] &&
                [summary[@"privateLine"] isEqual:@"微信 · 2 条新消息"] &&
                [summary[@"eventIdentifier"] hasPrefix:@"com.tencent.xin/summary/"]);
@@ -157,7 +230,12 @@ int main(void) {
         MFTestTapOpenEnabled = YES;
         MFTestOpenRequestHandler(@{@"eventIdentifier": @"first", @"sectionIdentifier": @"com.tencent.xin"});
         assert(opened.count == 3 && "switching it back on restores the recall");
-        NSLog(@"PASS barrage SpringBoard pipeline: filtering, SpringBoard-composed line, preview permission, burst summary, tap recall, tap-open switch");
+        MFTestLoneFollowUp(server, @"com.tencent.mqq", YES, YES, MFBarrageDisplayFormatAppOnly, 80, @"QQ · 新消息");
+        MFTestLoneFollowUp(server, @"com.tencent.xin", YES, YES, MFBarrageDisplayFormatMessageOnly, 20, @"01234567890123456789…");
+        MFTestLoneFollowUp(server, @"com.ss.iphone.ugc.Aweme", YES, NO, MFBarrageDisplayFormatFollowSystem, 80, @"抖音 · 新消息");
+        MFTestLoneFollowUp(server, @"com.ss.iphone.ugc.aweme.lite", NO, YES, MFBarrageDisplayFormatFollowSystem, 80, @"抖音极速版 · 新消息");
+        MFTestGeneratedIdentifiers(server);
+        NSLog(@"PASS barrage SpringBoard pipeline: filtering, composing, burst summary, deferred content policy, distinct tap targets and switch");
     }
     return 0;
 }

@@ -2,6 +2,13 @@
 
 更新：2026-10-27，基线 `1.0.4-009`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 2026-10-15、2026-10-16、2026-10-19 与 [2026-10-21 审查](AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md) 的发现（下表“来源”里的 D / R / B / F 编号沿用 2026-10-21 审查，与此前各轮连续；2026-10-19 审查原文 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md`）。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
+## 本地开发（2026-11-19，未出包）
+
+- 开发分支 `claude/project-architecture-review-d778ad` 的基点 `17c25e1` 直接接在此前最新提交 `daf5aab` 之后。用 `git ls-remote` 实查 GitHub：`main` 为 `6c6bd97`，另一分支 `c6cf78` 的远端头为 `2e2325c`；两者和两个旧本地分支均为当前提交的祖先，无需合并。相对 GitHub `main` 多出的 8 笔提交是 7 笔测试相关改动及 1 笔组合字符截断修复。包版本仍是 `1.0.4-009`。
+- 弹幕补发：旧管线在切到“只显示应用名”后仍发出入队时拼好的发送者和正文。现在到发布时才合成；“跟随系统”按待发批次和最近一次该来源的预览样本取较严者。离线管线覆盖显示格式、字数变更和预览样本正反变化。
+- 弹幕点按：同一来源两条没有系统 ID、发布时间相同的通知，原先会覆盖同一个回查键。改为按通知对象分配备用 ID，每条汇总也独立编号，先登记回查再发布。`MFBarrageSpringBoardPipelineTests` 编译真实管线、合并器和合成器，用替身替代 BulletinBoard、偏好和 IPC；已核对每个事件能取回自己的通知，不代表已在手机上打开会话。
+- 本轮工作树运行 `MF_SKIP_DEVICE_TESTS=1 sh tests/run.sh`，macOS 离线套件退出 0（5 分 06 秒）；显式跳过 3 个设备测试，未构建或安装新包。
+
 ## 当前状态
 
 - 354–386：全屏 ↔ 浮窗改为一张连续卡片（竖屏、横屏同一路径）；开发过程中逐包上机调试，**正式验收矩阵尚未记录在仓库**。
@@ -25,6 +32,9 @@
 | P0 | 横屏轻量小窗验收（弹幕点按开窗依赖它） | 产品决定 2026-10-14 | 横屏全屏 App 中打开、拖动、缩放、Dock、关闭全部正常 |
 | P1 | 下拉进会话已由用户在 416 确认；继续观察抖音与冷启动的长尾情况（新消息到达瞬间下拉） | 设备 2026-10-15 | 日志 `wechat-local-notification-identity event=add-request envelopeAttached=1`，下拉时 `tokens=1`、`resolverMatched=1`；冷 / 热各连续 5 次进入会话 |
 | P1 | 弹幕：在“显示预览 = 从不”的 App 上确认只显示应用名 | 387–390 | 日志 `previewAllowed=0`，屏上为“App · 新消息” |
+| P1 | 系统“显示预览”在 2.5 秒等待中由开变关，但没有新的同来源通知：目前补发只能用最后一次采样；不可读时的既有策略仍是假定允许 | 2026-11-19，`MFBulletinSectionShowsPreview` / `MFPublishBarrageSummary` 源码 | iOS 16 / 17 分别核对系统设置切换、通知到达和补发的顺序；区分系统设置与插件的“只显示应用名” |
+| P2 | 弹幕合并器只在补发时清理闲置发送者。离线用 500 个不同发送者、每隔 3 秒发一条：全都直发，结束时仍有 500 个条目、0 个待发、没有定时器。保留的是发送者状态，不是 500 条通知正文 | 2026-11-19，真实 `MFBarrageCoalescer`，模拟时间 | 在无洪峰的长流量下闲置条目也能回收，不影响同发送者和 App 级合并 |
+| P2 | 在同一补发窗口内先关闭再开启总开关或来源，代码只检查补发时的开关，不会因中途关闭而清空之前的待发通知 | 2026-11-19，`MFPublishBarrageSummary` 源码，未上机 | 快速关开后不补关前的旧通知，重新开启后的新通知正常 |
 | P0（已修，441） | SpringBoard 内存增长（B25）。根因是 alloc / init / new / copy 家族 selector 经 `objc_msgSend` 函数指针调用时 ARC 按 +0 处理，每次开窗多留一个临时 SceneView（连启动占位图）与 Scene view controller、每次关窗多留一张挂起快照，加上每条通知多留一份内容副本；441 接管 +1 并加护栏 `MFSelectorFamilyOwnershipSourceTests.sh`。真机：4 次开关窗后满屏 IOSurface 0（修前 8），footprint 172 MB（修前 269–286 MB）。剩余观察项：Dock 头像的 16 KB IOSurface 在一次会话内稳定在 419 个（约 6.7 MB），不随开关增长；长时间使用的 footprint 走势待日常观察（`/var/root/mf-sb-sample.sh` 30 秒采样） | 设备实测 2026-10-19，审查 B25 | 已达成：12,144 KB IOSurface 不随开关增长；`liveSystemObjects` 关窗后为空 |
 | P0（已修，448，真机验收通过） | 微信扫一扫在全屏下滑缩 Mini 后冻结（B26）。根因是全屏保留记录在缩回小窗的打开事务期间被排除在相机名单外，而 mediaserverd 在 App 离开全屏布局那一刻（浮窗提交前 50 ms）就问后台相机权限，空名单让它停掉会话且不再重评；448 让进行中的打开事务按“打开中”授权。真机（2026-10-20 12:25）：B 场景预览继续动；持久化日志里 mediaserverd 在同一布局切换点判为 `Foregrounded`、会话不停（见 448 行） | 审查 B26 | 448 装机复测通过 |
 | P1（部分完成） | 真机验收 437 与 439（2026-10-19）。439 通过：微信冷启动 `first-attempt-deferred reason=process-launching`，枚举在 App 变为活跃后 1.8 秒才由 `unread-count-change` 触发并完成（did-become-active 在探针启动前已发生，所以没有该原因的刷新；启动期没有枚举）。437 的 live 路线通过：微信小窗内扫一扫启动时 `camera-access-check … generation=35 ownerAlive=1 allowed=1 route=live`，交接期间没有 `no-reply`；`route=cached` 只在 SpringBoard 主线程停顿时出现，本次没有停顿，未能触发，留作日常观察项 | 审查 B23、B24 | 437：某次交接出现 `route=cached allowed=1`，或连续一周 mediaserverd 没有 `route=no-reply allowed=0` |

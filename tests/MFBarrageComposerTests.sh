@@ -93,14 +93,17 @@ int main(void) { @autoreleasepool {
     // Coalescing: a sender's first publishes, the followers wait for the window.
     NSMutableArray<NSString *> *flushes = [NSMutableArray array];
     MFBarrageCoalescer *coalescer = [[MFBarrageCoalescer alloc] initWithWindow:2.5 maximumSendersPerWindow:4 queue:nil
-        flushHandler:^(NSString *section, NSString *sender, NSUInteger count, NSString *line, NSString *privateLine, id payload, NSDate *date) {
-            (void)privateLine; (void)date;
-            [flushes addObject:[NSString stringWithFormat:@"%@|%@|%lu|%@|%@", section, sender, (unsigned long)count, line, payload ?: @"-"]];
+        flushHandler:^(NSString *section, NSString *sender, NSUInteger count, NSString *title, NSString *message,
+                       BOOL previewsAllowed, id payload, NSDate *date) {
+            (void)date;
+            if (count == 1) { eq(title, sender); eq(message, payload); }
+            [flushes addObject:[NSString stringWithFormat:@"%@|%@|%lu|%@|%d", section, sender, (unsigned long)count, payload, previewsAllowed]];
         }];
     NSDate *t0 = [NSDate dateWithTimeIntervalSince1970:1000.0];
-#define ADMIT(sec, who, line, s) [coalescer admitSectionIdentifier:sec sender:who displayLine:line privateLine:@"P" payload:line date:[t0 dateByAddingTimeInterval:(s)]]
+#define ADMIT(sec, who, line, s) [coalescer admitSectionIdentifier:sec sender:who title:who message:line previewAllowed:YES payload:line date:[t0 dateByAddingTimeInterval:(s)]]
     assert(ADMIT(@"wx", @"A", @"a1", 0.0));
-    assert(!ADMIT(@"wx", @"A", @"a2", 0.5));
+    assert(![coalescer admitSectionIdentifier:@"wx" sender:@"A" title:@"A" message:@"a2" previewAllowed:NO
+                                      payload:@"a2" date:[t0 dateByAddingTimeInterval:0.5]]);
     assert(!ADMIT(@"wx", @"A", @"a3", 1.0));
     assert(ADMIT(@"wx", @"B", @"b1", 0.2));   // another sender is not held back
     assert(ADMIT(@"qq", @"A", @"q1", 0.3));   // nor another App
@@ -109,14 +112,14 @@ int main(void) { @autoreleasepool {
     assert(flushes.count == 0);
     [coalescer flushDueAtDate:[t0 dateByAddingTimeInterval:2.5]];
     assert(flushes.count == 1 && coalescer.pendingCount == 0);
-    eq(flushes[0], @"wx|A|2|a3|a3");   // the latest absorbed payload rides along
+    eq(flushes[0], @"wx|A|2|a3|0");   // Keep the latest bulletin but never relax a denial inside the batch.
     // The summary counts as a publish: the next follower waits another window; a lone one keeps its own line.
     assert(!ADMIT(@"wx", @"A", @"a4", 2.6));
     [coalescer flushDueAtDate:[t0 dateByAddingTimeInterval:4.9]];
     assert(flushes.count == 1);
     [coalescer flushDueAtDate:[t0 dateByAddingTimeInterval:5.0]];
     assert(flushes.count == 2);
-    eq(flushes[1], @"wx|A|1|a4|a4");
+    eq(flushes[1], @"wx|A|1|a4|1");   // The previous window's denial doesn't carry over.
     // Past the window the sender publishes directly again.
     assert(ADMIT(@"wx", @"A", @"a5", 8.0));
     // App cap: the fifth sender inside a window joins the App summary, due when the oldest publish leaves the window.
@@ -129,8 +132,8 @@ int main(void) { @autoreleasepool {
     assert(flushes.count == 2);
     [coalescer flushDueAtDate:[t0 dateByAddingTimeInterval:102.5]];
     assert(flushes.count == 4);
-    eq(flushes[2], @"dy||2|6|6");
-    eq(flushes[3], @"dy|S1|1|1b|1b");
+    eq(flushes[2], @"dy||2|6|1");
+    eq(flushes[3], @"dy|S1|1|1b|1");
     assert(ADMIT(@"dy", @"S7", @"7", 106.0));   // the burst over, a new sender publishes directly
 #undef ADMIT
     puts("PASS barrage composer: formats, follow-system preview, fallbacks, truncation, summaries; cached preferences: defaults, keys, reload, rendering subset; coalescer: sender window, lone follow-up, App cap");

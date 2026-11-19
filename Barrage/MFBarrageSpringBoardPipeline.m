@@ -127,12 +127,16 @@ static NSString *MFSingleLine(NSString *value) {
         stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
 }
 
-static NSString *MFStableBulletinFallbackIdentifier(NSString *sectionID,
-                                                     NSDate *date) {
-    NSTimeInterval seconds = date != nil ? date.timeIntervalSince1970 :
-        NSDate.date.timeIntervalSince1970;
-    return [NSString stringWithFormat:@"%@-%0.0f", sectionID ?: @"",
-                                      floor(seconds * 1000.0)];
+static NSString *MFStableBulletinFallbackIdentifier(BBBulletin *bulletin, NSString *sectionID) {
+    static char key;
+    @synchronized (bulletin) {
+        NSString *identifier = objc_getAssociatedObject(bulletin, &key);
+        if (identifier == nil) {
+            identifier = [NSString stringWithFormat:@"%@/bulletin/%@", sectionID, NSUUID.UUID.UUIDString];
+            objc_setAssociatedObject(bulletin, &key, identifier, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        }
+        return identifier;
+    }
 }
 
 // Burst coalescing: a sender's first notification publishes at once, the
@@ -192,7 +196,7 @@ static NSDictionary *MFBarrageRecalledBulletin(NSString *eventIdentifier) {
 }
 
 static void MFPublishBarrageSummary(NSString *sectionID, NSString *sender, NSUInteger count,
-                                    NSString *latestDisplayLine, NSString *latestPrivateLine,
+                                    NSString *singleTitle, NSString *singleMessage, BOOL receivedPreviewsAllowed,
                                     id latestPayload, NSDate *latestDate) {
     MFBarragePreferences *preferences = MFBarragePreferences.sharedPreferences;
     if (!preferences.enabled || ![preferences sourceEnabledForSectionIdentifier:sectionID]) {
@@ -200,25 +204,26 @@ static void MFPublishBarrageSummary(NSString *sectionID, NSString *sender, NSUIn
               (unsigned long)count, preferences.enabled ? @"source-off" : @"disabled");
         return;
     }
-    BOOL previewAllowed = YES;
+    BOOL previewAllowed;
     @synchronized (MFBarragePreviewBySection()) {
-        NSNumber *cached = MFBarragePreviewBySection()[sectionID];
-        if (cached != nil) previewAllowed = cached.boolValue;
+        previewAllowed = receivedPreviewsAllowed && MFBarragePreviewBySection()[sectionID].boolValue;
     }
     NSString *appDisplayName = MFDisplayNameForSectionIdentifier(sectionID);
-    // A lone follow-up shows its own line; two or more become a count.
-    BOOL single = count == 1 && latestDisplayLine.length > 0;
-    NSString *displayLine = single ? latestDisplayLine
-        : MFBarrageComposeSummaryLine(appDisplayName, sender, count, preferences.displayFormat,
-                                      previewAllowed, preferences.maximumCharacters);
-    NSString *privateLine = single && latestPrivateLine.length > 0 ? latestPrivateLine
-        : MFBarragePrivateLineWithCount(appDisplayName, count);
+    MFBarrageDisplayFormat format = preferences.displayFormat;
+    NSUInteger limit = preferences.maximumCharacters;
+    BOOL single = count == 1;
+    NSString *displayLine = single
+        ? MFBarrageComposeLine(appDisplayName, singleTitle, singleMessage, format, previewAllowed, limit)
+        : MFBarrageComposeSummaryLine(appDisplayName, sender, count, format, previewAllowed, limit);
+    NSString *privateLine = MFBarragePrivateLineWithCount(appDisplayName, count);
     NSDate *now = [NSDate date];
-    NSString *eventIdentifier = [NSString stringWithFormat:@"%@/summary/%0.0f", sectionID,
-                                 floor(now.timeIntervalSince1970 * 1000.0)];
-    NSLog(@"[MeiFlow] barrage event=summary section=%@ count=%lu senderShown=%d single=%d lineChars=%lu latestAgeMilliseconds=%.0f",
-          sectionID, (unsigned long)count, (int)(sender.length > 0), (int)single, (unsigned long)displayLine.length,
+    NSString *eventIdentifier = [NSString stringWithFormat:@"%@/summary/%@", sectionID, NSUUID.UUID.UUIDString];
+    NSLog(@"[MeiFlow] barrage event=summary section=%@ count=%lu senderScoped=%d single=%d format=%@ previewAllowed=%d lineChars=%lu latestAgeMilliseconds=%.0f",
+          sectionID, (unsigned long)count, (int)(sender.length > 0), (int)single,
+          MFBarrageDisplayFormatName(format), previewAllowed, (unsigned long)displayLine.length,
           latestDate != nil ? [now timeIntervalSinceDate:latestDate] * 1000.0 : 0.0);
+    // One sender's summary opens that conversation; an App-level one opens the App.
+    MFBarrageRememberBulletin(eventIdentifier, latestPayload, sectionID, sender.length > 0);
     [MFBarrageEventBridge publishEvent:@{
         @"eventIdentifier": eventIdentifier,
         @"sectionIdentifier": sectionID,
@@ -228,8 +233,6 @@ static void MFPublishBarrageSummary(NSString *sectionID, NSString *sender, NSUIn
         @"date": now,
         @"barrageConfiguration": [preferences renderingConfiguration]
     }];
-    // One sender's summary opens that conversation; an App-level one opens the App.
-    MFBarrageRememberBulletin(eventIdentifier, latestPayload, sectionID, sender.length > 0);
 }
 
 static MFBarrageCoalescer *MFBarrageCoalescerShared(void) {
@@ -241,9 +244,9 @@ static MFBarrageCoalescer *MFBarrageCoalescerShared(void) {
                                    maximumSendersPerWindow:MFBarrageMaximumSendersPerWindow
                                                      queue:queue
                                               flushHandler:^(NSString *sectionID, NSString *sender, NSUInteger count,
-                                                             NSString *latestDisplayLine, NSString *latestPrivateLine,
-                                                             id latestPayload, NSDate *latestDate) {
-            MFPublishBarrageSummary(sectionID, sender, count, latestDisplayLine, latestPrivateLine, latestPayload, latestDate);
+                                                             NSString *singleTitle, NSString *singleMessage,
+                                                             BOOL previewsAllowed, id latestPayload, NSDate *latestDate) {
+            MFPublishBarrageSummary(sectionID, sender, count, singleTitle, singleMessage, previewsAllowed, latestPayload, latestDate);
         }];
     });
     return shared;
@@ -324,8 +327,7 @@ static MFBarrageCoalescer *MFBarrageCoalescerShared(void) {
 
     NSString *eventIdentifier = bulletin.bulletinID;
     if (eventIdentifier.length == 0) {
-        eventIdentifier = MFStableBulletinFallbackIdentifier(
-            sectionID, publicationDate);
+        eventIdentifier = MFStableBulletinFallbackIdentifier(bulletin, sectionID);
     }
 
     // SpringBoard composes the one line the App will show; the title and
@@ -333,28 +335,30 @@ static MFBarrageCoalescer *MFBarrageCoalescerShared(void) {
     NSString *previewRoute = @"";
     BOOL previewAllowed = MFBulletinSectionShowsPreview(server, sectionID, &previewRoute);
     NSString *appDisplayName = MFDisplayNameForSectionIdentifier(sectionID);
-    NSString *displayLine = MFBarrageComposeLine(appDisplayName, bulletin.title, bulletin.message,
-                                                 preferences.displayFormat, previewAllowed,
-                                                 preferences.maximumCharacters);
-    NSString *privateLine = MFBarragePrivateLine(appDisplayName);
-    NSLog(@"[MeiFlow] barrage event=compose bulletinID=%@ section=%@ format=%@ previewAllowed=%d previewRoute=%@ lineChars=%lu",
-          MFSingleLine(eventIdentifier), sectionID, MFBarrageDisplayFormatName(preferences.displayFormat),
-          previewAllowed, previewRoute, (unsigned long)displayLine.length);
+    NSString *title = bulletin.title;
+    NSString *message = bulletin.message;
     @synchronized (MFBarragePreviewBySection()) {
         MFBarragePreviewBySection()[sectionID] = @(previewAllowed);
     }
-    NSString *sender = [MFSingleLine(bulletin.title)
+    NSString *sender = [MFSingleLine(title)
         stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (![MFBarrageCoalescerShared() admitSectionIdentifier:sectionID
                                                     sender:sender.length > 0 ? sender : appDisplayName
-                                               displayLine:displayLine
-                                               privateLine:privateLine
+                                                     title:title
+                                                   message:message
+                                            previewAllowed:previewAllowed
                                                    payload:bulletin
                                                       date:[NSDate date]]) {
         NSLog(@"[MeiFlow] barrage event=coalesce bulletinID=%@ section=%@ pending=%lu",
               MFSingleLine(eventIdentifier), sectionID, (unsigned long)MFBarrageCoalescerShared().pendingCount);
         return;
     }
+    MFBarrageDisplayFormat format = preferences.displayFormat;
+    NSString *displayLine = MFBarrageComposeLine(appDisplayName, title, message, format, previewAllowed, preferences.maximumCharacters);
+    NSString *privateLine = MFBarragePrivateLine(appDisplayName);
+    NSLog(@"[MeiFlow] barrage event=compose bulletinID=%@ section=%@ format=%@ previewAllowed=%d previewRoute=%@ lineChars=%lu",
+          MFSingleLine(eventIdentifier), sectionID, MFBarrageDisplayFormatName(format),
+          previewAllowed, previewRoute, (unsigned long)displayLine.length);
     MFBarrageRememberBulletin(eventIdentifier, bulletin, sectionID, YES);
     [MFBarrageEventBridge publishEvent:@{
         @"eventIdentifier": eventIdentifier,

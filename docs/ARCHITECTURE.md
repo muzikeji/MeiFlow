@@ -267,10 +267,10 @@ SpringBoard  BBServer publishBulletin（Tweak.xm hook）→ MFBarrageSpringBoard
   └─ 来源（Barrage/MFAppRegistry，4 个）→ 总开关 / 来源开关（MFBarragePreferences 缓存）
        → 跳过只进通知中心（destinations == 2）与插件加载前的通知
        → MFBulletinSectionShowsPreview：BBServer _sectionInfoForSectionID:effective: → showsMessagePreview
-       → MFBarrageComposeLine（显示格式 × 预览许可）得到 displayLine，另给只含应用名的 privateLine
        → MFBarrageCoalescer admit：同发送者 2.5 秒内只放行第一条；同 App 2.5 秒内已放行 4 条后改为 App 级汇总
+       → 立即放行：MFBarrageComposeLine（显示格式 × 预览许可）得到 displayLine，另给只含应用名的 privateLine
        → 保留通知供点按回查（64 条、120 秒）→ MFBarrageEventBridge publishEvent（全局 IPC 缓冲 + Darwin barrage-event）
-     洪峰窗口结束 → MFPublishBarrageSummary（“发送者 · N 条新消息”）
+     洪峰窗口结束 → MFPublishBarrageSummary：按当前设置合成单条原文或计数行 → 保留通知 → 发布
 App          MFForegroundBarrageClient 拉取 → 前台活跃 + SpringBoard 资格
   └─ MFBarrageController：队列 40、同时滚动 24（3 轨 × 8）、128 个 id 去重；
      UIScreen.isCaptured 且开启录屏隐藏时显示 privateLine；

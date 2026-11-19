@@ -7,8 +7,8 @@ SpringBoard  BBServer publishBulletin（Tweak.xm hook）
   ├─ MFNotificationSmallWindowController observePublishedBulletin   ← 会话未读，属于 QuickReply / SmallWindow
   └─ MFBarrageSpringBoardPipeline handlePublishedBulletin:server:destinations:
         过滤来源 / 总开关 / 仅通知中心 / 加载前 → MFBarragePreferences（缓存）
-        → 该 App 的“显示预览”（BBServer section 信息）→ MFBarrageComposer 合成一行
-        → MFBarrageCoalescer 洪峰合并（同发送者 2.5 s 一条，窗口结束补“N 条新消息”）
+        → 该 App 的“显示预览”（BBServer section 信息）→ MFBarrageCoalescer 洪峰合并
+        → MFBarrageComposer 合成一行（立即发布或窗口结束时，按当时的显示设置）
         → 记下通知供点按回查（64 条、120 秒）→ MFBarrageEventBridge publishEvent
         → 全局 IPC 缓冲（40 条，3 秒）+ Darwin barrage-event
 App          MFForegroundBarrageClient 拉取 → 检查前台活跃 + SpringBoard 资格
@@ -25,7 +25,7 @@ App          MFForegroundBarrageClient 拉取 → 检查前台活跃 + SpringBoa
 | `MFBarrageCoalescer` | 纯 Foundation：按发送者 / 按 App 的洪峰合并，窗口结束时回调发布汇总 |
 | `MFBarrageSpringBoardPipeline` | SpringBoard 端管线：过滤、读取 section 预览许可（私有 ABI，按类型编码逐个校验三套 selector 与三个 ivar）、合成、洪峰准入与汇总发布、为点按保留通知；`Tweak.xm` 只调 `start`、`setOpenHandler:` 与 `handlePublishedBulletin:server:destinations:` |
 | `MFNotificationEvent` | 事件值对象：SpringBoard 合成的 `displayLine` 与录屏用 `privateLine`；不含标题和正文 |
-| `MFBarrageEventBridge` | 对 `MFInterprocessBridgeCore` 的弹幕封装；**也负责启动 SpringBoard 全局 IPC 服务** |
+| `MFBarrageEventBridge` | 对 `MFInterprocessBridgeCore` 的弹幕封装；SpringBoard 全局 IPC 服务由 `MFRuntimeServer` 启动 |
 | `MFForegroundBarrageClient` | App 端接收与资格判断；在非 Apple App 启动，432 起只在“通知弹幕”开启时（按 App 开关快照；关闭后再开启，已在运行的 App 需重开） |
 | `MFBarrageController` | 队列、轨道（1–3）、速度、颜色、绘制（文本由 SpringBoard 合成并截断好） |
 | `MFBarrageGeometry` | 轨道与动画几何（纯 C） |
