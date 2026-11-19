@@ -1,0 +1,141 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#include <assert.h>
+#include <math.h>
+#define MFVerboseLog(...) do {} while (0)
+static NSString *NSStringFromCGPoint(CGPoint p) { return [NSString stringWithFormat:@"%g,%g", p.x, p.y]; }
+static __attribute__((unused)) NSString *NSStringFromCGRect(CGRect r) { return [NSString stringWithFormat:@"%g,%g,%g,%g", r.origin.x, r.origin.y, r.size.width, r.size.height]; }
+
+static NSMutableDictionary<NSString *, NSNumber *> *store;
+static BOOL MFSmallWindowPreferenceBool(NSString *key, BOOL fallback) { NSNumber *v = store[key]; return v ? v.boolValue : fallback; }
+static CGFloat MFSmallWindowPreferenceCGFloat(NSString *key, CGFloat fallback) { NSNumber *v = store[key]; return v ? v.doubleValue : fallback; }
+static void MFSetSmallWindowPreferenceCGFloat(NSString *key, CGFloat value) { store[key] = @(value); }
+static CGFloat MFKeyboardCarrierClamp(CGFloat value, CGFloat minimum, CGFloat maximum) { return fmin(fmax(value, minimum), maximum); }
+
+@interface Space : NSObject
+@property CGRect bounds;
+@end
+@implementation Space @end
+@interface UIScreen : NSObject
+@property (strong) Space *coordinateSpace;
+@end
+@implementation UIScreen @end
+@class Controller;
+@interface UIView : NSObject
+@property CGRect bounds;
+@property CGPoint center;
+@property CGAffineTransform transform;
+@property (strong) UIScreen *screen;
+@property (strong) Controller *rootViewController;
+@end
+@implementation UIView @end
+typedef UIView MFKeyboardCarrierWindow;
+@interface Controller : NSObject
+@property (strong) UIView *view;
+@end
+@implementation Controller @end
+// The carrier's root view is in display coordinates in this fixture.
+static CGPoint MFSmallWindowPhysicalPointForView(UIView *view, CGPoint point) { (void)view; return point; }
+static CGPoint MFSmallWindowViewPointForPhysicalPoint(UIView *view, CGPoint point) { (void)view; return point; }
+static CGRect MFSmallWindowPhysicalRectForView(UIView *view, CGRect rect) {
+    CGFloat scale = view.transform.a;
+    return CGRectMake(view.center.x - rect.size.width * scale * 0.5, view.center.y - rect.size.height * scale * 0.5,
+                      rect.size.width * scale, rect.size.height * scale);
+}
+#define MF_SMALL_WINDOW_LIGHTWEIGHT_MINIMUM_SCALE 0.70
+/* CONSTANTS */
+/* KEYS */
+
+@interface Carrier : NSObject
+@property (strong) MFKeyboardCarrierWindow *carrierWindow;
+@property (strong) Controller *carrierRootController;
+@property (strong) UIView *carrierViewportView;
+@property CGFloat currentScale, hostFitScale;
+@property BOOL carrierGeometryUserAdjusted;
+@property CGRect mountedDisplayBounds, mountedReportedKeyboardFrame, mountedNativeKeyboardFrame;
+@property CGAffineTransform mountedDisplayTransform;
+@end
+@implementation Carrier
+- (void)invalidateCarrierManipulation {}
+- (CGAffineTransform)viewportTransformForScale:(CGFloat)scale { return CGAffineTransformMakeScale(scale, scale); }
+/* PRODUCTION */
+@end
+
+static CGRect display;
+// A keyboard set of this height, as the mount leaves it: at the bottom of the
+// display, then moved to the stored place.
+static Carrier *Mount(CGFloat setHeight) {
+    Carrier *c = [Carrier new];
+    c.carrierWindow = [UIView new]; c.carrierWindow.bounds = display;
+    c.carrierWindow.screen = [UIScreen new]; c.carrierWindow.screen.coordinateSpace = [Space new];
+    c.carrierWindow.screen.coordinateSpace.bounds = display;
+    c.carrierRootController = [Controller new]; c.carrierRootController.view = [UIView new];
+    c.carrierWindow.rootViewController = c.carrierRootController;
+    UIView *viewport = [UIView new];
+    viewport.bounds = CGRectMake(0, 0, display.size.width, setHeight);
+    viewport.center = CGPointMake(CGRectGetMidX(display), CGRectGetMaxY(display) - setHeight * 0.5);
+    viewport.transform = CGAffineTransformIdentity;
+    c.carrierViewportView = viewport; c.currentScale = 1.0;
+    [c applyPersistedCarrierGeometryToViewport:viewport];
+    return c;
+}
+static CGFloat Bottom(Carrier *c) {
+    return c.carrierViewportView.center.y + c.carrierViewportView.bounds.size.height * c.currentScale * 0.5;
+}
+static void Expect(BOOL condition, const char *message) {
+    if (!condition) { printf("FAIL keyboard carrier bottom anchor: %s\n", message); exit(1); }
+}
+static BOOL Near(double a, double b) { return fabs(a - b) < .01; }
+
+int main(void) { @autoreleasepool {
+    store = [NSMutableDictionary dictionary];
+    display = CGRectMake(0, 0, 393, 852);
+
+    // Never moved: the keyboard stays where the system put it and nothing is stored.
+    Carrier *untouched = Mount(318.33);
+    Expect(Near(Bottom(untouched), 852) && untouched.currentScale == 1.0 && store.count == 0,
+           "a keyboard that was never moved must stay at the bottom of the display");
+
+    // 1.0.4-012 stored the centre of the carrier, set with a 278.33 pt keyboard.
+    [store addEntriesFromDictionary:@{
+        @"KeyboardCarrierGeometry.Global.Valid": @1, @"KeyboardCarrierGeometry.Global.Scale": @0.9,
+        @"KeyboardCarrierGeometry.Global.CenterXRatio": @0.5, @"KeyboardCarrierGeometry.Global.CenterYRatio": @(600.0 / 852.0)}];
+    Carrier *plain = Mount(278.33);
+    CGFloat bottom = 600.0 + 278.33 * 0.9 * 0.5;
+    Expect(Near(plain.carrierViewportView.center.y, 600) && Near(Bottom(plain), bottom), "the stored place moved on upgrade");
+
+    // The same keyboard under a 40 pt accessory band: the keys must be at the same height.
+    Carrier *banded = Mount(318.33);
+    Expect(Near(Bottom(banded), bottom), "a keyboard set with an accessory band does not sit on the same bottom edge");
+    Expect(Near(banded.carrierViewportView.center.x, 196.5) && banded.currentScale == 0.9, "side or size changed");
+
+    // The band goes away while the keyboard is up: the keys stay where they are.
+    banded.carrierGeometryUserAdjusted = YES;
+    [banded rebaseToTargetFrame:CGRectMake(0, 852 - 278.33, 393, 278.33)];
+    Expect(Near(banded.carrierViewportView.bounds.size.height, 278.33) && Near(Bottom(banded), bottom),
+           "a change of the set's height moved the bottom edge");
+    [banded rebaseToTargetFrame:CGRectMake(0, 852 - 318.33, 393, 318.33)];
+    Expect(Near(Bottom(banded), bottom), "a change of the set's height moved the bottom edge");
+
+    // Dragged with the band on: the other keyboard follows to the same bottom edge.
+    banded.carrierViewportView.center = CGPointMake(180, banded.carrierViewportView.center.y - 100);
+    [banded persistCarrierGeometry];
+    Carrier *after = Mount(278.33);
+    Expect(Near(Bottom(after), bottom - 100) && Near(after.carrierViewportView.center.x, 180),
+           "the place set with one keyboard is not the place of the other");
+
+    // Landscape keeps its own place.
+    NSUInteger portraitKeys = store.count;
+    display = CGRectMake(0, 0, 852, 393);
+    Carrier *landscape = Mount(220);
+    Expect(Near(Bottom(landscape), 393) && store.count == portraitKeys, "portrait placement leaked into landscape");
+    landscape.carrierGeometryUserAdjusted = YES;
+    landscape.carrierViewportView.center = CGPointMake(500, 200);
+    [landscape persistCarrierGeometry];
+    Expect(Near(store[@"KeyboardCarrierGeometry.Landscape.BottomYRatio"].doubleValue * 393.0, 310) &&
+           Near(store[@"KeyboardCarrierGeometry.Global.BottomYRatio"].doubleValue * 852.0, bottom - 100),
+           "portrait and landscape must each keep one place");
+    Expect(Near(Bottom(Mount(260)), 310), "landscape placement was not restored by its bottom edge");
+
+    puts("PASS keyboard carrier bottom anchor: the stored place is the bottom edge, so a keyboard under an accessory band sits where one without it does; a change of height keeps the edge; portrait and landscape each keep one place");
+} }

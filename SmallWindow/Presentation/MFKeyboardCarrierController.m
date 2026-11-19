@@ -27,6 +27,12 @@ static NSString * const MFKeyboardCarrierCenterXRatioPreference =
     @"KeyboardCarrierGeometry.Global.CenterXRatio";
 static NSString * const MFKeyboardCarrierCenterYRatioPreference =
     @"KeyboardCarrierGeometry.Global.CenterYRatio";
+// The stored height is the carrier's bottom edge. A keyboard under an
+// accessory view comes as a taller set with a clear band on top (Douyin's
+// comment field: 40 pt); placed by its centre, its keys sat lower than the
+// same keyboard without the band.
+static NSString * const MFKeyboardCarrierBottomYRatioPreference =
+    @"KeyboardCarrierGeometry.Global.BottomYRatio";
 static NSString * const MFKeyboardCarrierScalePreference =
     @"KeyboardCarrierGeometry.Global.Scale";
 static NSString * const MFKeyboardCarrierWindowAccessibilityIdentifier =
@@ -491,6 +497,7 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
 @property (nonatomic, assign) BOOL systemTopDragRegistered;
 
 - (void)applyPersistedCarrierGeometryToViewport:(UIView *)viewportView;
+- (CGFloat)carrierBottomYRatioForViewport:(UIView *)viewportView;
 - (void)persistCarrierGeometry;
 - (void)applyCarrierTopDragState:(UIGestureRecognizerState)state
                      translation:(CGPoint)translation
@@ -1025,9 +1032,16 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
                 [self viewportTransformForScale:self.currentScale];
         } else {
             CGRect viewportBounds = viewportView.bounds;
+            // The keyboard is anchored at its bottom edge: a set that grows
+            // or shrinks (an accessory band, another layout) does so upwards.
+            CGPoint physicalCenter = MFSmallWindowPhysicalPointForView(
+                window.rootViewController.view, preservedCenter);
+            physicalCenter.y += (CGRectGetHeight(viewportBounds) -
+                geometry.targetFrame.size.height) * self.currentScale * 0.5;
             viewportBounds.size = geometry.targetFrame.size;
             viewportView.bounds = viewportBounds;
-            viewportView.center = preservedCenter;
+            viewportView.center = MFSmallWindowViewPointForPhysicalPoint(
+                window.rootViewController.view, physicalCenter);
             viewportView.transform =
                 [self viewportTransformForScale:self.currentScale];
             viewportView.center = [self clampedCarrierViewportCenter];
@@ -1076,9 +1090,30 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
         MFKeyboardCarrierGeometryKey(MFKeyboardCarrierCenterXRatioPreference,window.screen.coordinateSpace.bounds), 0.5), 0.0, 1.0);
     CGFloat yRatio = MFKeyboardCarrierClamp(MFSmallWindowPreferenceCGFloat(
         MFKeyboardCarrierGeometryKey(MFKeyboardCarrierCenterYRatioPreference,window.screen.coordinateSpace.bounds), 0.5), 0.0, 1.0);
+    CGFloat centerY = CGRectGetMinY(bounds)+CGRectGetHeight(bounds)*yRatio;
+    NSString *bottomKey = MFKeyboardCarrierGeometryKey(MFKeyboardCarrierBottomYRatioPreference,bounds);
+    CGFloat bottomRatio = MFSmallWindowPreferenceCGFloat(bottomKey, -1.0);
+    BOOL bottomStored = bottomRatio >= 0.0 && bottomRatio <= 1.0;
+    if (bottomStored) {
+        centerY = CGRectGetMinY(bounds)+CGRectGetHeight(bounds)*bottomRatio-
+            CGRectGetHeight(viewportView.bounds)*self.currentScale*0.5;
+    }
     viewportView.center = MFSmallWindowViewPointForPhysicalPoint(window.rootViewController.view,CGPointMake(
-        CGRectGetMinX(bounds)+CGRectGetWidth(bounds)*xRatio,CGRectGetMinY(bounds)+CGRectGetHeight(bounds)*yRatio));
+        CGRectGetMinX(bounds)+CGRectGetWidth(bounds)*xRatio,centerY));
     viewportView.center = [self clampedCarrierViewportCenter];
+    if (!bottomStored) {
+        // A place stored before the bottom edge was: the first keyboard shown
+        // defines the edge every other one follows.
+        MFSetSmallWindowPreferenceCGFloat(bottomKey, [self carrierBottomYRatioForViewport:viewportView]);
+    }
+}
+
+- (CGFloat)carrierBottomYRatioForViewport:(UIView *)viewportView {
+    MFKeyboardCarrierWindow *window = self.carrierWindow;
+    CGRect bounds = window.screen.coordinateSpace.bounds;
+    CGPoint physicalCenter=MFSmallWindowPhysicalPointForView(window.rootViewController.view,viewportView.center);
+    CGFloat bottom = physicalCenter.y+CGRectGetHeight(viewportView.bounds)*self.currentScale*0.5;
+    return MFKeyboardCarrierClamp((bottom-CGRectGetMinY(bounds))/CGRectGetHeight(bounds), 0.0, 1.0);
 }
 
 - (void)persistCarrierGeometry {
@@ -1099,6 +1134,9 @@ static BOOL MFKeyboardCarrierSuperviewUsesHostConstraints(UIView *superview,
     MFSetSmallWindowPreferenceCGFloat(
         MFKeyboardCarrierGeometryKey(MFKeyboardCarrierCenterYRatioPreference,window.screen.coordinateSpace.bounds),
         MFKeyboardCarrierClamp(yRatio, 0.0, 1.0));
+    MFSetSmallWindowPreferenceCGFloat(
+        MFKeyboardCarrierGeometryKey(MFKeyboardCarrierBottomYRatioPreference,window.screen.coordinateSpace.bounds),
+        [self carrierBottomYRatioForViewport:viewportView]);
     MFSetSmallWindowPreferenceCGFloat(
         MFKeyboardCarrierGeometryKey(MFKeyboardCarrierScalePreference,window.screen.coordinateSpace.bounds),
         MFKeyboardCarrierClamp(self.currentScale,
