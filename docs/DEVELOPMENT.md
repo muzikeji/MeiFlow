@@ -1,6 +1,6 @@
 # MeiFlow 开发计划
 
-更新：2026-11-19，基线 `1.0.4-013`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 2026-10-15、2026-10-16、2026-10-19 与 [2026-10-21 审查](AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md) 的发现（下表“来源”里的 D / R / B / F 编号沿用 2026-10-21 审查，与此前各轮连续；2026-10-19 审查原文 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md`）。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
+更新：2026-11-20，基线 `1.0.4-014`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 2026-10-15、2026-10-16、2026-10-19 与 [2026-10-21 审查](AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md) 的发现（下表“来源”里的 D / R / B / F 编号沿用 2026-10-21 审查，与此前各轮连续；2026-10-19 审查原文 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md`）。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 弹幕修复（2026-11-19，1.0.4-010）
 
@@ -35,7 +35,7 @@
 - 外置键盘在抖音里比别的 App 低一截（源码 + 两张截图）：位置一直是按竖屏 / 横屏各存一组、与 App 无关，但存的是载体中心；抖音评论框的输入集合比普通键盘高 40 pt（顶部透明带），同一个中心下键盘本体低约 18 pt。改为按下沿保存与恢复，高度变化时下沿不动；旧的中心位置在第一次显示键盘时换算成下沿。
 - 验证：新增 `MFSmallWindowFormPositionTests`、`MFKeyboardCarrierBottomAnchorTests`，改写 `MFKeyboardInputSetCornerTests` 的断言；最终工作树运行 `MF_SKIP_DEVICE_TESTS=1 sh tests/run.sh`，macOS 离线套件退出 0（5 分 31 秒），显式跳过 3 个设备测试；隔离目录完成 arm64e Final 构建（只有既有的 5 条 ld 警告）。三项均未上机。
 
-## 会话 Dock 与列表的对应、头像更新（2026-11-20，`1.0.4-013` 之后，未出包）
+## 会话 Dock 与列表的对应、头像更新（2026-11-20，1.0.4-014）
 
 - 设备核对（临时只读探针，只取计数与类型，已卸载）：抖音列表 152 行 = 148 个真实会话 + 4 行非会话入口，Dock 收录规则与这 148 个一致；QQ 列表 81 行全部显示，改动前 Dock 只收录单聊 / 群聊 68 行（见 BUSINESS-CONTRACTS §5）。
 - 抖音有会话不在 Dock：抖音缓存里 15 个群聊有 4 个没有头像（合成头像没有地址，只能从可见的列表单元格读取），而 SpringBoard 把没有头像的成员整个不显示。改为这类成员显示占位头像（灰底 + 名称首字），占住自己的槽位。三平台共用。
@@ -86,9 +86,9 @@
 | P2（已做，1.0.4-002） | 审查 D22 第一步 / F9（零行为变化）：`Runtime/MFInterprocessBridgeCore.m` 的 `MFInterprocessKeyboardServerIdentifier` 改名 `MFBridgeServerIdentifier`（它是整个端口的会话标识，弹幕拉取回包的 `serverIdentifier` 也用它；8 处，两个夹具随改）；`MFSmallWindowService.m` 删重复的 `Runtime/MFContentLayout.h` import；`tools/audit_coupling.py` 按去重文件对计数（Service → Runtime 16 → 15，合计 292 → 291）。D4 / D22 的按消息族拆静态状态未做 | 2026-10-21 审查 | Theos 构建通过；完整 `tests/run.sh` 见 BASELINE；`audit_coupling.py` 输出与其文档字符串一致 |
 | P2（部分已做，1.0.4-007 / 1.0.4-008 / 1.0.4-009） | 测试改造：96 个“先切源码文本再编译”的测试改为链接真实编译单元；94 个文本检查只留“禁止回退”护栏（测试名与 reason 的候选号已去，1.0.4-005，审查 D11）。2026-10-26 第四批：Transport 的 4 个客户端测试与键盘帧桥测试改为 `#import` 真实单元、只换 CoreFoundation 端口原语（`tests/fixtures/MFPlatformTransportHarness.h`，测试进程以 QQ 客户进程的身份运行），`tools/audit_tests.py` 的切片 100 → 95；剩下的切片里 72 个切的单元要 UIKit / substrate / Preferences 头文件、9 个只切 Service / 适配器的 `.inc` 文本、11 个真实链接外加 Service 文本、2 个是 `Tweak.xm` 接线守卫被启发式计入——要么给 Service 开 UIKit 外的测试缝，要么上模拟器。2026-10-27 第五批：Transport 模块的文本守卫按条判定——13 个守卫里钉实现文本的 52 条改为 `MFPlatformClientContractTests`（15 个场景）与 `MFQuickReplyTransportBoundaryTests` 新增的两组服务端场景，禁止回退与常量的钉子保留；其他模块的文本守卫未动（同样逐条读，一次一个模块，桥核心下一个）。2026-10-27 第六批：先列出每个守卫钉在已被真实测试链接的单元上的条数（57 个守卫有），再按 §10 的顺序取模块——桥核心（新 `MFBridgeCoreContractTests`：弹幕点按 / 键盘收起 / 前台状态三个场景，4 个守卫删 15 条）、通知查找（`MFNotificationConversationLookupTests` 加精确平台比较、严格 getter、QQ / 微信信封与歧义信封五个场景，新 `MFPrivateABIObjectGetterTests`，7 个守卫删 21 条）、对象图 walker（新 `MFNotificationObjectGraphWalkerTests`，4 条）、工厂重置（悬浮球图片归属场景，2 条）、OpenRoutePolicy / StartupRoleGeometry（已有编译测试覆盖，17 条）、Dock 投影策略（已有编译测试覆盖，2 条）——共 61 条实现文本钉子删除，禁止回退、常量与日志 token 的钉子保留；SessionRegistry 没有守卫钉它，弹幕合成只有设置页的范围核对读它。脚本约定（同日，起因是横屏复位请求的守卫自 2026-10-22 起因未定义变量静默未跑）：macOS 的 bash 3.2 在设了 EXIT trap 时把 `set -u` 的展开错误报成退出码 0，脚本只用自己定义的根路径变量，逐个脚本跑一遍时同时扫 stderr。下一个模块按钉子数：ABI 能力解析器（20 条，`MFABICapabilityResolverTests.m` 在）、QQ / 微信通知服务身份与 protobuf（≈15 条）、横幅收起（14 条）、Scene 方向观察者的详细证据门（21 条）、Service 守卫钉的四个 `.c` 策略与 Scene handoff 控制器 / 任务生命周期桥 | 审查 §10 阶段 4 | `tools/audit_tests.py` 的 `slices` 逐包下降；`run.sh` 覆盖全部保留脚本 |
 | P2（已修，1.0.4-011） | Router `detachWorker:` 在 Router 先释放时的引用环（A06）：延后解绑改为只有同一个 Worker 重新注册才保留 | 2026-09-23 ARCH353 审查 A06（`git show 517eced^:docs/AUDIT-2026-09-23-ARCH353.md`） | `MFSmallWindowRouterDetachLifetimeTests`：Router 仍在、同一 Worker 重新注册、被新 Worker 替换、Router 先释放 |
-| P2（已修，未出包，待真机） | 没有头像的会话不出现在 Dock（抖音 4 个群聊）。改为显示占位头像并占槽位（三平台共用） | 2026-11-20，设备计数 + 源码 | 真机：抖音 Dock 的头像数等于消息列表里的会话数；没有头像的群显示灰底首字，进过消息页后换成真实头像 |
-| P2（已修，未出包，待真机） | 抖音好友换头像后 Dock 仍显示旧头像。会话记住头像对应的图片，变了就重新加载 | 2026-11-20，用户反馈 + 源码 | 真机：更新后打开抖音小窗，换过头像的好友在 Dock 上变成新头像；日志 `avatar-updated platform=douyin source=app-native-loader` |
-| P2（已修，未出包，待真机） | QQ“我的电脑”不在 Dock。收录它并走 QQ 自己的打开入口；头像为本地绘制的图标 | 2026-11-20，用户反馈 + 设备取证 | 真机：QQ Dock 里有“我的电脑”（蓝底显示器图标），位置与消息列表一致；在聊天页或列表页点它进入“我的电脑”，返回回到列表；打开时头像是蓝圈；QQ 停在联系人等其他 Tab 时点它没有反应属预期。日志 `qq-production-route-preflight … provider=datalinemgr-mycomputer` |
+| P2（已修，1.0.4-014，待真机） | 没有头像的会话不出现在 Dock（抖音 4 个群聊）。改为显示占位头像并占槽位（三平台共用） | 2026-11-20，设备计数 + 源码 | 真机：抖音 Dock 的头像数等于消息列表里的会话数；没有头像的群显示灰底首字，进过消息页后换成真实头像 |
+| P2（已修，1.0.4-014，待真机） | 抖音好友换头像后 Dock 仍显示旧头像。会话记住头像对应的图片，变了就重新加载 | 2026-11-20，用户反馈 + 源码 | 真机：更新后打开抖音小窗，换过头像的好友在 Dock 上变成新头像；日志 `avatar-updated platform=douyin source=app-native-loader` |
+| P2（已修，1.0.4-014，待真机） | QQ“我的电脑”不在 Dock。收录它并走 QQ 自己的打开入口；头像为本地绘制的图标 | 2026-11-20，用户反馈 + 设备取证 | 真机：QQ Dock 里有“我的电脑”（蓝底显示器图标），位置与消息列表一致；在聊天页或列表页点它进入“我的电脑”，返回回到列表；打开时头像是蓝圈；QQ 停在联系人等其他 Tab 时点它没有反应属预期。日志 `qq-production-route-preflight … provider=datalinemgr-mycomputer` |
 | P3（用户决定暂不做） | QQ 消息列表里的频道（6 行）、服务号（3 行）、临时会话、游戏消息盒、关联账号共 12 行不在 Dock。已记录各自打开的页面与列表里的处理类（设备，2026-11-20），打开入口未验证 | 2026-11-20，设备取证 | 要做时逐类验证入口；候选见 PITFALLS 7.34 |
 | P3（待核实） | QQ 号或群号少于 8 位的会话，打开后可能不被识别为“当前会话”（蓝圈、Dock 点击回执）：识别打开的聊天页时要求号码至少 8 位 | 2026-11-20，源码（`MFObservedQQControllerRouteValues`） | 找一个 5–7 位号码的好友或群：点 Dock 头像后是否变蓝圈、日志是否有 `activation` 超时；属实再改 |
 | P1（已修，1.0.4-013，待真机） | 1.0.4-012 回归：输入框带附属栏时外置键盘底部被裁掉一条（抖音评论框）。改为给输入集合加不封底的遮罩，不裁剪键盘视图 | 2026-11-19，用户截图 | 真机：抖音评论框键盘四角都是圆角、底部完整；微信等不带附属栏的键盘不变；收起小窗后全屏抖音评论框的键盘与表情栏之间没有缺口 |
