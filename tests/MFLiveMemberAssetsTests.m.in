@@ -8,6 +8,7 @@
 #import "MFWeChatAvatarProvider.h"
 #import "MFWeChatNicknameProvider.h"
 #import "MFQQBlacklistLivePreview.h"
+#import "MFQQNativeSessionIdentity.h"
 #include <assert.h>
 static const NSTimeInterval MFWeChatTransientInventoryRetentionSeconds = 3.0;
 // Only native asset providers and UIKit image decoding are controlled. The
@@ -61,7 +62,7 @@ static NSUInteger const MFQuickSessionMaximumItemCount=4096;
 @property(strong) MFWeChatAvatarProviderCache *avatarCache;
 @property(strong) MFWeChatLiveDisplayItemBuilder *itemBuilder;
 @property(copy) NSString *currentVisibleInternalUsername;
-@property BOOL invalidated,qqLiveInventoryAvailable;
+@property BOOL invalidated,qqLiveInventoryAvailable,dataLineRouteReady;
 @property BOOL inventoryAvailable,lastPublishedInventoryAvailable,lastPublicationConfirmed,transientInventoryRetentionScheduled;
 @property uint64_t inventoryEpoch;
 @property(strong) NSDictionary *contactsByHandle;
@@ -86,7 +87,7 @@ MF_RUNTIME_SELF_STUB(Harness)
 }
 - (NSArray *)qq:(NSArray *)sessions {
  NSMutableArray *items=[NSMutableArray array];NSMutableDictionary *submittedSessions=[NSMutableDictionary dictionary];
- BOOL selectedRouteKeyReady=NO,c2cRouteCapabilityReady=YES,groupRouteCapabilityReady=YES;
+ BOOL selectedRouteKeyReady=NO,c2cRouteCapabilityReady=YES,groupRouteCapabilityReady=YES,dataLineRouteCapabilityReady=self.dataLineRouteReady;
  int selectedChatType=1;NSString *selectedPeerUIN=@"";
  uint32_t ordinal=0;NSUInteger activationAvailableCount=0,c2cActivationAvailableCount=0,groupActivationAvailableCount=0;
 /* QQ_LOOP */
@@ -121,6 +122,13 @@ int main(int argc,const char **argv){@autoreleasepool{
   items=[h qq:@[a,b]];assert(items.count==2 && "QQ current member without an avatar must retain notification capability");
   assert([items[1][@"avatarData"] length]==0 && [items[1][@"activationAvailable"] boolValue]);
   a.avatarIsPlaceholder=YES;items=[h qq:@[a,b]];assert(items.count==2);
+  // "My Computer" (chat type 8) is a member like the chats; it can be opened
+  // only while its own route is available. No other special type can be.
+  a.qqAvatarChatType=MFQQDataLineChatType;a.qqAvatarPeerUIN=@"u_my_computer_uid";b.qqAvatarChatType=16;
+  items=[h qq:@[a,b]];assert(items.count==2 && ![items[0][@"activationAvailable"] boolValue] && ![items[1][@"activationAvailable"] boolValue]);
+  h.dataLineRouteReady=YES;items=[h qq:@[a,b]];
+  assert([items[0][@"activationAvailable"] boolValue] && ![items[1][@"activationAvailable"] boolValue] && "My Computer opens through its own route only");
+  a.qqAvatarChatType=1;a.qqAvatarPeerUIN=@"peer";b.qqAvatarChatType=1;h.dataLineRouteReady=NO;
   h.qqLiveInventoryAvailable=NO;assert(([h qq:@[a,b]].count==0));puts("PASS QQ metadata-only current members");return 0;
  }
  if([mode isEqual:@"wechat"]){

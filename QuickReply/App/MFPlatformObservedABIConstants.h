@@ -37,6 +37,7 @@ FOUNDATION_EXPORT uint64_t const MFObservedQQProAvatarAsyncLoadOffset;
 FOUNDATION_EXPORT uint64_t const MFObservedQQProAvatarPathOffset;
 FOUNDATION_EXPORT NSString * const MFObservedQQControllerOwner;
 FOUNDATION_EXPORT NSString * const MFObservedQQDataLineController;
+FOUNDATION_EXPORT NSString * const MFObservedQQDataLineManagerClass;
 FOUNDATION_EXPORT uint64_t const MFObservedQQContextOffset;
 FOUNDATION_EXPORT NSString * const MFObservedQQContextClass;
 FOUNDATION_EXPORT NSString * const MFObservedQQGroupRemoteNotificationHandlerClass;

@@ -50,6 +50,8 @@ NSString * const MFObservedQQControllerOwner =
     @"NTAIOChat.NTAIOChatViewController";
 NSString * const MFObservedQQDataLineController =
     @"DataLineAIOChat.DataLineAIOChatViewController";
+NSString * const MFObservedQQDataLineManagerClass =
+    @"FADataLineTransferMgr";
 uint64_t const MFObservedQQContextOffset = 134031840;
 NSString * const MFObservedQQContextClass =
     @"AIOChatParameter.AIOChatContext";

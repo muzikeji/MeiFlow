@@ -26,5 +26,7 @@ FOUNDATION_EXPORT NSData * _Nullable MFQuickReplyAvatarDataFromLocalPath(
 FOUNDATION_EXPORT NSData * _Nullable MFQuickReplyPlaceholderAvatarData(
     NSString *platform
 );
+// The avatar of QQ's "My Computer": its list row carries no image.
+FOUNDATION_EXPORT NSData * _Nullable MFQQDataLineAvatarData(void);
 
 NS_ASSUME_NONNULL_END

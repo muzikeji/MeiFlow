@@ -15,8 +15,7 @@
     BOOL qqActivation =
         [self.platformIdentifier isEqualToString:@"qq"];
     BOOL pendingQQRouteKeyReady = !qqActivation ||
-        ((session.qqAvatarChatType == 1 ||
-          session.qqAvatarChatType == 2) &&
+        (MFQQDockChatTypeIsSupported(session.qqAvatarChatType) &&
          session.qqAvatarPeerUIN.length > 0);
     self.pendingActivationIdentity = [session.identity copy];
     self.pendingQQActivationPeerUIN = qqActivation ?
@@ -99,15 +98,14 @@ static NSTimeInterval const MFObservedActivationSweepInterval = 0.1;
     BOOL qqActivation =
         [self.platformIdentifier isEqualToString:@"qq"];
     BOOL pendingQQRouteKeyReady = qqActivation &&
-        (self.pendingQQActivationChatType == 1 ||
-         self.pendingQQActivationChatType == 2) &&
+        MFQQDockChatTypeIsSupported(self.pendingQQActivationChatType) &&
         self.pendingQQActivationPeerUIN.length > 0;
     NSString *settledPeerUIN = nil;
     int settledChatType = -1;
     BOOL settledQQRouteKeyReady = qqActivation && controller != nil &&
         MFObservedQQControllerRouteValues(controller, NULL,
             &settledPeerUIN, &settledChatType) &&
-        (settledChatType == 1 || settledChatType == 2) &&
+        MFQQDockChatTypeIsSupported(settledChatType) &&
         settledPeerUIN.length > 0;
     BOOL pendingQQRouteKeyMatches = pendingQQRouteKeyReady &&
         settledQQRouteKeyReady &&
@@ -340,8 +338,15 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
         }
         MFGlobalDockActivationCoordinator *globalCoordinator =
             [MFGlobalDockActivationCoordinator sharedCoordinator];
+        // QQ opens "My Computer" on the tab the user is on and never switches
+        // tabs (device trial, 2026-11-20). Preparing the route context would
+        // remember the other tab as one to return to, so from another tab
+        // the request is refused instead.
+        BOOL opensOnVisibleTab =
+            session.qqAvatarChatType == MFQQDataLineChatType;
         if (![globalCoordinator isNavigationSurfaceReady:navigation]) {
-            if (![globalCoordinator prepareNativeRouteContextForSurface:
+            if (opensOnVisibleTab ||
+                ![globalCoordinator prepareNativeRouteContextForSurface:
                     navigation]) {
                 ack(NO, @"not-ready");
                 return;
@@ -355,11 +360,14 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
         NSString *peerUIN = [session.qqAvatarPeerUIN copy];
         BOOL c2cRouteRequested = session.qqAvatarChatType == 1;
         BOOL groupRouteRequested = session.qqAvatarChatType == 2;
+        BOOL dataLineRouteRequested =
+            session.qqAvatarChatType == MFQQDataLineChatType;
         BOOL sessionRouteReady =
             session.qqDisplayInventoryRevision ==
                 self.qqAdapter.qqDisplayInventoryRevision &&
             session.qqAvatarBindingKnown &&
-            (c2cRouteRequested || groupRouteRequested) &&
+            (c2cRouteRequested || groupRouteRequested ||
+             dataLineRouteRequested) &&
             peerUIN.length > 0;
         Class routeClass = Nil;
         SEL routeSelector = NULL;
@@ -369,11 +377,14 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
                 &routeClass, &routeSelector, &routeImplementation) :
             (groupRouteRequested ?
                 MFObservedQQGroupProductionRouteContract(
-                    &routeClass, &routeSelector, &routeImplementation) : NO);
+                    &routeClass, &routeSelector, &routeImplementation) :
+                (dataLineRouteRequested &&
+                 MFObservedQQDataLineRouteContract(NULL, NULL, NULL)));
         NSString *routeProvider = c2cRouteRequested ?
             @"provider=commonutil-c2c" :
-            (groupRouteRequested ?
-                @"provider=groupremote-group" : @"provider=none");
+            (groupRouteRequested ? @"provider=groupremote-group" :
+                (dataLineRouteRequested ?
+                    @"provider=datalinemgr-mycomputer" : @"provider=none"));
         BOOL routeReady = sessionRouteReady && providerReady;
         MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=qq-production-route-preflight route=qq-native-high-level %@ chatType=%d c2cRouteRequested=%d groupRouteRequested=%d sessionRouteReady=%d providerReady=%d routeReady=%d navigationPresent=%d surfaceReady=1 bodyProvided=0 userInfoProvided=0 systemActionExecuted=0 listSelectionInvoked=0 rootResetInvoked=0 identityLogged=0",
               routeProvider, session.qqAvatarChatType,
@@ -406,10 +417,14 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
                                     completion:ack
                              navigationSurface:navigation];
         uint64_t expectedSequence = self.pendingActivationSequence;
+        BOOL routeInvoked = YES;
         @try {
             if (c2cRouteRequested) {
                 ((void (*)(Class, SEL, id, uint64_t))(void *)
                     routeImplementation)(routeClass, routeSelector, peerUIN, 0);
+            } else if (dataLineRouteRequested) {
+                // For "My Computer" the route value is its UID.
+                routeInvoked = MFObservedQQInvokeDataLineRoute(peerUIN);
             } else {
                 ((MFQQGroupHighLevelRouteIMP)(void *)routeImplementation)(
                     routeClass, routeSelector, peerUIN, 0, NO, nil, nil);
@@ -418,6 +433,9 @@ static NSUInteger const MFObservedActivationReadyMaximumRetries = 15;
                   routeProvider, session.qqAvatarChatType,
                   c2cRouteRequested, groupRouteRequested);
         } @catch (__unused NSException *exception) {
+            routeInvoked = NO;
+        }
+        if (!routeInvoked) {
             if (self.pendingActivationSequence == expectedSequence &&
                 self.pendingActivationAck != nil) {
                 [self finishPendingActivationSuccess:NO

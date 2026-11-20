@@ -32,6 +32,7 @@
 #import "MFQQInventoryRefreshPolicy.h"
 #import "MFQQRemoteNotificationRoute.h"
 #import "MFQQLiveDisplayNativeKey.h"
+#import "MFQQNativeSessionIdentity.h"
 #import "MFQQStableSessionPseudonym.h"
 #import "../Shared/MFQuickReplyLiveDisplayState.h"
 #import "../Shared/MFQuickReplyPlatform.h"
@@ -82,6 +83,8 @@ typedef struct {
 @property (nonatomic, copy, nullable) NSString *avatarSourceKey;
 @property (nonatomic, copy, nullable) NSString *avatarRefreshAttemptedKey;
 @property (nonatomic, assign) BOOL avatarRefreshPending;
+// The value a QQ chat is opened and recognized by: the account or group
+// number, and for "My Computer", which has none, its UID.
 @property (nonatomic, copy, nullable) NSString *qqAvatarPeerUIN;
 @property (nonatomic, assign) int qqAvatarChatType;
 @property (nonatomic, assign) BOOL qqAvatarBindingKnown;
@@ -726,8 +729,11 @@ static inline BOOL MFObservedQQControllerRouteValues(id controller,
     } @catch (__unused NSException *exception) {
         return NO;
     }
+    // "My Computer" has no account number: its chat carries a short constant
+    // there, its list row 0. Its UID is the value it is matched by.
+    BOOL dataLine = chatType == MFQQDataLineChatType;
     if (chatType < 0 || !MFQuickReplyIdentityComponentIsValid(peerUID, 8) ||
-        !MFQuickReplyIdentityComponentIsValid(peerUIN, 8)) {
+        !MFQuickReplyIdentityComponentIsValid(peerUIN, dataLine ? 1 : 8)) {
         return NO;
     }
     NSString *identity = [NSString stringWithFormat:@"qq|%d|%@|%@",
@@ -736,7 +742,7 @@ static inline BOOL MFObservedQQControllerRouteValues(id controller,
         *identityOut = identity;
     }
     if (peerUINOut != NULL) {
-        *peerUINOut = peerUIN;
+        *peerUINOut = dataLine ? peerUID : peerUIN;
     }
     if (chatTypeOut != NULL) {
         *chatTypeOut = chatType;

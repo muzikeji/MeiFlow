@@ -59,7 +59,9 @@
             session.connectorAnchor = self.runtime.latestQQListPart;
             session.listController = self.runtime.latestQQRecentController;
         } else {
-            identity = nil;
+            // Opened some other way than from its list row (the Dock, the
+            // device entry of the contacts tab): the chat says what it is.
+            identity = MFObservedQQIdentityFromController(controller);
         }
         self.runtime.pendingQQContact = nil;
         self.runtime.pendingAvatarData = nil;

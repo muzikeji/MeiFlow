@@ -68,6 +68,16 @@ static void MFTestGoldenPseudonym(void) {
     MFAssert(MFQQStableSessionPseudonym(
         key, 3, @"uid-12345678", 123456789012345LL) == nil,
         @"unsupported chat type must fail closed");
+    // "My Computer" (chat type 8): no account number, its row reports 0.
+    NSData *myComputer = MFQQStableSessionPseudonym(key, 8, @"uid-12345678", 0);
+    MFAssert(myComputer.length == 32 &&
+             [myComputer isEqualToData:MFQQStableSessionPseudonym(key, 8, @"uid-12345678", 0)] &&
+             ![myComputer isEqualToData:c2c] && ![myComputer isEqualToData:group],
+             @"My Computer must have a stable pseudonym of its own");
+    MFAssert(MFQQStableSessionPseudonym(key, 8, @"uid-12345678", 6000) == nil &&
+             MFQQStableSessionPseudonym(key, 16, @"uid-12345678", 0) == nil &&
+             MFQQStableSessionPseudonym(key, 1, @"uid-12345678", 0) == nil,
+             @"only My Computer may go without an account number");
 }
 
 static void MFTestCreateReloadAndPartialRotation(void) {

@@ -15,6 +15,12 @@ root=sys.argv[1]
 family=re.compile(r'@"(new[A-Z][A-Za-z:]*|alloc|allocWithZone:|copy|mutableCopy|copyWithZone:|mutableCopyWithZone:|init[A-Z][A-Za-z:]*)"')
 # Lines that only describe a selector (ABI checks, method lookups, logs, declarations, literal lists).
 descriptive=re.compile(r'SEL [A-Za-z]+ *=|HasExactMethod|Signature\(|IdentityMethod\(|InstanceMethod\(|MethodTypes\(|MFVerboseLog|NSLog\(|NSString \*[A-Za-z]+ *=|@\[|@\{|: *@"|\?: *@"|isEqual|containsString|hasPrefix|stringWithFormat|initializerName|initSelector|^\s*//|^\s*@"')
+# A class method named init… is not in ARC's init family (the family covers
+# instance methods), so it returns +0 and must NOT be transferred. Each entry
+# was measured on a device: created inside an autorelease pool, observed
+# through a weak reference, gone after the pool.
+#   QQ 9.3.86, 2026-11-20: +[FADataLineTransferMgr initWithUid:].
+measured_plus_zero={('QuickReply/App/MFPlatformQuickReplyRuntime.m','initWithUid:')}
 failures=[]
 for base in ('Runtime','SmallWindow','QuickReply','Barrage','prefs'):
     for directory,_,names in os.walk(os.path.join(root,base)):
@@ -24,6 +30,7 @@ for base in ('Runtime','SmallWindow','QuickReply','Barrage','prefs'):
             lines=open(path,encoding='utf-8',errors='replace').read().split('\n')
             for i,line in enumerate(lines):
                 if not family.search(line) or descriptive.search(line): continue
+                if (os.path.relpath(path,root),family.search(line).group(1)) in measured_plus_zero: continue
                 # The invocation statement: this line and 6 lines either side
                 # (an alloc feeds the init that takes the +1 over a few lines later).
                 window='\n'.join(lines[max(0,i-6):i+7])

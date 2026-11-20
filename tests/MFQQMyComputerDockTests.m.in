@@ -1,0 +1,221 @@
+#import <Foundation/Foundation.h>
+#import <objc/runtime.h>
+#import "MFQQLiveDisplayNativeKey.h"
+#import "MFQQNativeSessionIdentity.h"
+#include <assert.h>
+
+/* VALUES */
+
+// ---- The rows of QQ's message list -------------------------------------
+@interface Contact : NSObject
+@property (strong) id peerUid;
+@property int64_t peerUin;
+@property int32_t chatType;
+@property BOOL uinKnown, typeKnown;
+@end
+@implementation Contact @end
+static id MFQQDisplayInvokeObjectGetter(id receiver, Class cls, SEL selector, IMP implementation) {
+    (void)cls; (void)selector; (void)implementation; return ((Contact *)receiver).peerUid;
+}
+static BOOL MFQQDisplayInvokeInt64(id receiver, Class cls, SEL selector, IMP implementation, int64_t *value) {
+    (void)cls; (void)selector; (void)implementation; *value = ((Contact *)receiver).peerUin; return ((Contact *)receiver).uinKnown;
+}
+static BOOL MFQQDisplayInvokeInt32(id receiver, Class cls, SEL selector, IMP implementation, int32_t *value) {
+    (void)cls; (void)selector; (void)implementation; *value = ((Contact *)receiver).chatType; return ((Contact *)receiver).typeKnown;
+}
+static NSDictionary *Admit(NSArray *contacts) {
+    Class contactClass = Contact.class;
+    SEL peerUIDSelector = NSSelectorFromString(@"peerUid"), peerUINSelector = NSSelectorFromString(@"peerUin");
+    SEL chatTypeSelector = NSSelectorFromString(@"chatType");
+    IMP peerUIDImplementation = NULL, peerUINImplementation = NULL, chatTypeImplementation = NULL;
+/* ADMISSION */
+    (void)firstInvalidChatType; (void)firstInvalidUIDLength; (void)firstInvalidPeerKnown;
+    (void)firstInvalidTypeKnown; (void)firstInvalidPositiveUIN;
+    return @{@"rows": rows, @"special": @(specialCount), @"invalid": @(invalidCount)};
+}
+static NSUInteger serial;
+static Contact *Row(int32_t chatType, int64_t uin) {
+    Contact *row = [Contact new];
+    row.chatType = chatType; row.peerUin = uin; row.uinKnown = YES; row.typeKnown = YES;
+    row.peerUid = [NSString stringWithFormat:@"u_row_%018lu", (unsigned long)serial++];
+    return row;
+}
+
+// ---- The chat QQ shows ---------------------------------------------------
+static NSString * const MFObservedQQControllerOwner = @"FixtureChatController";
+static NSString * const MFObservedQQContextClass = @"FixtureChatContext";
+typedef struct { BOOL dynamicContractReady; IMP implementation; } MFObservedDynamicMethodEvidence;
+static MFObservedDynamicMethodEvidence MFObservedCollectDynamicMethodEvidence(
+        Class owner, SEL selector, const char *types, unsigned int count, NSString *image) {
+    (void)count; (void)image;
+    Method method = owner == Nil ? NULL : class_getInstanceMethod(owner, selector);
+    const char *actual = method == NULL ? NULL : method_getTypeEncoding(method);
+    MFObservedDynamicMethodEvidence evidence = {
+        actual != NULL && strcmp(actual, types) == 0, method == NULL ? NULL : method_getImplementation(method)};
+    return evidence;
+}
+@interface FixtureChatContext : NSObject
+@property (strong) id peerUid, peerUin;
+@property int chatType;
+@end
+@implementation FixtureChatContext @end
+@interface FixtureChatController : NSObject
+@property (strong) FixtureChatContext *context;
+- (id)getAIOChatContext;
+@end
+@implementation FixtureChatController
+- (id)getAIOChatContext { return self.context; }
+@end
+/* ROUTE_VALUES */
+static FixtureChatController *Chat(int chatType, id uid, id uin) {
+    FixtureChatController *controller = [FixtureChatController new];
+    controller.context = [FixtureChatContext new];
+    controller.context.chatType = chatType; controller.context.peerUid = uid; controller.context.peerUin = uin;
+    return controller;
+}
+
+// ---- The way QQ opens "My Computer" -------------------------------------
+static NSString *MFObservedQQDataLineManagerClass = @"FixtureDataLineManager";
+static NSMutableArray<NSString *> *managerEvents;
+@interface FixtureDataLineManager : NSObject
++ (id)initWithUid:(id)uid;
+- (id)pushDatalineAIO;
+@end
+@implementation FixtureDataLineManager
++ (id)initWithUid:(id)uid { [managerEvents addObject:[@"create:" stringByAppendingString:uid]]; return [self new]; }
+- (id)pushDatalineAIO { [managerEvents addObject:@"push"]; return self; }
+@end
+// The same names with another shape: a QQ build that changed the method.
+@interface FixtureChangedManager : NSObject
++ (id)initWithUid:(id)uid;
+- (void)pushDatalineAIO;
+@end
+@implementation FixtureChangedManager
++ (id)initWithUid:(id)uid { [managerEvents addObject:[@"create:" stringByAppendingString:uid]]; return [self new]; }
+- (void)pushDatalineAIO { [managerEvents addObject:@"push"]; }
+@end
+@interface FixtureEmptyManager : NSObject
++ (id)initWithUid:(id)uid;
+- (id)pushDatalineAIO;
+@end
+@implementation FixtureEmptyManager
++ (id)initWithUid:(id)uid { [managerEvents addObject:[@"create:" stringByAppendingString:uid]]; return nil; }
+- (id)pushDatalineAIO { [managerEvents addObject:@"push"]; return self; }
+@end
+/* ROUTE */
+
+// ---- The Dock member -----------------------------------------------------
+@interface MFPlatformQuickReplySession : NSObject
+@property (copy) NSString *qqAvatarPeerUIN, *nickname;
+@property BOOL qqAvatarProviderKnown, avatarIsPlaceholder;
+@property (copy) NSArray *notificationIdentityCandidates;
+@property (copy) NSData *avatarData;
+@end
+@implementation MFPlatformQuickReplySession @end
+static NSData *drawnAvatar; static NSUInteger drawCount;
+static NSData *MFQQDataLineAvatarData(void) { drawCount += 1; return drawnAvatar; }
+@interface Adapter : NSObject
+@end
+@implementation Adapter
+/* SESSION_VALUES */
+@end
+
+static void Expect(BOOL condition, const char *message) {
+    if (!condition) { printf("FAIL QQ My Computer in the Dock: %s\n", message); exit(1); }
+}
+
+int main(void) { @autoreleasepool {
+    NSString *uid = @"u_my_computer_fixed_uid_";
+    Expect(uid.length == 24, "fixture uid length");
+
+    // The list as calibrated on the device: 81 rows, all of them displayed.
+    NSMutableArray *list = [NSMutableArray array];
+    for (int i = 0; i < 48; i++) [list addObject:Row(2, 700000000 + i)];
+    for (int i = 0; i < 20; i++) [list addObject:Row(1, 1200000000 + i)];
+    for (int i = 0; i < 6; i++) [list addObject:Row(16, 0)];
+    for (int i = 0; i < 3; i++) [list addObject:Row(103, 2800000000LL + i)];
+    Contact *myComputer = Row(8, 0); myComputer.peerUid = uid; [list addObject:myComputer];
+    [list addObject:Row(100, 1300000000)]; [list addObject:Row(116, 1400000000)]; [list addObject:Row(131, 1500000000)];
+    NSDictionary *admitted = Admit(list);
+    NSArray *rows = admitted[@"rows"];
+    NSUInteger dataLineRows = 0;
+    for (NSDictionary *row in rows) {
+        MFQQLiveDisplayNativeKey *key = row[@"key"];
+        Expect(MFQQDockChatTypeIsSupported(key.chatType), "a row of a type the Dock does not carry was admitted");
+        if (key.chatType == MFQQDataLineChatType) {
+            dataLineRows += 1;
+            Expect([key.peerUID isEqualToString:uid] && key.peerUIN == 0 && row[@"contact"] == myComputer, "My Computer was admitted with other values");
+        }
+    }
+    Expect(rows.count == 69 && dataLineRows == 1 && [admitted[@"special"] isEqual:@12] && [admitted[@"invalid"] isEqual:@0],
+           "81 list rows must give the 68 chats plus My Computer, the other 12 special rows left out");
+
+    // A My Computer row shaped differently is left out; it does not make the list unavailable.
+    myComputer.peerUin = 6000;
+    admitted = Admit(list);
+    Expect([admitted[@"rows"] count] == 68 && [admitted[@"special"] isEqual:@13] && [admitted[@"invalid"] isEqual:@0],
+           "an unexpected My Computer row must be left out, not counted as invalid");
+    myComputer.peerUin = 0; myComputer.peerUid = @"";
+    admitted = Admit(list);
+    Expect([admitted[@"rows"] count] == 68 && [admitted[@"invalid"] isEqual:@0], "a My Computer row without a UID must be left out");
+    myComputer.peerUid = uid;
+    // The rule for chats did not change: a chat row without its number is invalid.
+    [list addObject:Row(1, 0)];
+    Expect([Admit(list)[@"invalid"] isEqual:@1], "a one-to-one row without an account number must stay invalid");
+    [list removeLastObject];
+
+    // The open chat: My Computer carries a short constant where chats carry the number.
+    NSString *peer = nil; int chatType = -1; NSString *identity = nil;
+    Expect(MFObservedQQControllerRouteValues(Chat(8, uid, @"6000"), &identity, &peer, &chatType) &&
+           chatType == MFQQDataLineChatType && [peer isEqualToString:uid] && [identity isEqualToString:@"qq|8|u_my_computer_fixed_uid_|6000"],
+           "the My Computer chat must be recognized and matched by its UID");
+    Expect(MFObservedQQControllerRouteValues(Chat(1, @"u_friend_uid_0000000000", @"1234567890"), NULL, &peer, &chatType) &&
+           chatType == 1 && [peer isEqualToString:@"1234567890"], "a one-to-one chat is matched by its account number");
+    Expect(!MFObservedQQControllerRouteValues(Chat(1, @"u_friend_uid_0000000000", @"6000"), NULL, &peer, &chatType),
+           "the rule for the number of a chat must not change");
+    Expect(!MFObservedQQControllerRouteValues(Chat(8, uid, @""), NULL, &peer, &chatType) &&
+           !MFObservedQQControllerRouteValues(Chat(8, @"short", @"6000"), NULL, &peer, &chatType) &&
+           !MFObservedQQControllerRouteValues(Chat(8, uid, nil), NULL, &peer, &chatType),
+           "a My Computer chat with unexpected values must not be recognized");
+
+    // The route: a transfer manager for the chat, which pushes it.
+    managerEvents = [NSMutableArray array];
+    Class managerClass = Nil; IMP create = NULL, push = NULL;
+    Expect(MFObservedQQDataLineRouteContract(&managerClass, &create, &push) && managerClass == FixtureDataLineManager.class &&
+           create != NULL && push != NULL, "the route contract was not admitted");
+    Expect(MFObservedQQInvokeDataLineRoute(uid) && [managerEvents isEqualToArray:@[[@"create:" stringByAppendingString:uid], @"push"]],
+           "the route must create the manager for the UID and push the chat once");
+    [managerEvents removeAllObjects];
+    Expect(!MFObservedQQInvokeDataLineRoute(@"") && managerEvents.count == 0, "no UID, no call");
+    MFObservedQQDataLineManagerClass = @"FixtureChangedManager";
+    Expect(!MFObservedQQDataLineRouteContract(&managerClass, &create, &push) && managerClass == Nil && create == NULL && push == NULL &&
+           !MFObservedQQInvokeDataLineRoute(uid) && managerEvents.count == 0, "a method of another shape must not be called");
+    MFObservedQQDataLineManagerClass = @"FixtureAbsentManager";
+    Expect(!MFObservedQQDataLineRouteContract(NULL, NULL, NULL) && !MFObservedQQInvokeDataLineRoute(uid) && managerEvents.count == 0,
+           "without the class there is no route");
+    MFObservedQQDataLineManagerClass = @"FixtureEmptyManager";
+    Expect(!MFObservedQQInvokeDataLineRoute(uid) && [managerEvents isEqualToArray:@[[@"create:" stringByAppendingString:uid]]],
+           "a manager that was not created must not be used, and the request reports failure");
+
+    // The Dock member: QQ's list data has no number, name or image for it.
+    drawnAvatar = [@"drawn-icon" dataUsingEncoding:NSUTF8StringEncoding];
+    MFPlatformQuickReplySession *session = [MFPlatformQuickReplySession new];
+    session.nickname = @""; session.avatarIsPlaceholder = YES; session.qqAvatarPeerUIN = @"0"; session.qqAvatarProviderKnown = YES;
+    session.notificationIdentityCandidates = @[uid, @"0", @"pseudonym-of-0"];
+    Adapter *adapter = [Adapter new];
+    [adapter applyQQDataLineValuesToSession:session peerUID:uid];
+    Expect([session.qqAvatarPeerUIN isEqualToString:uid] && !session.qqAvatarProviderKnown &&
+           [session.notificationIdentityCandidates isEqualToArray:@[uid]], "My Computer must be matched by its UID only");
+    Expect([session.nickname isEqualToString:@"我的电脑"] && [session.avatarData isEqualToData:drawnAvatar] && !session.avatarIsPlaceholder && drawCount == 1,
+           "My Computer must get its name and its icon");
+    session.nickname = @"My Computer";
+    [adapter applyQQDataLineValuesToSession:session peerUID:uid];
+    Expect(drawCount == 1 && [session.nickname isEqualToString:@"My Computer"], "the icon is drawn once and a name QQ supplies is kept");
+    MFPlatformQuickReplySession *undrawn = [MFPlatformQuickReplySession new];
+    undrawn.avatarIsPlaceholder = YES; drawnAvatar = nil;
+    [adapter applyQQDataLineValuesToSession:undrawn peerUID:uid];
+    Expect(undrawn.avatarIsPlaceholder && undrawn.avatarData == nil && [undrawn.qqAvatarPeerUIN isEqualToString:uid],
+           "without an icon the member stays one without an avatar");
+
+    puts("PASS QQ My Computer in the Dock: of the special list rows only My Computer is carried (81 rows -> 68 chats + 1, as on the device); it is recognized and opened by its UID through the transfer manager; other shapes fail closed");
+} }

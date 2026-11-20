@@ -164,3 +164,25 @@ NSData *MFQuickReplyPlaceholderAvatarData(NSString *platform) {
     return data.length > 0 && data.length <= MFQuickReplyAvatarByteLimit ?
         data : nil;
 }
+
+// QQ shows a white desktop on its blue for this entry; drawn here because
+// the row has neither an avatar file nor an avatar URL.
+NSData *MFQQDataLineAvatarData(void) {
+    CGSize size = CGSizeMake(96.0, 96.0);
+    UIGraphicsBeginImageContextWithOptions(size, YES, 1.0);
+    [[UIColor colorWithRed:0.07 green:0.72 blue:0.96 alpha:1.0] setFill];
+    UIRectFill((CGRect){CGPointZero, size});
+    UIImage *glyph = [[UIImage systemImageNamed:@"desktopcomputer"
+        withConfiguration:[UIImageSymbolConfiguration
+            configurationWithPointSize:42.0
+                                weight:UIImageSymbolWeightMedium]]
+        imageWithTintColor:UIColor.whiteColor];
+    [glyph drawAtPoint:CGPointMake(
+        (size.width - glyph.size.width) * 0.5,
+        (size.height - glyph.size.height) * 0.5)];
+    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    NSData *data = image == nil ? nil : UIImagePNGRepresentation(image);
+    return data.length > 0 && data.length <= MFQuickReplyAvatarByteLimit ?
+        data : nil;
+}

@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import "MFQuickReplyRuntimeStub.h"
+#import "MFQQNativeSessionIdentity.h"
 // The sliced pipeline gates per-sweep lines on verbose diagnostics; print them here.
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #include <assert.h>
@@ -60,7 +61,8 @@ static double const UIWindowLevelNormal=0;
 static NSString *const MFObservedDouyinChatController=@"UnusedDouyin";
 static BOOL MFObservedControllerContainsDescendant(id a,id b){return a==b;}
 static UIViewController *qqIdentityController;
-static BOOL MFObservedQQControllerRouteValues(id c,void *a,NSString **peer,int *type){(void)a;if(c!=qqIdentityController)return NO;*peer=@"peer";*type=1;return YES;}
+static NSString *qqRoutePeer=@"peer";static int qqRouteType=1;
+static BOOL MFObservedQQControllerRouteValues(id c,void *a,NSString **peer,int *type){(void)a;if(c!=qqIdentityController)return NO;*peer=qqRoutePeer;*type=qqRouteType;return YES;}
 static BOOL MFObservedClassMatchesExpectedBase(id o,Class c,NSUInteger limit,NSUInteger *depth){(void)o;(void)c;(void)limit;(void)depth;return NO;}
 static UIViewController *identityController;
 static __attribute__((unused)) NSString *MFObservedDouyinIdentityFromController(UIViewController *controller){ return controller==identityController ? @"douyin|target|short" : nil; }
@@ -187,6 +189,24 @@ int main(int argc,const char **argv){@autoreleasepool{
   [r activateCurrentSession:session];assert(r.finishes==1 && r.nativeCalls==1 && r.beginCalls==1);
  }
  else if([mode isEqual:@"publication"]){assert(![r selectedForSession:session] && "covered chat is not current-visible selection");}
+ else if([mode isEqual:@"my-computer"]){
+  // "My Computer" (chat type 8) has no account number: its Dock member and
+  // its open chat are matched by its UID.
+  NSString *uid=@"u_my_computer_uid";
+  qqRouteType=MFQQDataLineChatType;qqRoutePeer=uid;nav.presentedViewController=nil;
+  assert(![r selectedForSession:session] && "a one-to-one member is not the open My Computer chat");
+  session.qqAvatarChatType=MFQQDataLineChatType;session.qqAvatarPeerUIN=uid;
+  assert([r selectedForSession:session] && "the visible My Computer chat selects its Dock member");
+  [r activateCurrentSession:session];
+  assert(r.finishes==1 && r.nativeCalls==0 && r.beginCalls==1 && "My Computer already on screen is confirmed without opening it again");
+  r.pendingQQActivationPeerUIN=uid;r.pendingQQActivationChatType=MFQQDataLineChatType;r.pendingActivationAck=^(BOOL ok,NSString*why){(void)ok;(void)why;};
+  qqRouteType=1;qqRoutePeer=@"peer";[r completePendingActivationWithIdentity:nil controller:chat];
+  assert(r.finishes==1 && r.pendingActivationAck!=nil && "another chat on screen does not confirm My Computer");
+  qqRouteType=16;qqRoutePeer=uid;[r completePendingActivationWithIdentity:nil controller:chat];
+  assert(r.finishes==1 && "a chat type the Dock does not carry confirms nothing");
+  qqRouteType=MFQQDataLineChatType;[r completePendingActivationWithIdentity:nil controller:chat];
+  assert(r.finishes==2 && r.pendingActivationAck==nil && "the My Computer chat on screen confirms the request");
+ }
  else {
   r.pendingQQActivationPeerUIN=@"peer";r.pendingQQActivationChatType=1;r.pendingActivationAck=^(BOOL ok,NSString*why){(void)ok;(void)why;};
   [r completePendingActivationWithIdentity:nil controller:chat];

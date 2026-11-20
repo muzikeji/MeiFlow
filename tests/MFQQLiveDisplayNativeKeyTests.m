@@ -51,6 +51,23 @@ int main(void) {
                                     peerUID:@"peeruid-0001"
                                     peerUIN:0] == nil,
                  @"invalid QQ key parts must fail closed");
+        // "My Computer" (chat type 8) has no account number: its list row
+        // reports 0. No other special chat type becomes a member.
+        MFQQLiveDisplayNativeKey *myComputer = [[MFQQLiveDisplayNativeKey alloc]
+            initWithChatType:8 peerUID:@"u_my_computer_fixed_uid_" peerUIN:0];
+        MFAssert(myComputer != nil && myComputer.chatType == 8 && myComputer.peerUIN == 0 &&
+                 [myComputer isEqual:[[MFQQLiveDisplayNativeKey alloc]
+                     initWithChatType:8 peerUID:@"u_my_computer_fixed_uid_" peerUIN:0]],
+                 @"My Computer must be a member identified by its UID");
+        MFAssert([[MFQQLiveDisplayNativeKey alloc]
+                     initWithChatType:8 peerUID:@"" peerUIN:0] == nil &&
+                 [[MFQQLiveDisplayNativeKey alloc]
+                     initWithChatType:8 peerUID:@"u_my_computer_fixed_uid_" peerUIN:-1] == nil &&
+                 [[MFQQLiveDisplayNativeKey alloc]
+                     initWithChatType:16 peerUID:@"u_my_computer_fixed_uid_" peerUIN:0] == nil &&
+                 [[MFQQLiveDisplayNativeKey alloc]
+                     initWithChatType:103 peerUID:@"u_my_computer_fixed_uid_" peerUIN:123456789] == nil,
+                 @"other special rows and odd My Computer rows must fail closed");
         NSLog(@"MFQQLiveDisplayNativeKeyTests passed");
     }
     return 0;

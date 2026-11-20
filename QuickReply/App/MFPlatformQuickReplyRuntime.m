@@ -151,6 +151,58 @@ static BOOL MFObservedQQGroupProductionRouteContract(
     return YES;
 }
 
+// "My Computer" is opened the way QQ opens it after something was sent to it:
+// a transfer manager made for that chat pushes the chat. Calibrated on QQ
+// 9.3.86 (2026-11-20): with another chat open it returns to the list first,
+// as QQ's notification jumps do, and it pushes onto the navigation the user
+// is looking at.
+static BOOL MFObservedQQDataLineRouteContract(Class *managerClassOut,
+                                              IMP *createOut,
+                                              IMP *pushOut) {
+    Class managerClass = NSClassFromString(MFObservedQQDataLineManagerClass);
+    MFObservedDynamicMethodEvidence create =
+        MFObservedCollectDynamicMethodEvidence(
+            object_getClass(managerClass),
+            NSSelectorFromString(@"initWithUid:"), "@24@0:8@16", 3, @"QQ");
+    MFObservedDynamicMethodEvidence push =
+        MFObservedCollectDynamicMethodEvidence(
+            managerClass, NSSelectorFromString(@"pushDatalineAIO"),
+            "@16@0:8", 2, @"QQ");
+    BOOL ready = managerClass != Nil && create.dynamicContractReady &&
+        push.dynamicContractReady;
+    if (managerClassOut != NULL) {
+        *managerClassOut = ready ? managerClass : Nil;
+    }
+    if (createOut != NULL) {
+        *createOut = ready ? create.implementation : NULL;
+    }
+    if (pushOut != NULL) {
+        *pushOut = ready ? push.implementation : NULL;
+    }
+    return ready;
+}
+
+static BOOL MFObservedQQInvokeDataLineRoute(NSString *peerUID) {
+    Class managerClass = Nil;
+    IMP create = NULL;
+    IMP push = NULL;
+    if (peerUID.length == 0 ||
+        !MFObservedQQDataLineRouteContract(&managerClass, &create, &push)) {
+        return NO;
+    }
+    // A class method: despite its name it is not in ARC's init family and
+    // returns an object the caller does not own (measured on the device: gone
+    // after the autorelease pool), so nothing is transferred here.
+    id manager = ((id (*)(Class, SEL, id))(void *)create)(
+        managerClass, NSSelectorFromString(@"initWithUid:"), peerUID);
+    if (![manager isKindOfClass:managerClass]) {
+        return NO;
+    }
+    ((id (*)(id, SEL))(void *)push)(
+        manager, NSSelectorFromString(@"pushDatalineAIO"));
+    return YES;
+}
+
 static void MFObservedQQRecentListChanged(id listener,
                                           SEL selector,
                                           id first,
@@ -1050,16 +1102,17 @@ static BOOL MFObservedControllerContainsDescendant(
     BOOL selectedRouteKeyReady = selectedSurfaceVisible &&
         MFObservedQQControllerRouteValues(selectedNavigationTop, NULL,
             &selectedPeerUIN, &selectedChatType) &&
-        (selectedChatType == 1 || selectedChatType == 2) &&
+        MFQQDockChatTypeIsSupported(selectedChatType) &&
         selectedPeerUIN.length > 0;
-    selectedChatTypeSupported = selectedChatType == 1 ||
-        selectedChatType == 2;
+    selectedChatTypeSupported = MFQQDockChatTypeIsSupported(selectedChatType);
     BOOL c2cRouteCapabilityReady =
         MFObservedQQCommonUtilRouteContract(NULL, NULL, NULL);
     BOOL groupRouteCapabilityReady =
         MFObservedQQGroupProductionRouteContract(NULL, NULL, NULL);
+    BOOL dataLineRouteCapabilityReady =
+        MFObservedQQDataLineRouteContract(NULL, NULL, NULL);
     BOOL routeCapabilityReady = c2cRouteCapabilityReady ||
-        groupRouteCapabilityReady;
+        groupRouteCapabilityReady || dataLineRouteCapabilityReady;
     uint32_t ordinal = 0;
     NSUInteger activationAvailableCount = 0;
     NSUInteger c2cActivationAvailableCount = 0;
@@ -1082,9 +1135,12 @@ static BOOL MFObservedControllerContainsDescendant(
             session.qqAvatarChatType == 1;
         BOOL groupActivationAvailable = groupRouteCapabilityReady &&
             session.qqAvatarChatType == 2;
+        BOOL dataLineActivationAvailable = dataLineRouteCapabilityReady &&
+            session.qqAvatarChatType == MFQQDataLineChatType;
         BOOL activationAvailable = session.qqAvatarBindingKnown &&
             session.qqAvatarPeerUIN.length > 0 &&
-            (c2cActivationAvailable || groupActivationAvailable);
+            (c2cActivationAvailable || groupActivationAvailable ||
+             dataLineActivationAvailable);
         activationAvailableCount += activationAvailable;
         c2cActivationAvailableCount += activationAvailable &&
             c2cActivationAvailable;

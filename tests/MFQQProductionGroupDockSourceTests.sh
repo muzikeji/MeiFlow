@@ -78,8 +78,8 @@ for required in \
     groupActivationAvailable \
     'session.qqAvatarChatType == 1' \
     'session.qqAvatarChatType == 2' \
-    'selectedChatType == 1' \
-    'selectedChatType == 2' \
+    'MFQQDockChatTypeIsSupported(selectedChatType) &&' \
+    'selectedChatTypeSupported = MFQQDockChatTypeIsSupported(selectedChatType);' \
     c2cActivationAvailableCount \
     groupActivationAvailableCount \
     'activationAvailable": @(activationAvailable)'; do
@@ -88,12 +88,10 @@ for required in \
 done
 
 for required in \
-    'session.qqAvatarChatType == 1 ||' \
+    'MFQQDockChatTypeIsSupported(session.qqAvatarChatType) &&' \
     'session.qqAvatarChatType == 2' \
-    'self.pendingQQActivationChatType == 1 ||' \
-    'self.pendingQQActivationChatType == 2' \
-    'settledChatType == 1 ||' \
-    'settledChatType == 2' \
+    'MFQQDockChatTypeIsSupported(self.pendingQQActivationChatType) &&' \
+    'MFQQDockChatTypeIsSupported(settledChatType) &&' \
     c2cRouteRequested \
     groupRouteRequested \
     MFObservedQQCommonUtilRouteContract \

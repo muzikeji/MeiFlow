@@ -460,6 +460,28 @@
     return complete;
 }
 
+// "My Computer" is a fixed entry of QQ: no account number (its row reports
+// 0), no name of its own in the list data and no avatar file. Its UID is the
+// value its open chat and its route are matched by; the name and the icon are
+// supplied here.
+- (void)applyQQDataLineValuesToSession:(MFPlatformQuickReplySession *)session
+                               peerUID:(NSString *)peerUID {
+    session.qqAvatarPeerUIN = peerUID;
+    session.qqAvatarProviderKnown = NO;
+    session.notificationIdentityCandidates = @[peerUID];
+    if (session.nickname.length == 0) {
+        session.nickname = @"我的电脑";
+    }
+    if (!session.avatarIsPlaceholder && session.avatarData.length > 0) {
+        return;
+    }
+    NSData *avatarData = MFQQDataLineAvatarData();
+    if (avatarData.length > 0) {
+        session.avatarData = avatarData;
+        session.avatarIsPlaceholder = NO;
+    }
+}
+
 - (BOOL)refreshQQLiveDisplayInventoryFromController:
         (UIViewController *)controller {
     if (![controller isKindOfClass:
@@ -549,7 +571,9 @@
         BOOL typeKnown = MFQQDisplayInvokeInt32(
             contact, contactClass, chatTypeSelector, chatTypeImplementation,
             &chatType);
-        if (typeKnown && chatType != 1 && chatType != 2) {
+        // Of the rows that are neither one-to-one nor group chats only "My
+        // Computer" is carried: it is the one with a verified way to open it.
+        if (typeKnown && !MFQQDockChatTypeIsSupported(chatType)) {
             specialCount += 1;
             continue;
         }
@@ -558,6 +582,12 @@
                 initWithChatType:chatType
                            peerUID:peerUID
                            peerUIN:peerUIN] : nil;
+        if (key == nil && typeKnown && chatType == MFQQDataLineChatType) {
+            // Left out like the other special rows: one row QQ shapes
+            // differently must not make the whole list unavailable.
+            specialCount += 1;
+            continue;
+        }
         if (key == nil) {
             if (invalidCount == 0) {
                 firstInvalidChatType = chatType;
@@ -692,13 +722,18 @@
         session.qqAvatarProviderSize = 140;
         session.qqAvatarProviderShape = 0;
         session.qqAvatarProviderKnown = YES;
+        BOOL dataLine = key.chatType == MFQQDataLineChatType;
+        if (dataLine) {
+            [self applyQQDataLineValuesToSession:session peerUID:key.peerUID];
+        }
 
         NSData *avatarData = nil;
-        id localPath = MFQQDisplayInvokeObjectGetter(
+        id localPath = dataLine ? nil : MFQQDisplayInvokeObjectGetter(
             contact, contactClass, NSSelectorFromString(@"avatarPath"),
             avatarPathImplementation);
         avatarData = MFQuickReplyAvatarDataFromLocalPath(localPath);
-        if (avatarData.length == 0 && memoryImplementation != NULL) {
+        if (!dataLine && avatarData.length == 0 &&
+            memoryImplementation != NULL) {
             id image = MFQQDisplayInvokeAvatarValue(
                 avatarServiceClass,
                 NSSelectorFromString(
@@ -710,7 +745,8 @@
                 avatarData = MFQuickReplyNormalizedAvatarData(image);
             }
         }
-        if (avatarData.length == 0 && providerPathImplementation != NULL) {
+        if (!dataLine && avatarData.length == 0 &&
+            providerPathImplementation != NULL) {
             id providerPath = MFQQDisplayInvokeAvatarValue(
                 avatarServiceClass,
                 NSSelectorFromString(
