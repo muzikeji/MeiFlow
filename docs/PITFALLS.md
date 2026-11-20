@@ -517,6 +517,19 @@ pending snapshot 会调用宿主并触发布局/可见性工作。274 在这些�
 - **自动验证**：`sh tests/MFSmallWindowFormPositionTests.sh`（三个 presenter 共用一份存储，走真实的缩小 / 贴边 / 恢复 / 保存代码）。
 - **设备验证状态**：未上机。
 
+### 7.34 QQ 的打开入口各有各的导航行为：先在设备上试四种状态
+
+- **版本与范围**：QQ 9.3.86（iPhone 15 Pro，iOS 17.1.1），2026-11-20，给 Dock 收录“我的电脑”时取证。
+- **直接证据**（临时探针：被动记录 `pushViewController:`，再由触发文件调用候选入口，只记类名与布尔值，已卸载）：
+  - 列表行的点击都从 `-[NTMsgListViewDeprecated collectionView:didSelectItemAtIndexPath:]` 进入各自的 Swift ViewModel / 事件处理类：我的电脑 → `DataLineAIOChat.DataLineAIOChatViewController`；频道 → `GuildNewHomeViewController`；服务号 → `PublicAccountTempAIO.PublicAccountAIOChatViewController`（`NTMsgListOfficialAccountUniversalSessionEventDefaultHandler onSelect:dataModel:`）；游戏消息盒 → `QQGameMsgAndContactsViewController`（`+[QMsgBoxService openGameMsgBoxWithTabType:…]`）；关联账号 → `QQMulAccountsAssistantVC`（`NTMsgListSideAccountHelperSessionEventHandler`）。
+  - `[[FADataLineTransferMgr initWithUid:<我的电脑的 UID>] pushDatalineAIO]`：列表在前时压入“我的电脑”；别的聊天在前时先回到列表再压入（栈仍是“列表 > 我的电脑”）；已打开时重新压入一个；**联系人 Tab 在前时压入的是联系人 Tab 的导航栈，不切 Tab**。
+  - “我的电脑”聊天页的 `getAIOChatContext`：chatType 8，peerUid 是 24 个字符的常量（等于列表行的 peerUid），peerUin 是 4 个字符的常量；列表行的 peerUin 是 0。
+- **错误认识**：同一类“高层入口”的导航行为都一样，可以套用单聊 / 群聊那套“切到消息 Tab、记住原 Tab、回到列表时切回去”的流程。
+- **当前规则**：新入口先在设备上试列表在前、聊天在前、目标已打开、其他 Tab 在前四种状态，再决定接入方式。不切 Tab 的入口不能进入“记住原 Tab”的流程（否则用户下次回到消息 Tab 会被切走），消息 Tab 不在前台时直接拒绝。入口按“类 + 选择子 + 类型编码”准入，形状变了就不调用。
+- **未验证的候选**（其余 12 行要做时用）：`+[QMsgBoxService openGameMsgBox]`、`+[RemoteNotificationJumpManager jumpToAccountsAssistantVCWithBindUin:originType:]`、`+[GuildSubscribeJumpHelper openGuildInMessageTab:animated:]`、`+[RemoteNotificationCommonUtil jumpToAIOVC:originType:]`（服务号 / 临时会话）。
+- **自动验证**：`sh tests/MFQQMyComputerDockTests.sh`。
+- **设备验证状态**：入口本身已在设备上试过；MeiFlow 接入后的整条链路（Dock 点击 → 打开 → 蓝圈）未上机。
+
 ### RootHide 的 SSH 路径不等于 SpringBoard 的可执行路径
 
 302 的手机样本报告重置 `spawn-2`，系统原始根没有 `/usr/bin/sbreload`，越狱 SSH 则能看到该路径。必须像其他 RootHide 资源一样使用 `jbroot()` 解析，不能用 SSH 中 command -v 成功代替 SpringBoard 的可执行路径验证。303 同时让失败在当前设置页可见；路径受控检查不等于设备已实际重载。
