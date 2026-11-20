@@ -44,6 +44,10 @@ MFWeChatNicknameProviderResult *MFWeChatCopyConversationNicknameUsingImplementat
  (void)scale;if(!data.length || [data isEqual:[@"invalid" dataUsingEncoding:4]])return nil;UIImage *i=[self new];i.CGImage=(void*)1;return i;
 }
 @end
+static UIImage *placeholderImage;static NSString *placeholderNickname;
+static UIImage *MFQuickSessionDockPlaceholderAvatarImage(NSString *nickname){
+ placeholderNickname=[nickname copy];if(!placeholderImage){placeholderImage=[UIImage new];placeholderImage.CGImage=(void*)2;}return placeholderImage;
+}
 @interface MFPlatformQuickReplySession : NSObject
 @property uint64_t qqDisplayInventoryRevision;
 @property BOOL nativeOrderKnown,avatarIsPlaceholder,qqAvatarBindingKnown,unreadStateKnown,hasUnread;
@@ -136,15 +140,22 @@ int main(int argc,const char **argv){@autoreleasepool{
  MFQuickReplyLiveDisplayPublishResult *result=[state applyRevision:1 items:items pseudonymKeyID:keyID error:NULL];
  assert(result.mappings.count==1 && [state currentOpaqueHandleForClientRecordID:items[0][@"clientRecordID"]]!=nil);
  NSString *handle=result.mappings[0][@"opaqueHandle"];
- assert([h dock:result.snapshot[@"items"]].count==0);
+ // A member whose avatar is not ready yet is still a row of the App's list:
+ // it takes a Dock slot with a placeholder until the real avatar arrives.
+ NSArray *waiting=[h dock:result.snapshot[@"items"]];
+ assert(waiting.count==1 && waiting[0][@"avatarImage"]==placeholderImage && [placeholderNickname isEqual:@"B"] &&
+        [waiting[0][@"opaqueHandle"] isEqual:handle] && "a member without an avatar must be shown with a placeholder");
  NSMutableDictionary *ready=[items[0] mutableCopy];ready[@"avatarData"]=data;
  result=[state applyRevision:2 items:@[ready] pseudonymKeyID:keyID error:NULL];
- assert([result.mappings[0][@"opaqueHandle"] isEqual:handle] && [h dock:result.snapshot[@"items"]].count==1);
+ NSArray *shown=[h dock:result.snapshot[@"items"]];
+ assert([result.mappings[0][@"opaqueHandle"] isEqual:handle] && shown.count==1 && shown[0][@"avatarImage"]!=placeholderImage);
  NSMutableDictionary *hidden=[result.snapshot[@"items"][0] mutableCopy];hidden[@"avatarData"]=empty;
  hidden[@"opaqueHandle"]=NSUUID.UUID.UUIDString;NSMutableData *pseudo=[NSMutableData dataWithLength:32];((unsigned char*)pseudo.mutableBytes)[0]=9;
  hidden[@"stableSessionPseudonym"]=pseudo;hidden[@"ordinal"]=@1;
  NSArray *mixed=@[result.snapshot[@"items"][0],hidden];
- assert([h dock:mixed].count==1 && "a metadata-only item must not invalidate other visible Dock members");
+ NSArray *both=[h dock:mixed];
+ assert(both.count==2 && both[0][@"avatarImage"]!=placeholderImage && both[1][@"avatarImage"]==placeholderImage &&
+        "members with and without an avatar are both Dock members, in list order");
  NSSet *blacklist=[NSSet setWithObjects:ready[@"stableSessionPseudonym"],pseudo,nil];
  NSMutableDictionary *snapshot=[result.snapshot mutableCopy];snapshot[@"items"]=mixed;
  NSArray *preview=MFQQBlacklistLivePreviewItemsFromSnapshot(snapshot,keyID,blacklist);

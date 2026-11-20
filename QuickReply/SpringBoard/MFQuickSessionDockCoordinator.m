@@ -22,6 +22,57 @@ static NSUInteger const MFQuickSessionMaximumItemCount =
 - (void)reloadDockPreferences;
 @end
 
+// A conversation the App has no avatar for yet (Douyin: a group whose
+// composite avatar only exists in a visible list cell) is still a row of the
+// App's list. It takes its Dock slot with a neutral disc carrying the first
+// character of its name until the App publishes the real image.
+static UIImage *MFQuickSessionDockPlaceholderAvatarImage(NSString *nickname) {
+    NSString *name = [nickname isKindOfClass:NSString.class] ? nickname : @"";
+    NSString *initial = name.length == 0 ? @"" : [name substringWithRange:
+        [name rangeOfComposedCharacterSequenceAtIndex:0]];
+    static NSCache<NSString *, UIImage *> *cache;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        cache = [NSCache new];
+        cache.countLimit = 64;
+    });
+    UIImage *cached = [cache objectForKey:initial];
+    if (cached != nil) {
+        return cached;
+    }
+    CGSize size = CGSizeMake(96.0, 96.0);
+    UIGraphicsImageRendererFormat *format =
+        [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1.0;
+    format.opaque = YES;
+    UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:size format:format]
+        imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [[UIColor colorWithWhite:0.56 alpha:1.0] setFill];
+        [context fillRect:(CGRect){CGPointZero, size}];
+        if (initial.length == 0) {
+            UIImage *glyph = [[UIImage systemImageNamed:@"person.fill"
+                withConfiguration:[UIImageSymbolConfiguration
+                    configurationWithPointSize:44.0]]
+                imageWithTintColor:UIColor.whiteColor];
+            [glyph drawAtPoint:CGPointMake((size.width - glyph.size.width) * 0.5,
+                                           (size.height - glyph.size.height) * 0.5)];
+            return;
+        }
+        NSDictionary *attributes = @{
+            NSFontAttributeName: [UIFont systemFontOfSize:44.0 weight:UIFontWeightSemibold],
+            NSForegroundColorAttributeName: UIColor.whiteColor
+        };
+        CGSize textSize = [initial sizeWithAttributes:attributes];
+        [initial drawAtPoint:CGPointMake((size.width - textSize.width) * 0.5,
+                                         (size.height - textSize.height) * 0.5)
+              withAttributes:attributes];
+    }];
+    if (image != nil) {
+        [cache setObject:image forKey:initial];
+    }
+    return image;
+}
+
 static void MFQuickSessionDockReloadPreferenceTargets(
     MFQuickSessionDockPreferenceNotification notification
 ) {
@@ -352,7 +403,6 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         [NSMutableArray arrayWithCapacity:MIN(
             incomingItems.count,
             MFQuickSessionMaximumItemCount)];
-    NSUInteger metadataOnlyCount = 0;
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
     NSMutableSet<NSData *> *seenPseudonyms = [NSMutableSet set];
     for (id candidate in incomingItems) {
@@ -392,13 +442,11 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         }
         [seen addObject:handle];
         [seenPseudonyms addObject:stablePseudonym];
-        if (avatarData.length == 0) {
-            // The server retains this current member for notification routing.
-            // Only display assets decide which members occupy visible Dock slots.
-            metadataOnlyCount += 1;
-            continue;
-        }
-        UIImage *image = [UIImage imageWithData:avatarData scale:1.0];
+        // Explicitly empty bytes mean "no avatar yet", and the member is
+        // shown with a placeholder; nonempty bytes that do not decode fail.
+        UIImage *image = avatarData.length == 0 ?
+            MFQuickSessionDockPlaceholderAvatarImage(item[@"nickname"]) :
+            [UIImage imageWithData:avatarData scale:1.0];
         if (image == nil || image.CGImage == NULL) {
             continue;
         }
@@ -427,7 +475,7 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
     BOOL hasCompletedObservationSnapshot = liveDisplayChannel &&
         pseudonymKeyIDValid && incomingRevision > 0 &&
         incomingRebindComplete &&
-        accepted.count + metadataOnlyCount == incomingItems.count;
+        accepted.count == incomingItems.count;
     self.liveDisplayChannel = hasCompletedObservationSnapshot;
     if (hasCompletedObservationSnapshot) {
         self.rawItems = [accepted copy];

@@ -400,16 +400,16 @@ assert_sequence "$MF_COORDINATOR" \
     '[seen containsObject:handle]' \
     "Coordinator must reject missing, oversized or duplicate values"
 assert_sequence "$MF_COORDINATOR" \
-    'if (avatarData.length == 0) {' \
-    'metadataOnlyCount += 1;' \
-    'UIImage *image = [UIImage imageWithData:avatarData scale:1.0];' \
+    'UIImage *image = avatarData.length == 0 ?' \
+    'MFQuickSessionDockPlaceholderAvatarImage(item[@"nickname"]) :' \
+    '[UIImage imageWithData:avatarData scale:1.0];' \
     'image == nil || image.CGImage == NULL' \
-    "only explicit empty live assets bypass image decoding; nonempty corrupt images fail"
+    "only explicit empty live assets get the placeholder; nonempty corrupt images fail"
 assert_sequence "$MF_COORDINATOR" \
     'BOOL generationChanged =' \
     'self.processGeneration = generation;' \
     'BOOL hasCompletedObservationSnapshot = liveDisplayChannel &&' \
-    'accepted.count + metadataOnlyCount == incomingItems.count;' \
+    'accepted.count == incomingItems.count;' \
     "a new client generation must reach a fully decoded live snapshot"
 # Only live-v2 snapshots exist (429); a positive empty one is an
 # authoritative clear.

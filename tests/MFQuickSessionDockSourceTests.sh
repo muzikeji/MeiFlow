@@ -278,7 +278,7 @@ contains "$MF_COORDINATOR" 'incomingRebindComplete' \
     "generation rebind must require the explicit completion marker"
 contains "$MF_COORDINATOR" 'BOOL hasCompletedObservationSnapshot = liveDisplayChannel &&' \
     "only a live-v2 snapshot may become an authoritative Dock snapshot"
-contains "$MF_COORDINATOR" 'accepted.count + metadataOnlyCount == incomingItems.count;' \
+contains "$MF_COORDINATOR" 'accepted.count == incomingItems.count;' \
     "every live Dock item must pass local decoding before publication"
 contains "$MF_COORDINATOR" 'self.rawItems = @[];' \
     "non-authoritative snapshots must clear stale visuals instead of projecting Store state"
