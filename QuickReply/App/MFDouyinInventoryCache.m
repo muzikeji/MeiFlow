@@ -34,13 +34,18 @@ static NSDictionary<NSString *, id> *MFDouyinCacheNormalizedItem(id candidate) {
         ![avatar isKindOfClass:NSData.class] || [(NSData *)avatar length] > MFDouyinInventoryCacheAvatarLimit) {
         return nil;
     }
-    return @{
+    NSMutableDictionary<NSString *, id> *normalized = [@{
         @"conversationID": item[@"conversationID"], @"shortID": item[@"shortID"],
         @"conversationType": item[@"conversationType"], @"transferType": item[@"transferType"],
         @"modelType": item[@"modelType"], @"serviceType": item[@"serviceType"],
         @"transferTypeKnown": item[@"transferTypeKnown"], @"hasUnread": item[@"hasUnread"],
         @"nickname": item[@"nickname"], @"avatarData": avatar,
-    };
+    } mutableCopy];
+    // Optional: files written before the source was kept have none.
+    if (MFDouyinCacheString(item[@"avatarSourceKey"], 256, NO)) {
+        normalized[@"avatarSourceKey"] = item[@"avatarSourceKey"];
+    }
+    return [normalized copy];
 }
 
 static NSArray<NSDictionary<NSString *, id> *> *MFDouyinCacheNormalizedItems(NSArray *candidates) {

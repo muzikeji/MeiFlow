@@ -51,6 +51,24 @@ int main(void) {
         MFAssert(loaded.count == 2 && [loaded[0] isEqual:items[0]] && [loaded[1][@"avatarData"] length] == 0,
                  @"invalid and duplicate items are dropped, an empty avatar is kept");
 
+        // Which image the avatar is: kept when valid, so a changed avatar is
+        // noticed after a restart; anything else is dropped, the item stays.
+        NSMutableDictionary *sourced = [MFItem(@"7300000000000000004") mutableCopy];
+        sourced[@"avatarSourceKey"] = @"first.jpeg";
+        NSMutableDictionary *emptySource = [MFItem(@"7300000000000000005") mutableCopy];
+        emptySource[@"avatarSourceKey"] = @"";
+        NSMutableDictionary *longSource = [MFItem(@"7300000000000000006") mutableCopy];
+        longSource[@"avatarSourceKey"] = [@"" stringByPaddingToLength:257 withString:@"a" startingAtIndex:0];
+        NSMutableDictionary *numberSource = [MFItem(@"7300000000000000007") mutableCopy];
+        numberSource[@"avatarSourceKey"] = @7;
+        MFAssert(MFDouyinInventoryCacheSave(directory, keyID, @[sourced, emptySource, longSource, numberSource], NULL),
+                 @"a list with avatar sources is saved");
+        loaded = MFDouyinInventoryCacheLoad(directory, keyID);
+        MFAssert(loaded.count == 4 && [loaded[0] isEqual:sourced] &&
+                 loaded[1][@"avatarSourceKey"] == nil && loaded[2][@"avatarSourceKey"] == nil &&
+                 loaded[3][@"avatarSourceKey"] == nil && [loaded[3][@"avatarData"] length] > 0,
+                 @"a valid avatar source is kept; an invalid one is dropped without losing the item");
+
         // Bounded size; a wider file mode is not trusted.
         NSMutableArray *many = [NSMutableArray array];
         for (NSUInteger index = 0; index < 600; index += 1) {

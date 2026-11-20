@@ -45,6 +45,7 @@ static MFPlatformQuickReplyClientNotificationIdentityHandler MFHandler;
 @property uint64_t conversationType, douyinTransferType;
 @property int64_t douyinModelType, douyinServiceType;
 @property BOOL nativeOrderKnown, unreadStateKnown, hasUnread, unreadPublicationDirty, avatarIsPlaceholder;
+@property (copy) NSString *avatarSourceKey;
 @property BOOL douyinRouteEligibilityVerified, douyinTransferTypeKnown;
 @end
 @implementation MFPlatformQuickReplySession @end

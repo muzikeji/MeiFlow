@@ -39,6 +39,9 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
         if (session == nil) {
             break;
         }
+        if (avatarData.length > 0) {
+            session.avatarSourceKey = item[@"avatarSourceKey"];
+        }
         BOOL routeKnown = [item[@"transferTypeKnown"] boolValue];
         session.nativeOrder = MFDouyinCachedOrderBase + restored;
         session.nativeOrderKnown = YES;
@@ -110,6 +113,7 @@ static NSUInteger const MFDouyinCachedOrderBase = 1000000;
             @"hasUnread": session.unreadStateKnown && session.hasUnread ? @YES : @NO,
             @"nickname": session.nickname ?: @"",
             @"avatarData": session.avatarIsPlaceholder ? [NSData data] : (session.avatarData ?: [NSData data]),
+            @"avatarSourceKey": session.avatarIsPlaceholder ? @"" : (session.avatarSourceKey ?: @""),
         }];
     }
     NSString *keyID = [keyMaterial.keyID copy];

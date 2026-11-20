@@ -77,6 +77,11 @@ typedef struct {
 @property (nonatomic, copy) NSArray<NSString *> *avatarURLStrings;
 @property (nonatomic, assign) NSUInteger avatarURLAttempt;
 @property (nonatomic, assign) BOOL avatarURLsExhausted;
+// Which image the shown avatar is (see MFQuickReplyAvatarSourceKey); a real
+// avatar is loaded again when the App names another one for the session.
+@property (nonatomic, copy, nullable) NSString *avatarSourceKey;
+@property (nonatomic, copy, nullable) NSString *avatarRefreshAttemptedKey;
+@property (nonatomic, assign) BOOL avatarRefreshPending;
 @property (nonatomic, copy, nullable) NSString *qqAvatarPeerUIN;
 @property (nonatomic, assign) int qqAvatarChatType;
 @property (nonatomic, assign) BOOL qqAvatarBindingKnown;

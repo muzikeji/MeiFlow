@@ -11,7 +11,9 @@ NS_ASSUME_NONNULL_BEGIN
 // the pseudonym key ID, so a factory reset (new key) or another key ignores it.
 // Item keys: conversationID, shortID (strings); conversationType, transferType,
 // modelType, serviceType (numbers); transferTypeKnown, hasUnread (booleans);
-// nickname (string); avatarData (data, may be empty). Array order = Dock order.
+// nickname (string); avatarData (data, may be empty); optionally
+// avatarSourceKey (string: which image the avatar is, so a changed avatar is
+// noticed after a restart). Array order = Dock order.
 
 FOUNDATION_EXPORT NSUInteger const MFDouyinInventoryCacheMaximumItems;
 

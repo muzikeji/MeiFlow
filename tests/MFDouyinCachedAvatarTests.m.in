@@ -6,7 +6,9 @@
 @property(copy) NSData *data;
 @end
 @implementation UIImage @end
-@interface UIImageView : NSObject @end
+@interface UIView : NSObject @end
+@implementation UIView @end
+@interface UIImageView : UIView @end
 @implementation UIImageView @end
 typedef void (^MFObservedAvatarCaptureHandler)(UIImage *);
 typedef NS_ENUM(NSUInteger, MFPlatformQuickReplyHookAssociationKind) {
@@ -28,12 +30,17 @@ static NSData *MFQuickReplyNormalizedAvatarData(UIImage *image) {return image.da
 @property(copy) NSString *identity,*opaqueHandle;
 @property(copy) NSArray *avatarURLStrings;
 @property(copy) NSData *avatarData;
-@property BOOL avatarIsPlaceholder,avatarURLsExhausted;
+@property BOOL avatarIsPlaceholder,avatarURLsExhausted,avatarRefreshPending;
+@property(copy) NSString *avatarSourceKey,*avatarRefreshAttemptedKey;
 @property BOOL douyinExactCellAvatarRequired,qqAvatarProviderKnown;
 @property(strong) id listController,listIndexPath;
 @property NSUInteger avatarURLAttempt;
 @end
 @implementation MFPlatformQuickReplySession @end
+static NSUInteger const MFObservedMaximumAvatarURLCandidates=4;
+static NSString *MFQuickReplyHTTPSURLString(id value) {
+    return [value isKindOfClass:NSString.class] && [(NSString *)value hasPrefix:@"https://"] ? value : nil;
+}
 @interface Probe : NSObject
 @property(copy) NSString *platformIdentifier;
 @property(strong) NSMutableDictionary *sessionsByIdentity,*avatarTasks,*nativeAvatarCaptureViews;
@@ -46,6 +53,7 @@ static NSData *MFQuickReplyNormalizedAvatarData(UIImage *image) {return image.da
 @implementation Probe
 - (void)drainAvatarLoadQueue {self.drains++;}
 - (void)scheduleAvatarRepublish {self.republishes++;}
+/* SCHEDULE */
 /* ENQUEUE */
 - (MFObservedAvatarCaptureHandler)handlerFor:(MFPlatformQuickReplySession *)session view:(UIImageView *)captureView {
     __weak typeof(self) weakSelf=self;
@@ -70,6 +78,48 @@ int main(int argc,const char **argv) {@autoreleasepool {
     p.sessionsByIdentity=[NSMutableDictionary new];p.avatarTasks=[NSMutableDictionary new];p.nativeAvatarCaptureViews=[NSMutableDictionary new];
     p.activeQQAvatarIdentities=[NSMutableSet new];p.queuedAvatarIdentities=[NSMutableSet new];p.avatarLoadQueue=[NSMutableArray new];
     MFPlatformQuickReplySession *a=Session();p.sessionsByIdentity[a.identity]=a;
+    if ([@[@"changed-avatar",@"same-avatar",@"restored-without-source",@"refresh-failed"] containsObject:mode]) {
+        // A session that shows a real avatar, as after a successful load of
+        // .../avatars/first.jpeg; the App's list then names its avatar again.
+        NSData *shown=[@"first-real" dataUsingEncoding:NSUTF8StringEncoding];
+        a.avatarURLStrings=@[@"https://cdn-a.example.invalid/100x100/avatars/first.jpeg?x-expires=1"];
+        a.avatarData=shown;a.avatarIsPlaceholder=NO;
+        a.avatarSourceKey=[mode isEqual:@"restored-without-source"]?nil:@"first.jpeg";
+        BOOL changes=![mode isEqual:@"same-avatar"];
+        // Another CDN host, size and signature of the same file is the same avatar.
+        NSArray *named=[mode isEqual:@"same-avatar"] ?
+            @[@"https://cdn-b.example.invalid/300x300/avatars/first.jpeg?x-expires=2"] :
+            ([mode isEqual:@"restored-without-source"] ?
+                @[@"https://cdn-a.example.invalid/100x100/avatars/first.jpeg?x-expires=3"] :
+                @[@"https://cdn-a.example.invalid/100x100/avatars/second.jpeg?x-expires=3"]);
+        [p scheduleAvatarLoadForSession:a URLStrings:named];
+        assert(a.avatarRefreshPending==changes && p.avatarLoadQueue.count==(changes?1:0));
+        assert([a.avatarData isEqualToData:shown] && !a.avatarIsPlaceholder && "the shown avatar stays until the new one is loaded");
+        if (!changes) {printf("MFDouyinCachedAvatarTests: %s passed\n",argv[1]);return 0;}
+        assert([a.avatarURLStrings isEqualToArray:named] && a.avatarURLAttempt==0);
+        [p.avatarLoadQueue removeAllObjects];[p.queuedAvatarIdentities removeAllObjects];
+        UIImageView *view=[UIImageView new];p.nativeAvatarCaptureViews[a.identity]=view;p.activeAvatarLoadCount=1;
+        if ([mode isEqual:@"refresh-failed"]) {
+            // The load of the new image fails: the old avatar stays and this image is not tried again.
+            [p.nativeAvatarCaptureViews removeAllObjects];p.activeAvatarLoadCount=0;
+            MFQuickReplyAvatarLoadFailed(a);
+            assert(!a.avatarRefreshPending && [a.avatarData isEqualToData:shown] && !a.avatarIsPlaceholder);
+            [p scheduleAvatarLoadForSession:a URLStrings:named];
+            assert(!a.avatarRefreshPending && p.avatarLoadQueue.count==0 && "a failed refresh is not repeated for the same image");
+            [p scheduleAvatarLoadForSession:a URLStrings:@[@"https://cdn-a.example.invalid/100x100/avatars/third.jpeg"]];
+            assert(a.avatarRefreshPending && p.avatarLoadQueue.count==1 && "the next avatar is tried again");
+            printf("MFDouyinCachedAvatarTests: %s passed\n",argv[1]);return 0;
+        }
+        MFObservedAvatarCaptureHandler handler=[p handlerFor:a view:view];
+        UIImage *image=[UIImage new];image.data=[@"second-real" dataUsingEncoding:NSUTF8StringEncoding];
+        handler(image);[[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+        NSString *expectedKey=[mode isEqual:@"restored-without-source"]?@"first.jpeg":@"second.jpeg";
+        assert([a.avatarData isEqualToData:image.data] && !a.avatarRefreshPending && !a.avatarIsPlaceholder &&
+               [a.avatarSourceKey isEqualToString:expectedKey] && p.republishes==1 && "the new avatar replaces the old one and is published");
+        [p scheduleAvatarLoadForSession:a URLStrings:named];
+        assert(!a.avatarRefreshPending && p.avatarLoadQueue.count==0 && "an avatar that is up to date is not loaded again");
+        printf("MFDouyinCachedAvatarTests: %s passed\n",argv[1]);return 0;
+    }
     if ([@[@"cached-url",@"cached-no-url",@"no-url-no-cell",@"duplicate",@"queued-active"] containsObject:mode]) {
         if ([mode isEqual:@"cached-no-url"]) {a.avatarURLStrings=@[];a.douyinExactCellAvatarRequired=YES;a.listController=[NSObject new];a.listIndexPath=@1;}
         if ([mode isEqual:@"no-url-no-cell"]) a.avatarURLStrings=@[];

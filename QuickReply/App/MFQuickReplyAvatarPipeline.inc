@@ -69,9 +69,36 @@
     return session;
 }
 
+// The image a list of avatar URLs names: the file name of the first one. Host,
+// size directory and query differ between CDN mirrors and requests for the
+// same picture; the file name changes when the contact changes the avatar.
+static NSString *MFQuickReplyAvatarSourceKey(NSArray<NSString *> *URLStrings) {
+    NSString *first = [URLStrings.firstObject isKindOfClass:NSString.class] ?
+        URLStrings.firstObject : nil;
+    NSString *name = first.length == 0 ? nil :
+        [NSURLComponents componentsWithString:first].path.lastPathComponent;
+    return name.length > 0 && name.length <= 256 ? name : @"";
+}
+
+// A session takes a loaded image while it shows the placeholder, or while a
+// real avatar is being replaced by a newer one (the old one stays on screen).
+static BOOL MFQuickReplySessionAwaitsAvatar(MFPlatformQuickReplySession *session) {
+    return session.avatarIsPlaceholder || session.avatarRefreshPending;
+}
+
+static void MFQuickReplyAvatarLoadFailed(MFPlatformQuickReplySession *session) {
+    session.avatarURLsExhausted = YES;
+    if (session.avatarRefreshPending) {
+        // Keep the avatar that is shown; do not try this image again.
+        session.avatarRefreshPending = NO;
+        session.avatarRefreshAttemptedKey =
+            MFQuickReplyAvatarSourceKey(session.avatarURLStrings);
+    }
+}
+
 - (void)scheduleAvatarLoadForSession:(MFPlatformQuickReplySession *)session
                           URLStrings:(NSArray<NSString *> *)URLStrings {
-    if (session == nil || !session.avatarIsPlaceholder ||
+    if (session == nil ||
         self.sessionsByIdentity[session.identity] != session) {
         return;
     }
@@ -92,6 +119,18 @@
         return;
     }
     NSArray<NSString *> *URLs = [validated copy];
+    if (!session.avatarIsPlaceholder) {
+        // A real avatar is shown. The App names another image now (the
+        // contact changed the avatar), or the shown one was restored without
+        // its source (a cache file written before the source was kept).
+        NSString *sourceKey = MFQuickReplyAvatarSourceKey(URLs);
+        if (sourceKey.length == 0 ||
+            [sourceKey isEqualToString:session.avatarSourceKey] ||
+            [sourceKey isEqualToString:session.avatarRefreshAttemptedKey]) {
+            return;
+        }
+        session.avatarRefreshPending = YES;
+    }
     BOOL sameCandidates = [session.avatarURLStrings isEqualToArray:URLs];
     if (sameCandidates &&
         (self.avatarTasks[session.identity] != nil ||
@@ -143,7 +182,7 @@
     BOOL douyinExactCell = douyin &&
         session.douyinExactCellAvatarRequired &&
         session.listController != nil && session.listIndexPath != nil;
-    if (session == nil || !session.avatarIsPlaceholder ||
+    if (session == nil || !MFQuickReplySessionAwaitsAvatar(session) ||
         session.avatarURLsExhausted ||
         (qq && !session.qqAvatarProviderKnown) ||
         (douyin && !douyinNativeURL && !douyinExactCell) ||
@@ -193,7 +232,7 @@
 
 - (void)startAvatarLoadForSession:(MFPlatformQuickReplySession *)session
                            attempt:(NSUInteger)attempt {
-    if (session == nil || !session.avatarIsPlaceholder ||
+    if (session == nil || !MFQuickReplySessionAwaitsAvatar(session) ||
         self.sessionsByIdentity[session.identity] != session) {
         return;
     }
@@ -275,7 +314,7 @@
                     [strongSelf drainAvatarLoadQueue];
                     return;
                 }
-                if (!current.avatarIsPlaceholder) {
+                if (!MFQuickReplySessionAwaitsAvatar(current)) {
                     [strongSelf drainAvatarLoadQueue];
                     return;
                 }
@@ -291,6 +330,9 @@
                 if (resolvedFailureReason == nil) {
                     current.avatarData = normalized;
                     current.avatarIsPlaceholder = NO;
+                    current.avatarRefreshPending = NO;
+                    current.avatarSourceKey =
+                        MFQuickReplyAvatarSourceKey(candidateSnapshot);
                     current.avatarURLsExhausted = NO;
                     MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-updated platform=%@ sessionCount=%lu source=remote attempt=%lu candidateCount=%lu identityLogged=0 URLLogged=0 avatarBytesLogged=0",
                           strongSelf.platformIdentifier,
@@ -313,9 +355,8 @@
                 if (hasFallback) {
                     current.avatarURLAttempt = nextAttempt;
                     [strongSelf enqueueAvatarLoadForSession:current];
-                } else {
-                    current.avatarURLsExhausted =
-                        ![resolvedFailureReason isEqualToString:@"cancelled"];
+                } else if (![resolvedFailureReason isEqualToString:@"cancelled"]) {
+                    MFQuickReplyAvatarLoadFailed(current);
                 }
                 [strongSelf drainAvatarLoadQueue];
             });
@@ -400,7 +441,7 @@
 - (void)startDouyinNativeAvatarLoadForSession:
             (MFPlatformQuickReplySession *)session
                                          attempt:(NSUInteger)attempt {
-    if (session == nil || !session.avatarIsPlaceholder ||
+    if (session == nil || !MFQuickReplySessionAwaitsAvatar(session) ||
         self.sessionsByIdentity[session.identity] != session ||
         attempt >= session.avatarURLStrings.count ||
         self.nativeAvatarCaptureViews[session.identity] != nil) {
@@ -437,7 +478,7 @@
         }
     }
     if (!ready || URLs.count == 0) {
-        session.avatarURLsExhausted = YES;
+        MFQuickReplyAvatarLoadFailed(session);
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-load-failed platform=douyin reason=native-loader-unavailable attempt=%lu candidateCount=%lu fallback=0 identityLogged=0 URLLogged=0 avatarBytesLogged=0",
               (unsigned long)(attempt + 1),
               (unsigned long)session.avatarURLStrings.count);
@@ -451,7 +492,7 @@
     UIImageView *captureView = [[captureClass alloc]
         initWithFrame:CGRectMake(0.0, 0.0, 96.0, 96.0)];
     if (captureView == nil) {
-        session.avatarURLsExhausted = YES;
+        MFQuickReplyAvatarLoadFailed(session);
         [self drainAvatarLoadQueue];
         return;
     }
@@ -487,12 +528,15 @@
             if (current != session || current.avatarURLAttempt != attempt ||
                 ![current.avatarURLStrings
                     isEqualToArray:candidateSnapshot] ||
-                !current.avatarIsPlaceholder) {
+                !MFQuickReplySessionAwaitsAvatar(current)) {
                 [strongSelf drainAvatarLoadQueue];
                 return;
             }
             current.avatarData = normalized;
             current.avatarIsPlaceholder = NO;
+            current.avatarRefreshPending = NO;
+            current.avatarSourceKey =
+                MFQuickReplyAvatarSourceKey(candidateSnapshot);
             current.avatarURLsExhausted = NO;
             MFVerboseLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-updated platform=douyin sessionCount=%lu source=app-native-loader candidateCount=%lu identityLogged=0 URLLogged=0 avatarBytesLogged=0",
                   (unsigned long)strongSelf.sessionsByIdentity.count,
@@ -519,7 +563,7 @@
         if (self.activeAvatarLoadCount > 0) {
             self.activeAvatarLoadCount -= 1;
         }
-        session.avatarURLsExhausted = YES;
+        MFQuickReplyAvatarLoadFailed(session);
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-load-failed platform=douyin reason=native-loader-exception attempt=%lu candidateCount=%lu fallback=0 identityLogged=0 URLLogged=0 avatarBytesLogged=0",
               (unsigned long)(attempt + 1),
               (unsigned long)candidateSnapshot.count);
@@ -549,8 +593,8 @@
             strongSelf.sessionsByIdentity[identity];
         if (current == session && current.avatarURLAttempt == attempt &&
             [current.avatarURLStrings isEqualToArray:candidateSnapshot] &&
-            current.avatarIsPlaceholder) {
-            current.avatarURLsExhausted = YES;
+            MFQuickReplySessionAwaitsAvatar(current)) {
+            MFQuickReplyAvatarLoadFailed(current);
         }
         NSLog(@"[MeiFlow] platform-quick-reply-adapter event=avatar-load-failed platform=douyin reason=native-loader-timeout attempt=%lu candidateCount=%lu fallback=0 identityLogged=0 URLLogged=0 avatarBytesLogged=0",
               (unsigned long)(attempt + 1),
