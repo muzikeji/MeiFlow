@@ -215,7 +215,7 @@ cc -fobjc-arc -fblocks -g -O1 -framework Foundation -I . race.m -o plain && for 
 
 TSan 报告里的两把锁：`M0` 创建于 `MFBridgeAttemptPendingForegroundStateDelivery`（前台状态对象），`M1` 创建于 `+publishForegroundStateDictionary:`（类对象）；竞争的写入点是 `setClientPendingForegroundPayload:` 等五个 setter。
 
-## 12. 后记：修复状态（2026-11-25，工作树，未提交、未改版本号）
+## 12. 后记：修复状态（2026-11-25，随 1.0.4-015 发布，`7658e2d`）
 
 | 项 | 状态 |
 | --- | --- |
@@ -232,6 +232,6 @@ TSan 报告里的两把锁：`M0` 创建于 `MFBridgeAttemptPendingForegroundSta
 | D25 | 已做：关闭、角色、Launcher 意图、打开四个队列都是值类型；`Router.inc` 的文件名未改 |
 | M35 | 已做：分组 = 目录，`tests/MFMakefileGroupDirectorySourceTests.sh` |
 
-验证：完整 `sh tests/run.sh` 在最终工作树上退出 0（本机 + USB 连接的 iPhone 15 Pro 17.1.1，781 条 PASS，含 3 个设备测试与新增的 `MFBridgeCoreLockFamilyTests`、`MFVerboseLoggingSharedUnitTests`、`MFMakefileGroupDirectorySourceTests`、`MFQuickReplyDockDemandTests`）；`sh build.sh FINALPACKAGE=1` 通过（5 条既有 ld 警告），构建出的主 dylib 只导出一个 `MFVerboseLoggingEnabled`、相机 dylib 不导出；测试包（版本号仍是 `1.0.4-014`，身份头 dirty）装到该机，SpringBoard 重载后 `production-report` 为 `status=stable`（15:10:32 生成）。逐项功能验收（开窗、悬浮键盘、Dock、弹幕点按、下拉进会话）没有做。
+验证：完整 `sh tests/run.sh` 在最终工作树上退出 0（本机 + USB 连接的 iPhone 15 Pro 17.1.1，781 条 PASS，含 3 个设备测试与新增的 `MFBridgeCoreLockFamilyTests`、`MFVerboseLoggingSharedUnitTests`、`MFMakefileGroupDirectorySourceTests`、`MFQuickReplyDockDemandTests`）；`sh build.sh FINALPACKAGE=1` 通过（5 条既有 ld 警告），构建出的主 dylib 只导出一个 `MFVerboseLoggingEnabled`、相机 dylib 不导出；测试包（版本号仍是 `1.0.4-014`，身份头 dirty）装到该机，SpringBoard 重载后 `production-report` 为 `status=stable`（15:10:32 生成）。用户随后在该机上用这份代码的测试包确认各项功能正常（未附日志对时）；1.0.4-015 的 deb 本身没有装机。
 
 真机发现（不是本轮改动引入，已列入 DEVELOPMENT 待办）：设备上 11 月有 9 份微信 `0x8badf00d` 报告，7 份是同一签名——冷启动约 12 秒后因 `scene-create` 用尽 5–7 秒 CPU 配额被 FrontBoard 结束（进程可见性 Background），其中 5 份早于本轮改动，11-25 的两份栈上没有 MeiFlow 的帧。它与 B39 有关联的可能：启动期 MeiFlow 在微信主线程上的清单枚举与发布会计入这份配额，取数行 `attempt-cost` 正好量这一段。

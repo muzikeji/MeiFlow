@@ -1,6 +1,6 @@
 # Barrage
 
-更新：2026-11-25（基线 `1.0.4-014`；本目录的代码自 `1.0.4-011` 起未变）。把微信、QQ、抖音、抖音极速版的通知，以弹幕形式绘制在当前全屏横屏 App 的窗口上。
+更新：2026-11-25（基线 `1.0.4-015`）。把微信、QQ、抖音、抖音极速版的通知，以弹幕形式绘制在当前全屏横屏 App 的窗口上。
 
 ```text
 SpringBoard  BBServer publishBulletin（Tweak.xm hook）
@@ -36,7 +36,7 @@ App          MFForegroundBarrageClient 拉取 → 检查前台活跃 + SpringBoa
 
 点按弹幕：App 端 `MFBarrageController` 命中滚动文字 → `MFBarrageEventBridge requestOpenForEventIdentifier:sectionIdentifier:`（IPC 消息 8，只带事件 id / 来源 / 自身 bundle）→ SpringBoard 校验弹幕资格 → `MFBarrageSpringBoardPipeline` 从保留表（64 条、120 秒，到期定时释放）取回通知 → `Tweak.xm` 接到 `MFNotificationSmallWindowController openBarrageBulletin:…`，打开轻量小窗并定位会话。显示一条通知原文的弹幕（直发或单条补发）和发送者汇总定位该会话；App 级计数行只打开 App。
 
-设置键与规则见 [BUSINESS-CONTRACTS §7](../docs/BUSINESS-CONTRACTS.md)。最大字数只在 SpringBoard 合成时截断一次，配置随事件下发；App 端的二次截断已于 2026-10-21 按审查 R17 删去。点按开窗受 `BarrageTapOpenEnabled` 控制（默认开）：关闭时 App 端覆盖层不命中任何触摸，SpringBoard 也忽略在途请求。2026-11-25 审查的两处偏差已在工作树修复（待出包）：下发给 App 的 `BarrageTapOpenEnabled` 现在是“点按开关开且小窗开”，小窗关闭时文字不再拦截点按（B40）；前台 App 没有弹幕资格时事件不进缓冲、不发 Darwin 通知（`+[MFBarrageEventBridge setAudienceProvider:]`，合并与合成照常，B41）。
+设置键与规则见 [BUSINESS-CONTRACTS §7](../docs/BUSINESS-CONTRACTS.md)。最大字数只在 SpringBoard 合成时截断一次，配置随事件下发；App 端的二次截断已于 2026-10-21 按审查 R17 删去。点按开窗受 `BarrageTapOpenEnabled` 控制（默认开）：关闭时 App 端覆盖层不命中任何触摸，SpringBoard 也忽略在途请求。2026-11-25 审查的两处偏差已在 1.0.4-015 修复：下发给 App 的 `BarrageTapOpenEnabled` 现在是“点按开关开且小窗开”，小窗关闭时文字不再拦截点按（B40）；前台 App 没有弹幕资格时事件不进缓冲、不发 Darwin 通知（`+[MFBarrageEventBridge setAudienceProvider:]`，合并与合成照常，B41）。
 
 ```sh
 sh tests/MFBarrageComposerTests.sh
