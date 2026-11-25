@@ -165,24 +165,20 @@ NSData *MFQuickReplyPlaceholderAvatarData(NSString *platform) {
         data : nil;
 }
 
-// QQ shows a white desktop on its blue for this entry; drawn here because
-// the row has neither an avatar file nor an avatar URL.
+// QQ's own avatar for this entry. The row has neither an avatar file nor an
+// avatar URL: QQ shows an image from its bundle, and the Dock shows that same
+// image. When QQ no longer ships it the member keeps the placeholder; the
+// icon is never imitated with a drawing.
+static NSString * const MFQQDataLineAvatarResourcePath =
+    @"resource/Default/friendlist/conversation_PC_avatar@2x.png";
+
 NSData *MFQQDataLineAvatarData(void) {
-    CGSize size = CGSizeMake(96.0, 96.0);
-    UIGraphicsBeginImageContextWithOptions(size, YES, 1.0);
-    [[UIColor colorWithRed:0.07 green:0.72 blue:0.96 alpha:1.0] setFill];
-    UIRectFill((CGRect){CGPointZero, size});
-    UIImage *glyph = [[UIImage systemImageNamed:@"desktopcomputer"
-        withConfiguration:[UIImageSymbolConfiguration
-            configurationWithPointSize:42.0
-                                weight:UIImageSymbolWeightMedium]]
-        imageWithTintColor:UIColor.whiteColor];
-    [glyph drawAtPoint:CGPointMake(
-        (size.width - glyph.size.width) * 0.5,
-        (size.height - glyph.size.height) * 0.5)];
-    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    NSData *data = image == nil ? nil : UIImagePNGRepresentation(image);
-    return data.length > 0 && data.length <= MFQuickReplyAvatarByteLimit ?
-        data : nil;
+    NSString *path = [NSBundle.mainBundle.bundlePath
+        stringByAppendingPathComponent:MFQQDataLineAvatarResourcePath];
+    NSData *data = [NSData dataWithContentsOfFile:path options:0 error:NULL];
+    if (data.length == 0 || data.length > MFQuickReplyAvatarByteLimit) {
+        return nil;
+    }
+    UIImage *image = [UIImage imageWithData:data];
+    return image.CGImage != NULL ? data : nil;
 }

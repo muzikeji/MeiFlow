@@ -402,11 +402,11 @@ assert_sequence "$MF_COORDINATOR" \
     '[seen containsObject:handle]' \
     "Coordinator must reject missing, oversized or duplicate values"
 assert_sequence "$MF_COORDINATOR" \
-    'UIImage *image = avatarData.length == 0 ?' \
-    'MFQuickSessionDockPlaceholderAvatarImage(item[@"nickname"]) :' \
-    '[UIImage imageWithData:avatarData scale:1.0];' \
+    'if (avatarData.length == 0) {' \
+    'MFQuickSessionDockPlaceholderAvatarImage(item[@"nickname"]);' \
+    'image = [UIImage imageWithData:avatarData scale:1.0];' \
     'image == nil || image.CGImage == NULL' \
-    "only explicit empty live assets get the placeholder; nonempty corrupt images fail"
+    "only explicit empty live assets get the remembered avatar or the placeholder; nonempty corrupt images fail"
 assert_sequence "$MF_COORDINATOR" \
     'BOOL generationChanged =' \
     'self.processGeneration = generation;' \

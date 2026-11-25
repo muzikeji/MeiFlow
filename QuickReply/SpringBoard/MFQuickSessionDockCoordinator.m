@@ -24,6 +24,19 @@ static NSUInteger const MFQuickSessionMaximumItemCount =
 - (void)reloadDockPreferences;
 @end
 
+// The last real avatar each conversation was published with, by its stable
+// pseudonym. SpringBoard memory only: nothing is written, and a respring or a
+// rotated pseudonym key starts empty.
+static NSCache<NSData *, UIImage *> *MFQuickSessionDockKnownAvatars(void) {
+    static NSCache<NSData *, UIImage *> *cache;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        cache = [NSCache new];
+        cache.countLimit = 512;
+    });
+    return cache;
+}
+
 // A conversation the App has no avatar for yet (Douyin: a group whose
 // composite avatar only exists in a visible list cell) is still a row of the
 // App's list. It takes its Dock slot with a neutral disc carrying the first
@@ -464,11 +477,21 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         }
         [seen addObject:handle];
         [seenPseudonyms addObject:stablePseudonym];
-        // Explicitly empty bytes mean "no avatar yet", and the member is
-        // shown with a placeholder; nonempty bytes that do not decode fail.
-        UIImage *image = avatarData.length == 0 ?
-            MFQuickSessionDockPlaceholderAvatarImage(item[@"nickname"]) :
-            [UIImage imageWithData:avatarData scale:1.0];
+        // Explicitly empty bytes mean "no avatar yet"; nonempty bytes that
+        // do not decode fail. A member without an avatar shows the image the
+        // App last published for the same conversation (a cold start
+        // publishes the list before its avatars are loaded), and only a
+        // conversation never seen with one shows the placeholder.
+        UIImage *image = nil;
+        if (avatarData.length == 0) {
+            image = [MFQuickSessionDockKnownAvatars() objectForKey:stablePseudonym] ?:
+                MFQuickSessionDockPlaceholderAvatarImage(item[@"nickname"]);
+        } else {
+            image = [UIImage imageWithData:avatarData scale:1.0];
+            if (image != nil && image.CGImage != NULL) {
+                [MFQuickSessionDockKnownAvatars() setObject:image forKey:stablePseudonym];
+            }
+        }
         if (image == nil || image.CGImage == NULL) {
             continue;
         }

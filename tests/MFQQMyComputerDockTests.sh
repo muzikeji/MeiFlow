@@ -53,8 +53,13 @@ ordered(observation, ['MFObservedQQDataLineController]) {', '} else {', 'identit
 assert '@"FADataLineTransferMgr";' in (r / 'QuickReply/App/MFPlatformObservedABIContracts.m').read_text()
 drawing = (r / 'QuickReply/App/MFQuickReplyRuntimeValues.m').read_text()
 drawing = drawing[drawing.index('NSData *MFQQDataLineAvatarData(void) {'):]
-ordered(drawing[:drawing.index('\n}\n')], ['systemImageNamed:@"desktopcomputer"', 'UIImagePNGRepresentation(image)',
-                                             'data.length <= MFQuickReplyAvatarByteLimit'], 'the drawn icon must respect the avatar size limit')
+body = drawing[:drawing.index('\n}\n')]
+# 2026-11-25: the Dock shows QQ's own image for this row, read from QQ's
+# bundle; it is never imitated with a drawing.
+ordered(body, ['MFQQDataLineAvatarResourcePath', 'data.length > MFQuickReplyAvatarByteLimit', 'imageWithData:data'],
+        "QQ's own icon must respect the avatar size limit and decode")
+assert 'systemImageNamed' not in body and 'UIGraphics' not in body and 'UIRectFill' not in body, 'the icon must not be drawn locally'
+assert '@"resource/Default/friendlist/conversation_PC_avatar@2x.png"' in (r / 'QuickReply/App/MFQuickReplyRuntimeValues.m').read_text()
 fixture = (r / 'tests/MFQQMyComputerDockTests.m.in').read_text()
 for marker, text in (('/* VALUES */', values), ('/* ADMISSION */', admission), ('/* ROUTE_VALUES */', route_values),
                      ('/* ROUTE */', route), ('/* SESSION_VALUES */', session_values)):

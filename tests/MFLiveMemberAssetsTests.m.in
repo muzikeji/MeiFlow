@@ -45,6 +45,7 @@ MFWeChatNicknameProviderResult *MFWeChatCopyConversationNicknameUsingImplementat
  (void)scale;if(!data.length || [data isEqual:[@"invalid" dataUsingEncoding:4]])return nil;UIImage *i=[self new];i.CGImage=(void*)1;return i;
 }
 @end
+static NSCache *MFQuickSessionDockKnownAvatars(void){static NSCache *cache;if(!cache)cache=[NSCache new];return cache;}
 static UIImage *placeholderImage;static NSString *placeholderNickname;
 static UIImage *MFQuickSessionDockPlaceholderAvatarImage(NSString *nickname){
  placeholderNickname=[nickname copy];if(!placeholderImage){placeholderImage=[UIImage new];placeholderImage.CGImage=(void*)2;}return placeholderImage;
@@ -157,6 +158,14 @@ int main(int argc,const char **argv){@autoreleasepool{
  result=[state applyRevision:2 items:@[ready] pseudonymKeyID:keyID error:NULL];
  NSArray *shown=[h dock:result.snapshot[@"items"]];
  assert([result.mappings[0][@"opaqueHandle"] isEqual:handle] && shown.count==1 && shown[0][@"avatarImage"]!=placeholderImage);
+ // 2026-11-25 (device: QQ cold start showed the first-character disc for a moment): a later
+ // snapshot that carries the same conversation without avatar bytes keeps the image it was
+ // last published with; only a conversation never seen with an avatar gets the placeholder.
+ id rememberedImage=shown[0][@"avatarImage"];
+ NSMutableDictionary *coldStart=[result.snapshot[@"items"][0] mutableCopy];coldStart[@"avatarData"]=empty;coldStart[@"opaqueHandle"]=NSUUID.UUID.UUIDString;
+ NSArray *afterRestart=[h dock:@[coldStart]];
+ assert(afterRestart.count==1 && afterRestart[0][@"avatarImage"]==rememberedImage && afterRestart[0][@"avatarImage"]!=placeholderImage &&
+        "a member published without an avatar shows the avatar it had before");
  NSMutableDictionary *hidden=[result.snapshot[@"items"][0] mutableCopy];hidden[@"avatarData"]=empty;
  hidden[@"opaqueHandle"]=NSUUID.UUID.UUIDString;NSMutableData *pseudo=[NSMutableData dataWithLength:32];((unsigned char*)pseudo.mutableBytes)[0]=9;
  hidden[@"stableSessionPseudonym"]=pseudo;hidden[@"ordinal"]=@1;
