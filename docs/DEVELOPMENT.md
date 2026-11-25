@@ -1,6 +1,6 @@
 # MeiFlow 开发计划
 
-更新：2026-11-25，基线 `1.0.4-015`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 2026-10-15、2026-10-16、2026-10-19、2026-10-21 审查 与 [2026-11-25 审查](AUDIT-2026-11-25-ARCHITECTURE-REVIEW.md) 的发现（下表“来源”里的 D / R / B / F 编号：D1–D22、R1–R29、B1–B38、F1–F11 出自 2026-10-21 审查及此前各轮，D23–D26、R30–R32、B39–B42、F12–F18 出自 2026-11-25 审查；2026-10-19 审查原文 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md`）。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
+更新：2026-11-25，基线 `1.0.4-016`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 2026-10-15、2026-10-16、2026-10-19、2026-10-21 审查 与 [2026-11-25 审查](AUDIT-2026-11-25-ARCHITECTURE-REVIEW.md) 的发现（下表“来源”里的 D / R / B / F 编号：D1–D22、R1–R29、B1–B38、F1–F11 出自 2026-10-21 审查及此前各轮，D23–D26、R30–R32、B39–B42、F12–F18 出自 2026-11-25 审查；2026-10-19 审查原文 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md`）。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 架构审查（2026-11-25，只改文档，未出包）
 
@@ -8,6 +8,12 @@
 - 发现一处并发回归（F12）：1.0.4-006 的“D4 第三步”只把桥核心 40 个加锁块里的 19 个改成按族加锁，类方法里的 21 块仍锁类对象，App 侧的前台状态信箱与键盘状态失去互斥。用真实单元离线复现（TSan 21 处数据竞争；不带 sanitizer 12 轮里 8 轮段错误；回归前的代码两者皆无），未上机。待办表第一行。
 - 业务偏差 B39：会话清单在三个 App 里常驻枚举与发布，与“Dock 只在轻量小窗出现”不匹配；B40–B42 三项小偏差。结构 D23–D26、重复 R30–R32、死代码与工具 F13–F18 见审查 §6–§9，方案见其 §10。
 - 验证：三个审计工具复算；读文档的 5 个测试脚本通过（`MFSettingsLayoutTests`、`MFUserGuideSourceTests`、`MFOutsideDoubleTapCloseSourceTests`、`MFBarrageTapOpenSourceTests`、`MFMiniReplacementFeedbackSourceTests`）。没有跑完整 `tests/run.sh`（未改代码），没有构建。
+
+## Dock 头像两处（2026-11-25，1.0.4-016）
+
+- 用户截图（QQ 小窗冷启动）：固定会话的头像第一瞬间是灰底首字“你”，随后才是真头像。原因：冷启动时 App 先发布会话列表、头像稍后加载完，014 起没有头像的成员显示首字占位。改为 SpringBoard 在内存里记住每个会话（按稳定假名）上一次的真实头像，成员这次没带头像时先显示它；从未带过头像的会话与桌面重载后的第一次仍是占位（`MFQuickSessionDockKnownAvatars`，不落盘）。
+- QQ“我的电脑”的图标与列表不一致：014 用系统符号自绘。现在读 QQ 安装包自带的 `resource/Default/friendlist/conversation_PC_avatar@2x.png`（设备上取出核对，即列表里的蓝底白色显示器）；文件不存在时该成员保持占位，不再自绘。
+- 验证：完整 `sh tests/run.sh` 退出 0（781 条 PASS，含 3 个设备测试）；1.0.4-016 已装到 iPhone 15 Pro（17.1.1）。两处的视觉效果待用户在机上确认。
 
 ## 审查修复（2026-11-25，1.0.4-015）
 
@@ -18,7 +24,7 @@
 - B39 第 1 步：Dock 协调器没有宿主时把快照原样暂存，挂载时再消费；`Tweak.xm` 不再开机启动微信的协调器，`sharedCoordinator` 删除。第 0 步的取数行已加（只在详细日志下输出，不改行为）：微信 `quick-reply-session-inventory event=attempt-cost elapsedMs`（一次枚举 + 发布的主线程耗时）、SpringBoard `live-display-server event=served wireBytes items elapsedMs`（解包 + 处理一份发布的主线程耗时），微信原有的 `wechat-live-display … processingMs`。**还没有数字**：用户 2026-11-25 13:28–13:29 在微信收消息的那段时间“详细诊断日志”与“采集诊断日志”都没开，设备上没有可读的统一日志工具，那一分钟没有留下任何可用的行。取数步骤：设置里打开“详细诊断日志”与“采集诊断日志”→ 全屏用微信收约 20 条消息 → 关闭采集，再从报告里读上面三行。App 一侧的按需发布与微信未读增量仍未做：它们改的是三个 App 里的发布时序，并且新消息通常同时改变会话顺序（不只是未读位），只走未读增量省不掉整份重发，要等数字再定。
 - 结构（第二批）：D23——主 dylib 以 `MF_VERBOSE_LOGGING_SHARED_UNIT` 编译，详细日志门的缓存值与观察者只在新增的 `Runtime/MFVerboseLogging.m` 里有一份（相机 dylib、设置页与夹具仍 header-only），主 dylib 编译单元 196 → 197；D24 第一步——Transport 服务端入口由 485 行拆成 63 行的分派 + 8 个 `+serve…Request:state:` 方法（正文原样搬移），客户端 / 服务端分成两个单元没有做；D25 第一个队列——关闭队列改用值类型 `MFSmallWindowCloseRequest`，打开 / Launcher 意图 / 角色请求三处仍是字典；M35——四处跨目录的 Makefile 行搬回同名分组并新增 `MF_SMALL_WINDOW_SYSTEM_FILES`，守卫 `MFMakefileGroupDirectorySourceTests`；D26 / R32——三个收发两端各写一遍的通知名、被第二个单元引用的文件名与偏好域字面量都收进 `MFConstants.h`。
 - 旧审查 `AUDIT-2026-10-21` 已移出工作树（`git show 9c83d06:docs/AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md`）。
-- 验证：完整 `sh tests/run.sh` 在最终工作树上退出 0（本机 + USB 连接的 iPhone 15 Pro 17.1.1，781 条 PASS，含 3 个设备测试与新增的 `MFBridgeCoreLockFamilyTests`、`MFVerboseLoggingSharedUnitTests`、`MFMakefileGroupDirectorySourceTests`、`MFQuickReplyDockDemandTests`）；`sh build.sh FINALPACKAGE=1` 通过（5 条既有 ld 警告），构建出的主 dylib 只导出一个 `MFVerboseLoggingEnabled`、相机 dylib 不导出；测试包（版本号仍是 `1.0.4-014`，身份头 dirty）装到该机，SpringBoard 重载后 `production-report` 为 `status=stable`（15:10:32 生成）。用户随后在该机上用这份代码的测试包确认各项功能正常（未附日志对时）；1.0.4-015 的 deb 本身没有装机。
+- 验证：完整 `sh tests/run.sh` 在最终工作树上退出 0（本机 + USB 连接的 iPhone 15 Pro 17.1.1，781 条 PASS，含 3 个设备测试与新增的 `MFBridgeCoreLockFamilyTests`、`MFVerboseLoggingSharedUnitTests`、`MFMakefileGroupDirectorySourceTests`、`MFQuickReplyDockDemandTests`）；`sh build.sh FINALPACKAGE=1` 通过（5 条既有 ld 警告），构建出的主 dylib 只导出一个 `MFVerboseLoggingEnabled`、相机 dylib 不导出；测试包（版本号仍是 `1.0.4-014`，身份头 dirty）装到该机，SpringBoard 重载后 `production-report` 为 `status=stable`（15:10:32 生成）。用户随后在该机上用这份代码的测试包确认各项功能正常（未附日志对时）；1.0.4-015 的 deb 随后装到该机，状态报告为 stable。
 - 真机发现（不是本轮改动引入）：设备上 11 月有 9 份微信 `0x8badf00d` 报告，全部是 FrontBoard 的 Scene 看门狗在进程可见性为 Background 时杀进程。其中 7 份是同一个签名——冷启动约 12 秒后因 `scene-create` 用尽 CPU 时间配额（5–7 秒）被杀：11-02、11-11、11-12、11-15、11-20（都在本轮改动之前）与 11-25 12:21:05、13:35:11（第二份是启动 6 分钟后的一次 Scene 创建）；11-24 的两份是墙钟 30 / 36.6 秒超时。11-25 的两份里任何线程的栈上都没有 MeiFlow 的帧，主线程在微信自己的代码与 WebKit 进程池创建里。已列入待办。
 
 ## 审查修复第三批：取数之后（2026-11-25，1.0.4-015）
@@ -29,7 +35,7 @@
 - 准入队列（D25）：角色请求、Launcher 意图、打开请求也换成值类型（`MFSmallWindowRoleRequest`、`MFSmallWindowLauncherIntent`、`MFSmallWindowPendingOpenRequest`，与 `MFSmallWindowCloseRequest` 同在 `Core/MFSmallWindowRequest`）；11 个夹具随之迁移（夹具助手 `tests/fixtures/MFSmallWindowPendingOpenFixture.h`）。`MFSmallWindowService+Router.inc` 的文件名没有改。
 - 会话传输（D24 第二步）：`MFPlatformQuickReplyTransport.m` 只剩 SpringBoard 服务端（1,620 行），App 客户端在 `MFPlatformQuickReplyTransportClient.m`（836 行，类别 `Client`），两者共用 `MFPlatformQuickReplyTransportWire.h`（208 行）。正文原样搬移；按引用关系分类：40 个名字只属于客户端、50 个只属于服务端、28 个共用，两半之间没有互相调用。读传输文本的 8 个守卫改读 `tests/materialize_transport_text.sh` 拼出的三文件文本。
 - 微信看门狗（上面登记的 P1）：这次采集的四次冷启动里没有复现，也没有新的崩溃报告。取数给出了 MeiFlow 自己的份额——启动窗口内约 0.38 秒主线程，占 5–7 秒 CPU 配额的 6% 左右；11-02 与 11-11 两份报告的主线程停在另一个插件（WCRefine）的 `method_setImplementation` → 清方法缓存上。结论：MeiFlow 不是主要来源，但启动期这 0.38 秒可以再推迟（未做，需要先确认下拉 / 弹幕进会话的冷启动路径不依赖它的时机）。
-- 验证：完整 `sh tests/run.sh` 在最终工作树上退出 0（781 条 PASS，含 3 个设备测试）；`sh build.sh FINALPACKAGE=1` 通过（5 条既有 ld 警告），主 dylib 导出 `MFQuickReplyDockDemandIsActive` 与 `MFVerboseLoggingEnabled` 各一个；测试包装到 iPhone 15 Pro，SpringBoard 重载后 `production-report` 为 `status=stable`（15:10:32 生成），之后没有新的崩溃报告。用户 2026-11-25 在该机上用这份代码的测试包确认各项功能正常（未附日志对时）；随后定版本号 1.0.4-015、重新构建，015 的 deb 本身没有装机。
+- 验证：完整 `sh tests/run.sh` 在最终工作树上退出 0（781 条 PASS，含 3 个设备测试）；`sh build.sh FINALPACKAGE=1` 通过（5 条既有 ld 警告），主 dylib 导出 `MFQuickReplyDockDemandIsActive` 与 `MFVerboseLoggingEnabled` 各一个；测试包装到 iPhone 15 Pro，SpringBoard 重载后 `production-report` 为 `status=stable`（15:10:32 生成），之后没有新的崩溃报告。用户 2026-11-25 在该机上用这份代码的测试包确认各项功能正常（未附日志对时）；随后定版本号 1.0.4-015、重新构建，015 的 deb 已装到该机（状态报告 stable），并发布到 GitHub 与越狱源。
 
 ## 弹幕修复（2026-11-19，1.0.4-010）
 
