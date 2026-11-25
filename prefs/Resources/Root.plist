@@ -230,7 +230,7 @@
             <key>label</key>
             <string>头像 Dock</string>
             <key>footerText</key>
-            <string>按平台原生会话顺序显示。长按头像 3 秒固定到首位，再次长按取消；向下滑动并确认可隐藏会话，隐藏的会话在“会话黑名单”中单独或全部恢复。</string>
+            <string>按平台原生会话顺序显示。长按头像 3 秒固定到首位，再次长按取消；把头像往 Dock 外侧拖动并确认可隐藏会话，隐藏的会话在“会话黑名单”中单独或全部恢复。</string>
         </dict>
         <dict>
             <key>cell</key>

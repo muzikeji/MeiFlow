@@ -29,11 +29,13 @@ PY
 cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
  -I "$MF_ROOT/QuickReply/Shared" -I "$MF_ROOT/QuickReply/SpringBoard" -I "$MF_ROOT/QuickReply/WeChat" -I "$MF_ROOT/QuickReply/App" -I "$MF_ROOT/QuickReply/Extension" -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/test.m" \
  "$MF_ROOT/SmallWindow/Core/MFSmallWindowRequestOutcome.m" \
+ "$MF_ROOT/SmallWindow/Core/MFSmallWindowRequest.m" \
  "$MF_ROOT/QuickReply/SpringBoard/MFQuickSessionDockInteractionPolicy.m" \
  "$MF_ROOT/QuickReply/Shared/MFQuickReplyPseudonymPreferences.m" \
  "$MF_ROOT/QuickReply/Shared/MFQuickReplyPlatform.m" \
+ "$MF_ROOT/QuickReply/Shared/MFQuickReplyDockDemand.m" \
  "$MF_ROOT/QuickReply/Shared/MFQuickReplyLiveDisplayState.m" \
  "$MF_ROOT/QuickReply/Shared/MFQQBlacklistLivePreview.m" \
- "$MF_ROOT/QuickReply/Shared/MFPlatformQuickReplyTransport.m" -o "$MF_TMP/test"
+ "$MF_ROOT/QuickReply/Shared/MFPlatformQuickReplyTransport.m" "$MF_ROOT/QuickReply/Shared/MFPlatformQuickReplyTransportClient.m" -o "$MF_TMP/test"
 if [ "$#" -eq 0 ]; then set -- detach replace stale issued stale-callback detached-callback rebound-callback notification-selection notification-waiting-revision detach-during-publish replace-during-publish blacklist-during-publish hidden-during-publish alert-current alert-rebound new-selection-during-publish preferences-revoked preferences-issued preferences-unrelated owner-external-unissued owner-external-issued owner-destroyed-unissued owner-destroyed-issued; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

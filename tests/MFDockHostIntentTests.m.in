@@ -1,4 +1,6 @@
 #import <Foundation/Foundation.h>
+#import "MFQuickReplyDockDemand.h"
+#import "MFSmallWindowPendingOpenFixture.h"
 #import "MFSmallWindowRouterStateStub.h"
 #ifndef MFVerboseLog
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
@@ -77,6 +79,10 @@ enum {UIAlertControllerStyleAlert,UIAlertActionStyleCancel,UIAlertActionStyleDes
 @property(copy) void (^onPublish)(void);
 @property(copy) NSSet *blacklistedStableSessionPseudonyms;
 @property(copy) NSArray *rawItems;
+// 2026-11-25 audit B39: a snapshot that arrived without a host is consumed on attach.
+@property(copy) NSDictionary *deferredSnapshot;
+@property(assign) NSUInteger consumedDeferredSnapshots;
+- (void)consumeTransportSnapshot:(NSDictionary *)snapshot;
 - (void)attachPresenter:(id<MFQuickSessionDockHosting>)presenter;
 - (void)detachPresenterIfCurrent:(id<MFQuickSessionDockHosting>)presenter;
 - (BOOL)requestSelectionForHandle:(NSString*)handle;
@@ -85,6 +91,7 @@ enum {UIAlertControllerStyleAlert,UIAlertActionStyleCancel,UIAlertActionStyleDes
 - (void)publishPresentationAnimated:(BOOL)animated{(void)animated;if(self.onPublish)self.onPublish();}
 - (BOOL)pinHandle:(NSString*)h{(void)h;self.pinCalls++;return YES;}
 - (void)blacklistHandle:(NSString*)h{(void)h;self.blacklistCalls++;}
+- (void)consumeTransportSnapshot:(NSDictionary *)snapshot{(void)snapshot;self.deferredSnapshot=nil;self.consumedDeferredSnapshots++;if(self.onPublish)self.onPublish();}
 /* COORDINATOR_METHODS */
 @end
 @interface MFSmallWindowCoordinator:NSObject
@@ -173,6 +180,15 @@ int main(int argc,const char**argv){@autoreleasepool{
  NSMutableDictionary*publication=[auth mutableCopy];publication[@"op"]=@"publish-live-display-v2";publication[@"revision"]=@1;publication[@"pseudonymKeyID"]=NSUUID.UUID.UUIDString;publication[@"rebindComplete"]=@YES;
  publication[@"items"]=@[@{@"clientRecordID":NSUUID.UUID.UUIDString,@"stableSessionPseudonym":[NSMutableData dataWithLength:32],@"ordinal":@0,@"avatarData":[@"avatar" dataUsingEncoding:NSUTF8StringEncoding],@"nickname":@"",@"selected":@NO,@"hasUnread":@NO,@"activationAvailable":@YES}];
  NSDictionary*published=send(105,publication);assert([published[@"status"]isEqual:@"ok"]);NSString*handle=published[@"mappings"][0][@"opaqueHandle"];
+ // 2026-11-25 audit B39: the snapshot that arrived while no host was attached is consumed exactly once, on attach.
+ {Coordinator*deferredOwner=[Coordinator new];deferredOwner.bundleIdentifier=@"com.tencent.mqq";deferredOwner.deferredSnapshot=@{@"revision":@1};Host*deferredHost=[Host new];
+  [deferredOwner attachPresenter:deferredHost];assert(deferredOwner.consumedDeferredSnapshots==1 && deferredOwner.deferredSnapshot==nil && "a snapshot deferred without a Dock host is consumed when a host attaches");
+  [deferredOwner attachPresenter:deferredHost];assert(deferredOwner.consumedDeferredSnapshots==1 && "attaching the same host again consumes nothing");
+  // B39: the platform's App is told whether anybody can see its Dock.
+  assert(MFQuickReplyDockDemandIsActive(MFQuickReplyPlatformQQ) && "a Dock host attached: the App publishes on list events");
+  [deferredOwner detachPresenterIfCurrent:deferredHost];
+  assert(!MFQuickReplyDockDemandIsActive(MFQuickReplyPlatformQQ) && "the host detached: list events only mark the list stale");
+  [deferredOwner attachPresenter:deferredHost];assert(MFQuickReplyDockDemandIsActive(MFQuickReplyPlatformQQ));}
  Coordinator*c=[Coordinator new];c.bundleIdentifier=@"com.tencent.mqq";c.processGeneration=auth[@"processGeneration"];c.liveDisplayChannel=YES;c.rawItems=@[@{@"opaqueHandle":handle,@"activationAvailable":@YES}];
  Host*h=[Host new],*replacement=[Host new];[c attachPresenter:h];
 
@@ -301,7 +317,7 @@ int main(int argc,const char**argv){@autoreleasepool{
   worker.context.notificationRequestIdentifier=outcome.requestIdentifier;
   worker.context.notificationActivationTransportRequestIdentifier=oldCommand;
   worker.context.pendingNotificationConversationIdentifier=challenge;worker.context.notificationConversationActivationGeneration=3;
-  root.workersByBundle=[@{c.bundleIdentifier:worker} mutableCopy];root.pendingOpenRequests=[NSMutableArray arrayWithObject:@{@"notificationRequestIdentifier":outcome.requestIdentifier}];
+  root.workersByBundle=[@{c.bundleIdentifier:worker} mutableCopy];root.pendingOpenRequests=[NSMutableArray arrayWithObject:MFTestPendingOpen(@{@"notificationRequestIdentifier":outcome.requestIdentifier})];
   root.sessionRegistry=[Registry new];root.sessionRegistry.record=[MFSmallWindowSessionRecord new];root.sessionRegistry.record.sessionContext=worker.context;
   worker.context.coordinator=[MFSmallWindowCoordinator new];
   [worker installInteractionHandler:h];

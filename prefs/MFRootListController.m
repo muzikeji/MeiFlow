@@ -35,7 +35,7 @@ static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,C
     if (!self.isViewLoaded || self.view.window == nil || self.presentedViewController != nil) return;
     MFUserGuideModel *model = [MFUserGuideController loadedModel];
     if (model == nil) return;
-    CFStringRef domain = CFSTR("com.xcode.meiflow");
+    CFStringRef domain = CFSTR(MF_PREFERENCES_DOMAIN);
     CFPreferencesAppSynchronize(domain);
     id seen = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("UserGuideSeenVersion"), domain));
     NSInteger seenVersion = [seen isKindOfClass:NSNumber.class] ? [seen integerValue] : 0;
@@ -60,7 +60,7 @@ static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,C
 
 - (void)refreshFactoryResetResult {
     if (!self.isViewLoaded || self.view.window == nil) return;
-    CFStringRef domain = CFSTR("com.xcode.meiflow");
+    CFStringRef domain = CFSTR(MF_PREFERENCES_DOMAIN);
     CFPreferencesAppSynchronize(domain);
     id result = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("FactoryResetResult"),domain));
     if (![result isKindOfClass:NSDictionary.class]) return;
@@ -89,7 +89,7 @@ static void MFResetStatusChanged(CFNotificationCenterRef center,void *observer,C
         // preflight failure can be presented instead of being hidden by this alert.
         [self dismissViewControllerAnimated:YES completion:^{
             CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                CFSTR("com.xcode.meiflow.factory-reset.request"),NULL,NULL,true);
+                CFSTR(MF_NOTIFY_FACTORY_RESET_REQUEST),NULL,NULL,true);
         }];
     }]];
     [self presentViewController:alert animated:YES completion:nil];

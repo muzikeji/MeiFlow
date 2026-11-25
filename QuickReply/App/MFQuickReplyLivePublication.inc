@@ -21,6 +21,20 @@
         [items isEqualToArray:self.lastCompletedLiveDisplayItems]) {
         return;
     }
+    // 2026-11-25 audit B39: SpringBoard already holds a complete inventory for
+    // this connection and hosts no Dock for the platform, so nobody can see a
+    // newer one; it is held back and goes out when a Dock host attaches. The
+    // first publication of a connection and every revocation (an unavailable
+    // inventory) are never held back.
+    if (inventoryAvailable && self.liveDisplayHasCompletedPublication &&
+        self.lastCompletedLiveDisplayInventoryAvailable &&
+        !MFQuickReplyDockDemandIsActive(self.platform)) {
+        self.liveDisplayDeferredUntilDockDemand = YES;
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply event=live-display-deferred platform=%lu items=%lu cause=no-dock-host identityLogged=0 avatarBytesLogged=0",
+              (unsigned long)self.platform, (unsigned long)items.count);
+        return;
+    }
+    self.liveDisplayDeferredUntilDockDemand = NO;
     self.liveDisplayPublicationRevision += 1;
     uint64_t publicationRevision = self.liveDisplayPublicationRevision;
     NSString *generation = [self.processGeneration copy];

@@ -1,7 +1,6 @@
 #import <Foundation/Foundation.h>
 
 NS_ASSUME_NONNULL_BEGIN
-FOUNDATION_EXPORT NSString * const MFDiagnosticControlNotification;
 FOUNDATION_EXPORT NSString * const MFDiagnosticPortName;
 FOUNDATION_EXPORT NSString *MFDiagnosticRootDirectory(void);
 FOUNDATION_EXPORT NSString *MFDiagnosticInstalledPath(NSString *path);

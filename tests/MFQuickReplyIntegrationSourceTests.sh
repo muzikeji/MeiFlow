@@ -25,7 +25,9 @@ sh "$MF_TEST_DIR/materialize_local_includes.sh" \
     "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowService.m" > "$MF_SERVICE"
 MF_NOTIFICATION_CONTROLLER="$MF_PROJECT_DIR/Notification/MFNotificationSmallWindowController.m"
 MF_NOTIFICATION_LOOKUP="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+# 2026-11-25 audit D24: the transport is a wire header, a server and a client unit.
+MF_TRANSPORT="$MF_INTEGRATION_TEMP_DIR/transport-text.m"
+sh "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/materialize_transport_text.sh" > "$MF_TRANSPORT"
 MF_TWEAK="$MF_PROJECT_DIR/Tweak.xm"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
@@ -736,13 +738,34 @@ contains "$MF_PROBE" 'observerOnly=1 privateInvocation=0 contentCaptured=0' \
 
 # SpringBoard owns the server/Core. Worker integration explicitly binds the
 # supported platform Dock; Context assignment has no cross-feature lifecycle.
-assert_sequence_five "$MF_TWEAK" \
+assert_sequence "$MF_TWEAK" \
     'if (![bundleIdentifier isEqualToString:@"com.apple.springboard"])' \
     'case MFQuickReplyPlatformWeChat:' \
     '[[MFWeChatQuickReplyEntry sharedProbe] start];' \
     '[MFPlatformQuickReplyTransport startSpringBoardServerState];' \
-    '[[MFQuickSessionDockCoordinator sharedCoordinator] start];' \
-    "WeChat must start only its client while SpringBoard starts server and shared Core"
+    "WeChat must start only its client while SpringBoard starts the server state"
+# 2026-11-25 audit B39: no Dock coordinator starts with SpringBoard; each
+# platform's coordinator starts when its first Dock host attaches, and a
+# snapshot that arrives without a host is kept as received, not decoded.
+if grep -Fq 'MFQuickSessionDockCoordinator' "$MF_TWEAK"; then
+    fail "Tweak.xm must not start a Dock coordinator at SpringBoard launch"
+fi
+MF_DOCK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/SpringBoard/MFQuickSessionDockCoordinator.m"
+if grep -Fq 'sharedCoordinator' "$MF_DOCK_COORDINATOR"; then
+    fail "the WeChat-only shared Dock coordinator accessor must stay removed"
+fi
+python3 - "$MF_DOCK_COORDINATOR" <<'PY' || fail "a snapshot without a Dock host must be deferred before any avatar is decoded"
+import sys
+text = open(sys.argv[1]).read()
+start = text.index('- (void)consumeTransportSnapshot:')
+gate = text.index('if (self.presenter == nil) {', start)
+defer = text.index('self.deferredSnapshot = snapshot;', gate)
+ret = text.index('return;', defer)
+decode = text.index('[UIImage imageWithData:', start)
+assert gate < defer < ret < decode
+attach = text.index('- (void)attachPresenter:')
+assert text.index('[self consumeTransportSnapshot:deferred];', attach) < text.index('- (void)detachPresenterIfCurrent:', attach)
+PY
 assert_sequence_five "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowWorkerExecution.m" \
     '- (BOOL)replacePresenter:' \
     'MFQuickReplyPlatformFromBundleIdentifier(' \
@@ -763,6 +786,7 @@ excludes "$MF_SESSION_CONTEXT" 'MFQuickSessionDockCoordinator' \
 # missing build-system wire cannot hide a more local contract regression.
 for source in \
     QuickReply/Shared/MFPlatformQuickReplyTransport.m \
+    QuickReply/Shared/MFPlatformQuickReplyTransportClient.m \
     QuickReply/SpringBoard/MFQuickSessionDockCoordinator.m \
     QuickReply/WeChat/MFWeChatAvatarProvider.m \
     QuickReply/WeChat/MFWeChatLiveDisplayProducer.m \

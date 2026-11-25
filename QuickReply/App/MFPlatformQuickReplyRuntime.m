@@ -7,6 +7,7 @@
 #import "MFPlatformNativeAccess.h"
 
 #import "../Shared/MFPlatformQuickReplyTransport.h"
+#import "../Shared/MFQuickReplyDockDemand.h"
 #import "MFPlatformConversationABIDiagnosticProbe.h"
 #import "../Shared/MFABIContractMetadata.h"
 #import "../Shared/MFABICapabilityResolver.h"
@@ -1004,6 +1005,16 @@ static BOOL MFObservedControllerContainsDescendant(
     [MFPlatformQuickReplyTransport observeClientConnectionChangesForObserver:self
         selector:@selector(clientConnectionDidChange:)
         foregroundNotificationName:UIApplicationDidBecomeActiveNotification];
+    // 2026-11-25 audit B39: a Dock host attached in SpringBoard; the inventory
+    // that was held back while nobody could see it goes out now.
+    __weak typeof(self) weakDemandSelf = self;
+    MFQuickReplyDockDemandObserve(self.platform, ^{
+        typeof(self) demandSelf = weakDemandSelf;
+        if (demandSelf.liveDisplayDeferredUntilDockDemand &&
+            MFQuickReplyDockDemandIsActive(demandSelf.platform)) {
+            [demandSelf publishSessions];
+        }
+    });
     BOOL notificationIdentityHandlerReady =
         self.platform == MFQuickReplyPlatformQQ ?
             [self.qqAdapter installQQNotificationIdentityHandler] :

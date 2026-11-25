@@ -70,7 +70,7 @@ contains "$MF_LAUNCHER" 'self.pandaOrbButton.userInteractionEnabled = showPanda;
 # Audit D14 step 2: the admission state lives on the controller.
 contains "$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowAdmissionController.h" 'pendingLauncherIntent;' \
     "the root admission controller must own one pending Launcher intent"
-contains "$MF_SERVICE" 'root.pendingLauncherIntent = @{' \
+contains "$MF_SERVICE" 'root.pendingLauncherIntent = [[MFSmallWindowLauncherIntent alloc]' \
     "a newer Launcher selection must replace the prior pending intent"
 contains "$MF_SERVICE" 'latestWins=1 sceneMutation=0' \
     "intent diagnostics must distinguish capture from Scene mutation"

@@ -13,6 +13,8 @@ body=router[a:b]+'\n'+body
 head=r'''#import <Foundation/Foundation.h>
 #import "MFSmallWindowRouterStateStub.h"
 #import "MFSmallWindowSessionRegistry.h"
+#import "MFSmallWindowRequest.h"
+#import "MFSmallWindowPendingOpenFixture.h"
 #import "MFSmallWindowRequestOutcome.h"
 #import "MFSmallWindowWorkspaceIssuanceGate.h"
 #include <assert.h>
@@ -70,7 +72,7 @@ static __attribute__((unused)) BOOL MFSystemOverlayOccludesStablePresentations(N
 @property(strong) NSMutableDictionary *workersByBundle;
 @property(strong) NSMutableArray *closed;
 @property(strong) Launcher *launcherController;
-@property(copy) NSDictionary *pendingRoleRequest;
+@property(copy) MFSmallWindowRoleRequest *pendingRoleRequest;
 @property(strong) MFSmallWindowRequestOutcome *activeNotificationOutcome;
 @property NSUInteger moves;
 @property NSUInteger exchanges;
@@ -116,7 +118,7 @@ int main(void){@autoreleasepool{
   __block NSUInteger callbacks=0;
   old.pendingWorkspaceRestorationCancellation=^(BOOL began, NSString *reason){
    (void)reason;callbacks++;assert(began==(issued!=0));
-   assert([root.pendingRoleRequest[@"bundleIdentifier"]isEqual:@"b"] &&
+   assert([root.pendingRoleRequest.bundleIdentifier isEqual:@"b"] &&
       "replacement role must be stored before synchronous old cleanup");
   };
   [root requestRoleChangeForWorker:root.workersByBundle[@"b"] action:MFSmallWindowRoleActionRestoreMini];
@@ -159,7 +161,7 @@ int main(void){@autoreleasepool{
  [r requestRoleChangeForWorker:edge action:MFSmallWindowRoleActionRestoreMini];assert(r.closed.count==0 && edge.moves==0);
  testLocked=NO;[r drainPendingRoleRequest];assert(r.closed.count==1);retired(r,@"b");assert(edge.moves==1);
  r=fixture();a=r.workersByBundle[@"a"];[r requestRoleChangeForWorker:a action:MFSmallWindowRoleActionYieldToWorkspace];[r.sessionRegistry removeRecord:[r.sessionRegistry recordForBundleIdentifier:@"a"] error:nil];[r.workersByBundle removeObjectForKey:@"a"];retired(r,@"b");assert(a.moves==0 && "stale target may not reappear after victim retirement");
- r=fixture();r.inFlight=YES;r.pendingLauncherIntent=@{@"bundleIdentifier":@"new"};[r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"new"}];
+ r=fixture();r.inFlight=YES;r.pendingLauncherIntent=@{@"bundleIdentifier":@"new"};[r.pendingOpenRequests addObject:MFTestPendingOpen(@{@"bundleIdentifier":@"new"})];
  [r requestRoleChangeForWorker:r.workersByBundle[@"a"] action:MFSmallWindowRoleActionYieldToWorkspace];assert(r.closed.count==0&&r.pendingOpenRequests.count==0&&r.pendingLauncherIntent==nil);[r drainPendingRoleRequest];assert(r.closed.count==0);r.inFlight=NO;[r drainPendingRoleRequest];assert(([r.closed isEqual:@[@"b"]]));
  // New fullscreen intent supersedes an outside yield while old Mini retires.
  r=fixture();a=r.workersByBundle[@"a"];
@@ -222,5 +224,5 @@ Path(sys.argv[2]).write_text((head+body+main).replace('/* CONTEXT_CANCELLATION *
 PY
 cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT/SmallWindow/Core" \
  "$MF_ROOT/SmallWindow/Core/MFSmallWindowWorkspaceIssuanceGate.m" \
- "$MF_ROOT/SmallWindow/Core/MFSmallWindowSessionRegistry.m" "$MF_TMP/test.m" -o "$MF_TMP/test"
+ "$MF_ROOT/SmallWindow/Core/MFSmallWindowSessionRegistry.m" "$MF_ROOT/SmallWindow/Core/MFSmallWindowRequest.m" "$MF_TMP/test.m" -o "$MF_TMP/test"
 "$MF_TMP/test"

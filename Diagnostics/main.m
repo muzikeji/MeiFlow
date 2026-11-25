@@ -3,6 +3,7 @@
 #import "../Runtime/Diagnostics/MFDiagnosticSessionStore.h"
 #import "../Runtime/Diagnostics/MFDiagnosticLogSource.h"
 #import "../Runtime/MFCandidateIdentity.h"
+#import "../Runtime/MFConstants.h"
 #import "MFNativeLogStream.h"
 #include <notify.h>
 #include <limits.h>
@@ -99,7 +100,7 @@ static NSDictionary *MFDiagnosticSystemIdentity(void) {
     if(identifier.length) [self.store stopAt:NSDate.date sessionIdentifier:identifier reason:reason];
     if(self.source) [self.source stop];
     else [self.store finishStopAt:NSDate.date];
-    notify_post("com.xcode.meiflow.diagnostics.changed");
+    notify_post(MF_NOTIFY_DIAGNOSTICS_CHANGED);
 }
 - (void)tick {
     NSDictionary *status=[self.store status];
@@ -114,13 +115,13 @@ static NSDictionary *MFDiagnosticSystemIdentity(void) {
         [self.store recordSourceState:@{@"state":@"streaming",@"backend":@"LoggingSupport",@"level":@"info+debug",@"predicate":@"",
             @"sourcePID":@(self.source.processIdentifier),@"readyAt":@(NSDate.date.timeIntervalSince1970)}];
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-            CFSTR("com.xcode.meiflow.diagnostics.identity-request"),NULL,NULL,true);
+            CFSTR(MF_NOTIFY_DIAGNOSTICS_IDENTITY_REQUEST),NULL,NULL,true);
     }
     if(!self.announcedIdentity && elapsed>8 && !self.sourceError.length) {
         self.sourceError=@"尚未收到可解析系统事件；采集仍在等待。请查看报告中的日志源诊断，不能将启动进程等同于开始收到日志。";
         [self.store recordSourceState:@{@"state":@"waiting-for-events",@"warning":self.sourceError}];
     }
-    notify_post("com.xcode.meiflow.diagnostics.changed");
+    notify_post(MF_NOTIFY_DIAGNOSTICS_CHANGED);
 }
 - (NSDictionary *)handle:(NSDictionary *)request {
     self.lastRequestUptime=NSProcessInfo.processInfo.systemUptime;
@@ -176,7 +177,7 @@ static NSDictionary *MFDiagnosticSystemIdentity(void) {
                 [strong.store stopAt:NSDate.date sessionIdentifier:[strong.store status][@"session"] reason:@"log-source-exited-partial"];
             }
             [strong.store finishStopAt:NSDate.date]; strong.source=nil;
-            notify_post("com.xcode.meiflow.diagnostics.changed");
+            notify_post(MF_NOTIFY_DIAGNOSTICS_CHANGED);
             if(strong.quitting) exit(0);
         };
         NSError *error=nil;
@@ -200,7 +201,7 @@ static NSDictionary *MFDiagnosticSystemIdentity(void) {
     } else response=@{@"ok":@NO,@"error":@"unsupported-operation"};
     if(self.receipts.count>=128) [self.receipts removeAllObjects];
     self.receipts[rid]=response;
-    notify_post("com.xcode.meiflow.diagnostics.changed");
+    notify_post(MF_NOTIFY_DIAGNOSTICS_CHANGED);
     return response;
 }
 @end

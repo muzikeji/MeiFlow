@@ -51,6 +51,7 @@ rsync -a \
     --exclude device-access \
     --exclude outputs \
     --exclude .playwright-cli \
+    --exclude .claude \
     --exclude __pycache__ \
     "$MF_PROJECT_DIR/" "$MF_BUILD_ROOT/project/"
 

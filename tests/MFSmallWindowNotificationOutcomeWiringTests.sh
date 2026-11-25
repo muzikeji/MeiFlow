@@ -56,5 +56,6 @@ PY
 cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
     -I "$MF_PROJECT_DIR/SmallWindow/Core" "$MF_OUTCOME_TMP/outcome.m" \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowRequestOutcome.m" \
+    "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowRequest.m" \
     -o "$MF_OUTCOME_TMP/outcome"
 "$MF_OUTCOME_TMP/outcome"

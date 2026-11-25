@@ -1,4 +1,5 @@
 #import "MFUserGuideController.h"
+#import "../Runtime/MFConstants.h"
 #import "../Runtime/MFCandidateIdentity.h"
 
 static CGFloat const MFUserGuideCardCornerRadius = 18.0;
@@ -279,7 +280,7 @@ static CGFloat const MFUserGuideCardPadding = 18.0;
 
 - (void)closeTapped {
     // Seen means closed by the user, so an interrupted first open shows again.
-    CFStringRef domain = CFSTR("com.xcode.meiflow");
+    CFStringRef domain = CFSTR(MF_PREFERENCES_DOMAIN);
     CFPreferencesSetAppValue(CFSTR("UserGuideSeenVersion"), (__bridge CFNumberRef)@(self.model.version), domain);
     CFPreferencesAppSynchronize(domain);
     [self dismissViewControllerAnimated:YES completion:nil];

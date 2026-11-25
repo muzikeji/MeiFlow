@@ -8,6 +8,7 @@
 // the CFMessagePort primitives and the Darwin post are faked.
 static NSMutableArray *sent;
 static BOOL sentOffMain;
+static NSUInteger posted;
 static CFMessagePortRef testRemote(CFAllocatorRef allocator,CFStringRef name);
 static SInt32 testSend(CFMessagePortRef port,SInt32 message,CFDataRef data,CFTimeInterval sendTimeout,CFTimeInterval recvTimeout,CFStringRef mode,CFDataRef *reply);
 static void testPost(CFNotificationCenterRef center,CFStringRef name,const void *object,CFDictionaryRef info,Boolean immediately);
@@ -24,7 +25,7 @@ static SInt32 testSend(CFMessagePortRef port,SInt32 message,CFDataRef data,CFTim
  @synchronized(sent){[sent addObject:@{@"message":@(message),@"data":data?(__bridge NSData *)data:[NSData data]}];}
  if(reply)*reply=NULL;return kCFMessagePortSuccess;
 }
-static void testPost(CFNotificationCenterRef center,CFStringRef name,const void *object,CFDictionaryRef info,Boolean immediately){(void)center;(void)name;(void)object;(void)info;(void)immediately;}
+static void testPost(CFNotificationCenterRef center,CFStringRef name,const void *object,CFDictionaryRef info,Boolean immediately){(void)center;(void)name;(void)object;(void)info;(void)immediately;posted++;}
 static CFDataRef serve(SInt32 message,id plist){
  NSData *data=plist?[NSPropertyListSerialization dataWithPropertyList:plist format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil]:nil;
  return MFBridgeServerCallback(NULL,message,data?(__bridge CFDataRef)data:NULL,NULL);
@@ -85,6 +86,22 @@ int main(int argc,const char **argv){@autoreleasepool{
   state[@"geometryGeneration"]=@(-1);state[@"capturedAt"]=[NSDate date];serve(MFBridgePublishForegroundStateMessageID,state);
   assert(posts==3 && [MFBridgeForeground().latestForegroundState[@"geometryGeneration"] isEqual:@2] && "an unbounded geometry generation is rejected");
   [NSNotificationCenter.defaultCenter removeObserver:observer];
+ } else if([mode isEqual:@"barrage-audience"]){
+  // 2026-11-25 audit B41: an event published while the frontmost App may not
+  // render barrage is neither buffered nor announced; with an audience, or
+  // without a provider at all, it is buffered and announced as before.
+  MFBridgeBarrage().bufferedEvents=[NSMutableArray array];
+  __block BOOL audience=NO;
+  [MFInterprocessBridgeCore setBarrageAudienceProvider:^BOOL{return audience;}];
+  NSDictionary *event=@{@"eventIdentifier":@"e1",@"sectionIdentifier":@"com.tencent.xin",@"displayLine":@"line",@"date":[NSDate date]};
+  [MFInterprocessBridgeCore publishEventDictionary:event];
+  assert(MFBridgeBarrage().bufferedEvents.count==0 && posted==0 && MFBridgeBarrage().nextSequence==0 && "no eligible frontmost App: nothing is buffered, no App is woken");
+  audience=YES;
+  [MFInterprocessBridgeCore publishEventDictionary:event];
+  assert(MFBridgeBarrage().bufferedEvents.count==1 && posted==1 && MFBridgeBarrage().nextSequence==1 && "an eligible frontmost App: the event is buffered and announced");
+  [MFInterprocessBridgeCore setBarrageAudienceProvider:nil];
+  [MFInterprocessBridgeCore publishEventDictionary:event];
+  assert(MFBridgeBarrage().bufferedEvents.count==2 && posted==2 && "without a provider every event is buffered as before");
  } else abort();
  printf("PASS bridge core contract %s\n",mode.UTF8String);
 }return 0;}

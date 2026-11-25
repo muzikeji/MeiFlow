@@ -28,13 +28,13 @@
 // The admission state (audit D14, second step, 2026-10-26): what the Router
 // held for the Router slice. Other slices reach it as
 // `self.admissionController.<name>`.
-@property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *pendingRoleRequest;
+@property (nonatomic, copy, nullable) MFSmallWindowRoleRequest *pendingRoleRequest;
 @property (nonatomic, assign) BOOL pendingFloatingIntentDrainScheduled;
 @property (nonatomic, strong, readonly)
-    NSMutableArray<NSDictionary<NSString *, id> *> *pendingOpenRequests;
+    NSMutableArray<MFSmallWindowPendingOpenRequest *> *pendingOpenRequests;
 @property (nonatomic, strong, readonly)
-    NSMutableArray<NSDictionary<NSString *, NSString *> *> *pendingCloseRequests;
-@property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *pendingLauncherIntent;
+    NSMutableArray<MFSmallWindowCloseRequest *> *pendingCloseRequests;
+@property (nonatomic, copy, nullable) MFSmallWindowLauncherIntent *pendingLauncherIntent;
 @property (nonatomic, assign) NSUInteger pendingLauncherIntentGeneration;
 @property (nonatomic, assign) BOOL pendingLauncherIntentDrainScheduled;
 @property (nonatomic, copy, nullable)
@@ -69,12 +69,6 @@
 // the slice passes nil to its own convenience overloads, as it did in the service.
 - (void)openBundleIdentifier:(NSString *)bundleIdentifier
                   fromSource:(MFSmallWindowRequestSource)source;
-- (BOOL)openNotificationBundleIdentifierIfAdmissible:
-        (NSString *)bundleIdentifier;
-- (BOOL)openNotificationBundleIdentifierIfAdmissible:
-        (NSString *)bundleIdentifier
-                             conversationIdentifier:
-        (NSString *)conversationIdentifier;
 - (BOOL)openNotificationBundleIdentifierIfAdmissible:
         (NSString *)bundleIdentifier
                              conversationIdentifier:
@@ -115,7 +109,7 @@
                                          attempt:(NSUInteger)attempt;
 - (void)shrinkFullscreenBundleIdentifier:(NSString *)bundleIdentifier
                          toMiniAnchorSide:(MFSmallWindowMiniAnchorSide)side;
-- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:
+- (MFSmallWindowPendingOpenRequest *)fullscreenShrinkPendingRequestForBundleIdentifier:
         (NSString *)bundleIdentifier anchorSide:(MFSmallWindowMiniAnchorSide)side;
 - (void)routeFullscreenShrinkBundleIdentifier:(NSString *)bundleIdentifier
                                    anchorSide:(MFSmallWindowMiniAnchorSide)side;
@@ -163,7 +157,7 @@
 - (void)rollbackPendingOpeningDemotionWithReason:(NSString *)reason;
 - (void)drainPendingRouterRequest;
 - (BOOL)enqueueLatestPendingOpenRequest:
-        (NSDictionary<NSString *, id> *)request;
+        (MFSmallWindowPendingOpenRequest *)request;
 - (void)enqueueCloseForRecord:(MFSmallWindowSessionRecord *)record reason:(NSString *)reason;
 - (BOOL)beginNextPendingRouterClose;
 - (void)requestCloseWorker:(MFSmallWindowService *)worker

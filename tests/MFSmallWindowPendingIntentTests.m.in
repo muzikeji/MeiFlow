@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import "MFSmallWindowRouterStateStub.h"
 #import "MFSmallWindowRequest.h"
+#import "MFSmallWindowPendingOpenFixture.h"
 #include <assert.h>
 static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;return fallback;}
 #import "MFSmallWindowRequestOutcome.h"
@@ -54,7 +55,7 @@ typedef NSInteger MFSmallWindowMiniAnchorSide;
 @property(strong) Registry *sessionRegistry;
 @property(strong) NSMutableArray *pendingOpenRequests,*routed,*closed;
 @property(strong) NSMutableDictionary<NSString*,MFSmallWindowService*> *workersByBundle;
-- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request;
+- (BOOL)enqueueLatestPendingOpenRequest:(MFSmallWindowPendingOpenRequest *)request;
 - (void)drainPendingRouterRequest;
 - (void)routeOpenBundleIdentifier:(NSString*)bundleIdentifier fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString*)conversation notificationRequestIdentifier:(NSString*)requestID;
 - (void)routeOpenBundleIdentifier:(NSString*)bundleIdentifier fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString*)conversation notificationRequestIdentifier:(NSString*)requestID operationRequestIdentifier:(NSString*)operationIdentifier;
@@ -117,15 +118,15 @@ static MFSmallWindowService *root(void){MFSmallWindowService*r=[MFSmallWindowSer
 int main(void){@autoreleasepool{
  MFSmallWindowService*r=root();
  r.routerTransitionInFlight=YES;r.routerTransitionBundleIdentifier=@"D";
- [r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"D",@"source":@(MFSmallWindowRequestSourceEdgeGesture),@"internalReplacementReplay":@YES}];
- [r enqueueLatestPendingOpenRequest:@{@"bundleIdentifier":@"B",@"source":@(MFSmallWindowRequestSourceEdgeGesture)}];
+ [r.pendingOpenRequests addObject:MFTestPendingOpen(@{@"bundleIdentifier":@"D",@"source":@(MFSmallWindowRequestSourceEdgeGesture),@"internalReplacementReplay":@YES})];
+ [r enqueueLatestPendingOpenRequest:MFTestPendingOpen(@{@"bundleIdentifier":@"B",@"source":@(MFSmallWindowRequestSourceEdgeGesture)})];
  r.routerTransitionInFlight=NO;[r drainPendingRouterRequest];
  assert(([r.routed isEqual:@[@"B"]]) && r.pendingOpenRequests.count==0);
  puts("PASS newer B replaces optional D replay after required cleanup");
  r=root();r.simulateExistingFocus=YES;r.visualOcclusionActive=YES;
  r.sessionRegistry.focusedRecord=[MFSmallWindowSessionRecord new];r.sessionRegistry.focusedRecord.presentation=2;
  MFSmallWindowService*b=[MFSmallWindowService new];b.context=[Context new];r.workersByBundle[@"B"]=b;
- [r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"B",@"source":@(MFSmallWindowRequestSourceEdgeGesture)}];
+ [r.pendingOpenRequests addObject:MFTestPendingOpen(@{@"bundleIdentifier":@"B",@"source":@(MFSmallWindowRequestSourceEdgeGesture)})];
  [r drainPendingRouterRequest];assert(r.closed.count==0 && r.routed.count==0 && r.pendingOpenRequests.count==1);
  puts("PASS occluded restore remains queued without closing its valid window");
  r.closed=[NSMutableArray new];r.visualOcclusionActive=NO;r.routerTransitionInFlight=NO;
@@ -140,7 +141,7 @@ int main(void){@autoreleasepool{
  testLocked=NO;r.routerTransitionInFlight=NO;testOverlay=YES;[r drainPendingRouterRequest];assert(r.routed.count==0);
  testOverlay=NO;r.witnessArmed=YES;[r drainPendingRouterRequest];assert(r.routed.count==0);
  r.witnessArmed=NO;[r drainPendingRouterRequest];assert(r.routed.count==1);
- r=root();r.pendingLauncherIntent=@{@"bundleIdentifier":@"D"};[r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"D",@"internalReplacementReplay":@YES}];
+ r=root();r.pendingLauncherIntent=@{@"bundleIdentifier":@"D"};[r.pendingOpenRequests addObject:MFTestPendingOpen(@{@"bundleIdentifier":@"D",@"internalReplacementReplay":@YES})];
  r.closeRequests=1;r.routerTransitionInFlight=YES;r.pendingInitialMiniBundleIdentifier=@"D";
  [r supersedePendingOpenContinuationsWithReason:@"new-user-goal"];
  assert(r.pendingInitialMiniBundleIdentifier==nil && r.pendingOpenRequests.count==0 && !r.pendingLauncherIntent && r.closeRequests==1 && r.routerTransitionInFlight);

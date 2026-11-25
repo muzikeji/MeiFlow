@@ -12,6 +12,16 @@
     return record.workspaceFullRetained && !record.isTransitionInFlight && !worker.context.isTransitionInFlight;
 }
 
+// Whether a barrage published now has any audience: the frontmost App is the
+// one that would fetch it (2026-11-25 audit B41).
+- (BOOL)frontmostApplicationAllowsFullscreenBarrage {
+    if (!NSThread.isMainThread || !self.isRootService) return NO;
+    NSString *frontmost = nil;
+    if (MFResolveFrontmostApplication(&frontmost, NULL) != MFFrontmostApplicationResolutionStateApplication ||
+        frontmost.length == 0) return NO;
+    return [self allowsFullscreenBarrageForBundleIdentifier:frontmost];
+}
+
 + (instancetype)sharedService {
     static MFSmallWindowService *service;
     static dispatch_once_t onceToken;

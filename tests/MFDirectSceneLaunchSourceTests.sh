@@ -7,7 +7,6 @@ MF_OPEN="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowBundleSession+OpenPipe
 MF_REPORTING="$MF_PROJECT_DIR/SmallWindow/Service/MFSmallWindowReportingController.inc"
 MF_POLICY="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c"
 MF_POLICY_HEADER="$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowOpenRoutePolicy.h"
-MF_STARTUP_ROLE="$MF_PROJECT_DIR/SmallWindow/Geometry/MFSmallWindowStartupRoleGeometry.c"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"
 
 fail() {
@@ -71,10 +70,10 @@ require "$MF_OPEN" \
 reject "$MF_OPEN" 'showStartupPlaceholderForBundleIdentifier:' \
     "opening must use the real native Surface without a static startup card"
 
-# The three startup roles and the Mini role scale are exercised by
-# MFSmallWindowStartupRoleGeometryTests.c on the compiled unit (2026-10-27);
-# the chrome height's part in the Mini placement is not asserted there.
-require "$MF_STARTUP_ROLE" 'presentation.chromeHeight' \
-    "Initial Lightweight and Mini must share unified geometry: presentation.chromeHeight"
+# 2026-11-25 audit F17: the startup role geometry unit had no product caller
+# since 2026-09-16 and is gone; it must not come back as dead weight.
+if grep -Fq 'MFSmallWindowStartupRoleGeometry' "$MF_MAKEFILE"; then
+    fail "the unused startup role geometry unit must stay out of the build"
+fi
 
 echo "MFDirectSceneLaunchSourceTests passed"

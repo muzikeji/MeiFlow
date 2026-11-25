@@ -10,9 +10,8 @@
 static inline __attribute__((unused)) void MFOpenTimelineMark(NSString *name) { (void)name; }
 enum {UIGestureRecognizerStatePossible,UIGestureRecognizerStateBegan,UIGestureRecognizerStateChanged,UIGestureRecognizerStateEnded,UIGestureRecognizerStateCancelled,UIGestureRecognizerStateFailed};
 enum {MFFullscreenShrinkTargetSideLeft,MFSmallWindowMiniAnchorSideLeft,MFSmallWindowMiniAnchorSideRight};
-typedef NSUInteger MFSmallWindowRequestSource;
+#import "MFSmallWindowRequest.h"
 typedef NSInteger MFSmallWindowMiniAnchorSide;
-static const MFSmallWindowRequestSource MFSmallWindowRequestSourceFullscreenShrink=5;
 typedef NS_ENUM(NSUInteger,MFFrontmostApplicationResolutionState){MFFrontmostApplicationResolutionStateUnresolved,MFFrontmostApplicationResolutionStateSpringBoard,MFFrontmostApplicationResolutionStateApplication};
 static NSString *frontmost=@"A";
 static MFFrontmostApplicationResolutionState frontmostState=MFFrontmostApplicationResolutionStateApplication;
@@ -24,7 +23,6 @@ static BOOL MFSmallWindowPreferenceBool(NSString *key,BOOL fallback){(void)key;r
 @implementation MFKeyboardStateBridge
 + (void)requestDismissalForBundleIdentifier:(NSString *)bundle sceneIdentifier:(NSString *)scene reason:(NSString *)reason{(void)bundle;(void)scene;(void)reason;}
 @end
-static NSString *MFSmallWindowOptionalRequestIdentifier(NSString *value){return value.length>0?value:nil;}
 @interface MFFullscreenShrinkGestureRecognizer:NSObject
 @property NSInteger state,targetSide;
 @property BOOL intentCommitted;
@@ -75,7 +73,7 @@ static void MFFullscreenShrinkFixedFingerSample(MFFullscreenShrinkGestureRecogni
 @implementation MFSmallWindowSessionRecord @end
 @interface Service:NSObject
 @property BOOL routerMode,routerTransitionInFlight,blocked;
-@property NSMutableArray *pendingOpenRequests;
+@property NSMutableArray<MFSmallWindowPendingOpenRequest *> *pendingOpenRequests;
 @property NSDictionary *pendingRoleRequest;
 @property NSString *pendingInitialMiniBundleIdentifier,*pendingInteractiveReplacementBundleIdentifier;
 @property MFSmallWindowMiniAnchorSide pendingInitialMiniAnchorSide;
@@ -92,7 +90,7 @@ MF_ROUTER_STATE_STUB(Service)
 - (id)delegate{return self;}
 - (void)fullscreenShrinkTransition:(id)transition beginShrinkOfBundleIdentifier:(NSString *)bundle toMiniAnchorSide:(NSInteger)side{(void)transition;[self shrinkFullscreenBundleIdentifier:bundle toMiniAnchorSide:side];}
 - (NSString*)floatingIntentDeferralReason{return self.blocked?@"system-overlay":@"";}
-- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request{[self.pendingOpenRequests removeAllObjects];[self.pendingOpenRequests addObject:request];return YES;}
+- (BOOL)enqueueLatestPendingOpenRequest:(MFSmallWindowPendingOpenRequest*)request{[self.pendingOpenRequests removeAllObjects];[self.pendingOpenRequests addObject:request];return YES;}
 - (void)routeOpenBundleIdentifier:(NSString*)bundle fromSource:(NSUInteger)s{(void)bundle;(void)s;self.opens++;if([self.pendingInitialMiniBundleIdentifier isEqual:bundle])self.miniOpens++;self.acceptedInteraction=self.interaction;}
 - (void)routeOpenBundleIdentifier:(NSString*)b fromSource:(NSUInteger)s conversationIdentifier:(NSString*)c notificationRequestIdentifier:(NSString*)n{(void)c;(void)n;[self routeOpenBundleIdentifier:b fromSource:s];}
 - (void)routeOpenBundleIdentifier:(NSString*)b fromSource:(NSUInteger)s conversationIdentifier:(NSString*)c notificationRequestIdentifier:(NSString*)n operationRequestIdentifier:(NSString*)o{(void)c;(void)n;(void)o;[self routeOpenBundleIdentifier:b fromSource:s];}
@@ -124,8 +122,7 @@ int main(int argc,const char**argv){@autoreleasepool{
  }
  [s deliver:g];assert(s.pendingOpenRequests.count==1&&s.opens==0);MFSmallWindowInteractiveShrink *original=s.interaction;
  // The queued request names the shrink as its source; nothing else marks it.
- assert([s.pendingOpenRequests.firstObject[@"source"] isEqual:@(MFSmallWindowRequestSourceFullscreenShrink)]&&
-        s.pendingOpenRequests.firstObject[@"routeKind"]==nil&&"a queued shrink carries its own source");
+ assert(s.pendingOpenRequests.firstObject.source==MFSmallWindowRequestSourceFullscreenShrink&&"a queued shrink carries its own source");
  // The live hand-over cannot happen while deferred: SpringBoard's gesture
  // (and any Home continuation) is released at once; the queued request
  // opens the ordinary way when drained.

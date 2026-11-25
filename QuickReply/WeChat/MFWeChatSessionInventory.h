@@ -12,6 +12,9 @@ NS_ASSUME_NONNULL_BEGIN
 + (instancetype)sharedProbe;
 - (void)start;
 - (void)requestRefreshForReason:(NSString *)reason;
+/// A list or unread event from WeChat: refreshes only while SpringBoard hosts
+/// a WeChat Dock, otherwise marks the list stale until a host attaches (B39).
+- (void)requestRefreshForSessionEvent:(NSString *)reason;
 
 @end
 

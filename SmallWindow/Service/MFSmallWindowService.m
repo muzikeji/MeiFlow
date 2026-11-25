@@ -64,9 +64,9 @@
 #import "MFLandscapeHorizontalResetRequest.h"
 
 static NSString * const MFSmallWindowProductionReportPath =
-    @"/var/mobile/Library/Preferences/com.xcode.meiflow.production-report.plist";
+    MF_NS(MF_PREFERENCES_DIRECTORY MF_FILE_PRODUCTION_REPORT);
 static NSString * const MFSmallWindowProductionReportHistoryPath =
-    @"/var/mobile/Library/Preferences/com.xcode.meiflow.production-history.plist";
+    MF_NS(MF_PREFERENCES_DIRECTORY MF_FILE_PRODUCTION_HISTORY);
 static NSString * const MFSmallWindowWeChatBundleIdentifier = MF_NS(MF_BUNDLE_ID_WECHAT);
 static NSString * const MFSmallWindowQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);
 static NSString * const MFSmallWindowDouyinBundleIdentifier =
@@ -237,18 +237,6 @@ static NSString * const MFSmallWindowDouyinBundleIdentifier =
 }
 
 - (BOOL)openNotificationBundleIdentifierIfAdmissible:
-        (NSString *)bundleIdentifier {
-    return [self.admissionController openNotificationBundleIdentifierIfAdmissible:bundleIdentifier];
-}
-
-- (BOOL)openNotificationBundleIdentifierIfAdmissible:
-        (NSString *)bundleIdentifier
-                             conversationIdentifier:
-        (NSString *)conversationIdentifier {
-    return [self.admissionController openNotificationBundleIdentifierIfAdmissible:bundleIdentifier conversationIdentifier:conversationIdentifier];
-}
-
-- (BOOL)openNotificationBundleIdentifierIfAdmissible:
         (NSString *)bundleIdentifier
                              conversationIdentifier:
         (NSString *)conversationIdentifier
@@ -318,7 +306,7 @@ static NSString * const MFSmallWindowDouyinBundleIdentifier =
     [self.admissionController shrinkFullscreenBundleIdentifier:bundleIdentifier toMiniAnchorSide:side];
 }
 
-- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:
+- (MFSmallWindowPendingOpenRequest *)fullscreenShrinkPendingRequestForBundleIdentifier:
         (NSString *)bundleIdentifier anchorSide:(MFSmallWindowMiniAnchorSide)side {
     return [self.admissionController fullscreenShrinkPendingRequestForBundleIdentifier:bundleIdentifier anchorSide:side];
 }
@@ -414,7 +402,7 @@ static NSString * const MFSmallWindowDouyinBundleIdentifier =
 }
 
 - (BOOL)enqueueLatestPendingOpenRequest:
-        (NSDictionary<NSString *, id> *)request {
+        (MFSmallWindowPendingOpenRequest *)request {
     if (!self.isRootService) return NO;
     return [self.admissionController enqueueLatestPendingOpenRequest:request];
 }

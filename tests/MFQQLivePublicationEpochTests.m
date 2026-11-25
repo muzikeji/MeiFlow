@@ -8,6 +8,10 @@ typedef void (^MFPlatformQuickReplyLiveDisplayCompletion)(BOOL, NSArray<NSDictio
 
 static NSMutableArray<NSDictionary *> *MFJobs;
 static BOOL MFTransportRefuses;
+// 2026-11-25 audit B39: the fixture decides whether SpringBoard hosts a Dock.
+static BOOL MFDockDemand = YES;
+static BOOL MFQuickReplyDockDemandIsActive(NSUInteger platform) { (void)platform; return MFDockDemand; }
+#define MFVerboseLog(...) ((void)0)
 
 @interface MFPlatformQuickReplyTransport : NSObject
 @end
@@ -30,7 +34,8 @@ static BOOL MFTransportRefuses;
 @interface Harness : NSObject
 @property (copy) NSString *processGeneration, *keyID;
 @property uint64_t qqDisplayInventoryRevision, liveDisplayPublicationRevision, clientConnectionRevision;
-@property BOOL publishInFlight, publishPending, liveDisplayHasCompletedPublication;
+@property BOOL publishInFlight, publishPending, liveDisplayHasCompletedPublication, liveDisplayDeferredUntilDockDemand;
+@property NSUInteger platform;
 @property BOOL lastCompletedLiveDisplayInventoryAvailable;
 @property (copy) NSArray *lastCompletedLiveDisplayItems, *rememberedMappings;
 @property (strong) NSMutableDictionary<NSString *, MFPlatformQuickReplySession *> *sessionsByIdentity, *sessionsByHandle;
@@ -161,7 +166,55 @@ static BOOL MFRun(void) {
     if (MFJobs.count != 6) {
         return MFFail("QQ unchanged unavailable inventory must be deduplicated");
     }
-    puts("QQ live publication epoch tests passed (shared submission + completion + dedup)");
+    // 2026-11-25 audit B39. A complete inventory is confirmed again, then
+    // SpringBoard loses its Dock host: a changed inventory is held back, a
+    // revocation and a new connection's first publication are not, and a
+    // host attaching lets the held inventory out.
+    NSString *demandRecord = NSUUID.UUID.UUIDString, *demandHandle = NSUUID.UUID.UUIDString;
+    MFPlatformQuickReplySession *demandSession = [MFPlatformQuickReplySession new];
+    demandSession.identity = @"demand"; demandSession.clientRecordID = demandRecord;
+    demandSession.qqDisplayInventoryRevision = harness.qqDisplayInventoryRevision;
+    harness.sessionsByIdentity[@"demand"] = demandSession;
+    NSArray *firstItems = @[@{@"clientRecordID": demandRecord, @"ordinal": @0}];
+    NSArray *changedItems = @[@{@"clientRecordID": demandRecord, @"ordinal": @0, @"hasUnread": @YES}];
+    NSUInteger jobsBefore = MFJobs.count;
+    [harness submitQQ:firstItems sessions:@{demandRecord: demandSession} available:YES];
+    MFLastCompletion()(YES, @[@{@"clientRecordID": demandRecord, @"opaqueHandle": demandHandle}], @"accepted");
+    if (MFJobs.count != jobsBefore + 1 || !harness.liveDisplayHasCompletedPublication ||
+        !harness.lastCompletedLiveDisplayInventoryAvailable) {
+        return MFFail("the available inventory must be confirmed before the demand scenarios");
+    }
+    MFDockDemand = NO;
+    [harness submitQQ:changedItems sessions:@{demandRecord: demandSession} available:YES];
+    if (MFJobs.count != jobsBefore + 1 || !harness.liveDisplayDeferredUntilDockDemand || harness.publishInFlight ||
+        !harness.liveDisplayHasCompletedPublication) {
+        return MFFail("without a Dock host a changed inventory must be held back, not submitted");
+    }
+    MFDockDemand = YES;
+    [harness submitQQ:changedItems sessions:@{demandRecord: demandSession} available:YES];
+    if (MFJobs.count != jobsBefore + 2 || harness.liveDisplayDeferredUntilDockDemand) {
+        return MFFail("with a Dock host the held inventory must go out");
+    }
+    MFLastCompletion()(YES, @[@{@"clientRecordID": demandRecord, @"opaqueHandle": demandHandle}], @"accepted");
+    MFDockDemand = NO;
+    [harness submitQQ:@[] sessions:@{} available:NO];
+    if (MFJobs.count != jobsBefore + 3 || harness.liveDisplayDeferredUntilDockDemand) {
+        return MFFail("a revocation must be submitted even without a Dock host");
+    }
+    MFLastCompletion()(YES, @[], @"accepted");
+    [harness submitQQ:firstItems sessions:@{demandRecord: demandSession} available:YES];
+    if (MFJobs.count != jobsBefore + 4) {
+        return MFFail("after a revocation the next available inventory must be submitted even without a Dock host");
+    }
+    MFLastCompletion()(YES, @[@{@"clientRecordID": demandRecord, @"opaqueHandle": demandHandle}], @"accepted");
+    harness.clientConnectionRevision += 1;
+    harness.liveDisplayHasCompletedPublication = NO;   // what clientConnectionDidChange: does
+    [harness submitQQ:changedItems sessions:@{demandRecord: demandSession} available:YES];
+    if (MFJobs.count != jobsBefore + 5 || harness.liveDisplayDeferredUntilDockDemand) {
+        return MFFail("the first publication of a new connection must be submitted even without a Dock host");
+    }
+    MFDockDemand = YES;
+    puts("QQ live publication epoch tests passed (shared submission + completion + dedup + dock demand)");
     return YES;
 }
 

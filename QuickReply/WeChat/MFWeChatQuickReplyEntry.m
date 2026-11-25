@@ -61,24 +61,7 @@ static void MFWeChatViewDidAppearHook(
 
 static Class MFWeChatProbeDirectMethodOwner(Class candidateClass,
                                              SEL selector) {
-    for (Class current = candidateClass;
-         current != Nil;
-         current = class_getSuperclass(current)) {
-        unsigned int methodCount = 0;
-        Method *methods = class_copyMethodList(current, &methodCount);
-        BOOL found = NO;
-        for (unsigned int index = 0; index < methodCount; index += 1) {
-            if (method_getName(methods[index]) == selector) {
-                found = YES;
-                break;
-            }
-        }
-        free(methods);
-        if (found) {
-            return current;
-        }
-    }
-    return Nil;
+    return MFPrivateABIDirectMethodOwner(candidateClass, selector);
 }
 
 static NSString *MFWeChatProbeIMPImage(Method method) {
@@ -97,12 +80,7 @@ static NSString *MFWeChatProbeIMPImage(Method method) {
 }
 
 static const void *MFWeChatProbeNormalizedIMP(IMP implementation) {
-#if __has_feature(ptrauth_calls)
-    return ptrauth_strip((const void *)implementation,
-                         ptrauth_key_function_pointer);
-#else
-    return (const void *)implementation;
-#endif
+    return MFPrivateABINormalizedIMP(implementation);
 }
 
 static NSDictionary<NSString *, id> *MFWeChatProbeIMPLocation(
@@ -228,6 +206,11 @@ MFWeChatProbeCandidateContracts(void) {
         dispatch_async(dispatch_get_main_queue(), ^{
             [self emitCapabilitySnapshot];
         });
+        return;
+    }
+    // Development evidence only: every row below goes to the verbose log, so
+    // the method snapshots are not computed at all while it is off (F18).
+    if (!MFVerboseLoggingEnabled()) {
         return;
     }
     self.capabilityScanSequence += 1;

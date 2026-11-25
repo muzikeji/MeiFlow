@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import "MFSmallWindowRouterStateStub.h"
 #import "MFSmallWindowRequest.h"
+#import "MFSmallWindowPendingOpenFixture.h"
 #import "MFSmallWindowRequestOutcome.h"
 #import "MFSmallWindowState.h"
 #import "MFSmallWindowWorkspaceIssuanceGate.h"
@@ -63,7 +64,8 @@ typedef Context MFSmallWindowSessionContext;
 @property NSUInteger routerTransitionGeneration,pendingLauncherIntentGeneration;
 @property(copy) NSString *routerTransitionBundleIdentifier;
 @property(copy) NSString *testOperationIdentifier;
-@property(copy) NSDictionary *pendingRoleRequest,*pendingLauncherIntent;
+@property(copy) MFSmallWindowRoleRequest *pendingRoleRequest;
+@property(copy) NSDictionary *pendingLauncherIntent;
 @property(strong) MFSmallWindowRequestOutcome *activeNotificationOutcome;
 @property(strong) Context *context;
 @property(strong) Registry *sessionRegistry;
@@ -76,7 +78,7 @@ typedef Context MFSmallWindowSessionContext;
 - (void)drainPendingRouterRequest;
 - (void)enqueueCloseForRecord:(MFSmallWindowSessionRecord*)record reason:(NSString*)reason;
 - (BOOL)beginNextPendingRouterClose;
-- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request;
+- (BOOL)enqueueLatestPendingOpenRequest:(MFSmallWindowPendingOpenRequest *)request;
 @end
 MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
@@ -120,11 +122,41 @@ static void completeClose(MFSmallWindowService*r){
  [r.sessionRegistry.byBundle removeObjectForKey:@"B"];[r.workersByBundle removeObjectForKey:@"B"];r.routerTransitionInFlight=NO;[r drainPendingRouterRequest];
 }
 int main(int argc,const char**argv){@autoreleasepool{
+ // 2026-11-25 audit D25: the close queue holds typed requests. A request targets one
+ // incarnation only, a nil identifier never matches, and the reason has a default.
+ {MFSmallWindowCloseRequest *typed=[[MFSmallWindowCloseRequest alloc] initWithBundleIdentifier:@"app.A" recordIdentifier:@"record-1" contextIdentifier:@"context-1" reason:nil];
+  assert([typed.reason isEqualToString:@"external-request"] && [typed targetsBundleIdentifier:@"app.A" recordIdentifier:@"record-1" contextIdentifier:@"context-1"]);
+  assert(![typed targetsBundleIdentifier:@"app.A" recordIdentifier:@"record-2" contextIdentifier:@"context-1"] && ![typed targetsBundleIdentifier:@"app.A" recordIdentifier:@"record-1" contextIdentifier:@"context-2"] &&
+         ![typed targetsBundleIdentifier:@"app.B" recordIdentifier:@"record-1" contextIdentifier:@"context-1"] && ![typed targetsBundleIdentifier:@"app.A" recordIdentifier:nil contextIdentifier:@"context-1"]);
+  assert([[[MFSmallWindowCloseRequest alloc] initWithBundleIdentifier:@"app.A" recordIdentifier:@"r" contextIdentifier:@"c" reason:@"user"].reason isEqualToString:@"user"]);}
+ // The other three queues (same audit item): a role request keeps its incarnation and can be
+ // re-issued waiting for a retiring context; a launcher intent is immutable; a pending open
+ // adopts a queued Full -> Mini without losing its own identifiers, and copies by value.
+ {MFSmallWindowRoleRequest *role=[[MFSmallWindowRoleRequest alloc] initWithBundleIdentifier:@"app.A" recordIdentifier:@"record-1" contextIdentifier:@"context-1" action:3 retiringContextIdentifier:nil];
+  MFSmallWindowRoleRequest *waiting=[role requestRetiringContextIdentifier:@"old-context"];
+  assert(role.retiringContextIdentifier==nil && [waiting.retiringContextIdentifier isEqualToString:@"old-context"] && waiting.action==3 &&
+         [waiting targetsBundleIdentifier:@"app.A" recordIdentifier:@"record-1" contextIdentifier:@"context-1"] &&
+         ![waiting targetsBundleIdentifier:@"app.A" recordIdentifier:@"record-1" contextIdentifier:nil] && [[waiting copy] isEqual:waiting]);
+  NSDate *captured=[NSDate date];
+  MFSmallWindowLauncherIntent *intent=[[MFSmallWindowLauncherIntent alloc] initWithBundleIdentifier:@"app.B" source:MFSmallWindowRequestSourceFloatingOrb anchorSide:1 anchorSideValid:YES capturedAt:captured intentGeneration:7];
+  assert([intent.bundleIdentifier isEqualToString:@"app.B"] && intent.source==MFSmallWindowRequestSourceFloatingOrb && intent.anchorSide==1 && intent.anchorSideValid &&
+         [intent.capturedAt isEqualToDate:captured] && intent.intentGeneration==7 && [intent copy]==intent);
+  MFSmallWindowPendingOpenRequest *open=[[MFSmallWindowPendingOpenRequest alloc] initWithBundleIdentifier:@"app.C" source:MFSmallWindowRequestSourceNotificationAction];
+  open.notificationRequestIdentifier=@"notification-1";open.operationRequestIdentifier=@"operation-1";open.conversationIdentifier=@"";
+  MFSmallWindowPendingOpenRequest *shrink=[[MFSmallWindowPendingOpenRequest alloc] initWithBundleIdentifier:@"app.C" source:MFSmallWindowRequestSourceFullscreenShrink];
+  shrink.anchorSide=2;
+  [open adoptFullscreenShrinkRequest:shrink];
+  assert(open.source==MFSmallWindowRequestSourceFullscreenShrink && open.anchorSide==2 && open.interactiveShrink==nil &&
+         [open.notificationRequestIdentifier isEqualToString:@"notification-1"] && [open.operationRequestIdentifier isEqualToString:@"operation-1"] &&
+         [open.conversationIdentifier isEqualToString:@""] && !open.internalReplacementReplay && "a queued shrink keeps the open's identifiers");
+  MFSmallWindowPendingOpenRequest *copied=[open copy];copied.internalReplacementReplay=YES;copied.bundleIdentifier=@"app.D";
+  assert(copied!=open && !open.internalReplacementReplay && [open.bundleIdentifier isEqualToString:@"app.C"] && [copied.operationRequestIdentifier isEqualToString:@"operation-1"] && "the queue stores its own copy");}
+
  assert(argc==2);NSString*mode=@(argv[1]);MFSmallWindowService*r=fixture();
  if([mode isEqual:@"operation-id"]){
   r.routerTransitionInFlight=YES;
   [r routeOpenBundleIdentifier:@"target" fromSource:MFSmallWindowRequestSourceEdgeGesture conversationIdentifier:nil notificationRequestIdentifier:nil];
-  NSString *operation=r.pendingOpenRequests.firstObject[@"operationRequestIdentifier"];
+  NSString *operation=((MFSmallWindowPendingOpenRequest *)r.pendingOpenRequests.firstObject).operationRequestIdentifier;
   assert(operation.length>0);
   r.routerTransitionInFlight=NO;[r drainPendingRouterRequest];
   assert([r.testOperationIdentifier isEqual:operation]&&[r.opened.lastObject isEqual:@"target"]);
@@ -147,20 +179,20 @@ int main(int argc,const char**argv){@autoreleasepool{
  }
  if([mode isEqual:@"manual"] || [mode isEqual:@"external"]){
   r.routerTransitionInFlight=YES;r.routerTransitionBundleIdentifier=@"A";
-  [r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"B",@"source":@2}];
+  [r.pendingOpenRequests addObject:MFTestPendingOpen(@{@"bundleIdentifier":@"B",@"source":@2})];
   if([mode isEqual:@"manual"])[r requestCloseWorker:r.workersByBundle[@"B"] reason:@"manual-control"];
   else [r closeActiveWindowWithReason:@"external-request"];
   r.routerTransitionInFlight=NO;[r drainPendingRouterRequest];assert(r.closing.count==1);completeClose(r);
   assert(r.opened.count==0 && "explicit close must cancel the older queued open, not reopen B after cleanup");
  }else if([mode isEqual:@"disabled-empty"]){
   [r.sessionRegistry.byBundle removeAllObjects];[r.workersByBundle removeAllObjects];
-  [r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"B",@"source":@2}];
-  r.pendingRoleRequest=@{@"bundleIdentifier":@"B"};r.pendingLauncherIntent=@{@"bundleIdentifier":@"B"};enabled=NO;
+  [r.pendingOpenRequests addObject:MFTestPendingOpen(@{@"bundleIdentifier":@"B",@"source":@2})];
+  r.pendingRoleRequest=[[MFSmallWindowRoleRequest alloc] initWithBundleIdentifier:@"B" recordIdentifier:@"B-record" contextIdentifier:@"B-context" action:0 retiringContextIdentifier:nil];r.pendingLauncherIntent=@{@"bundleIdentifier":@"B"};enabled=NO;
   [r closeActiveWindowWithReason:@"preference-disabled"];enabled=YES;[r drainPendingRouterRequest];
   assert(r.opened.count==0 && !r.pendingRoleRequest && !r.pendingLauncherIntent && "disable must retire dormant intents even without a live record");
  }else if([mode isEqual:@"disabled-busy"]){
   r.routerTransitionInFlight=YES;r.routerTransitionBundleIdentifier=@"A";
-  [r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"C",@"source":@2}];enabled=NO;
+  [r.pendingOpenRequests addObject:MFTestPendingOpen(@{@"bundleIdentifier":@"C",@"source":@2})];enabled=NO;
   [r closeActiveWindowWithReason:@"preference-disabled"];
   // Re-enabling before old cleanup ends does not renew a previously cancelled intent.
   enabled=YES;r.routerTransitionInFlight=NO;[r drainPendingRouterRequest];assert(r.closing.count==1);completeClose(r);
@@ -170,7 +202,7 @@ int main(int argc,const char**argv){@autoreleasepool{
   assert(r.opened.count==0 && "root must reject disabled existing-focus before presentation mutation");
  }else if([mode isEqual:@"stale-worker"]){
   MFSmallWindowService*stale=[MFSmallWindowService new];stale.context=[Context new];stale.context.bundleIdentifier=@"B";
-  r.pendingRoleRequest=@{@"bundleIdentifier":@"B",@"contextIdentifier":@"B-current"};
+  r.pendingRoleRequest=[[MFSmallWindowRoleRequest alloc] initWithBundleIdentifier:@"B" recordIdentifier:@"B-record" contextIdentifier:@"B-current" action:0 retiringContextIdentifier:nil];
   [r requestCloseWorker:stale reason:@"old-source-invalid"];
   assert(r.pendingRoleRequest!=nil && r.closing.count==0 && "stale cleanup must not erase the current incarnation's user intent");
  }else if([mode isEqual:@"queued-closing"] || [mode isEqual:@"direct-closing"]){
@@ -197,7 +229,7 @@ int main(int argc,const char**argv){@autoreleasepool{
   assert(r.closing.count==([mode isEqual:@"new-close-after-rebind"]?1u:0u) &&
       "an old queued close cannot target a replacement record/context with the same bundle");
  }else if([mode isEqual:@"internal"]){
-  [r.pendingOpenRequests addObject:@{@"bundleIdentifier":@"C",@"source":@2}];
+  [r.pendingOpenRequests addObject:MFTestPendingOpen(@{@"bundleIdentifier":@"C",@"source":@2})];
   [r requestCloseWorker:r.workersByBundle[@"B"] reason:@"role-slot-replaced-to-background"];completeClose(r);
   assert(([r.opened isEqual:@[@"C"]]) && "required slot cleanup must preserve its admitted target");
  }else abort();

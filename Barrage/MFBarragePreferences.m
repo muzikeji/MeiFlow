@@ -47,7 +47,10 @@ static NSString *const MFBarrageSourceKeyPrefix = @"BarrageSource.";
     NSDictionary *all = MFPreferencesCopyAllInDomain(self.domain);
     NSMutableDictionary<NSString *, id> *values = [NSMutableDictionary dictionary];
     for (id key in all) {
-        if (![key isKindOfClass:NSString.class] || ![key hasPrefix:@"Barrage"]) continue;
+        // The small-window switch rides along: a tap can only open a window
+        // while it is on (2026-11-25 audit B40).
+        if (![key isKindOfClass:NSString.class] ||
+            (![key hasPrefix:@"Barrage"] && ![key isEqualToString:@"SmallWindowEnabled"])) continue;
         id value = all[key];
         if ([value isKindOfClass:NSString.class] || [value isKindOfClass:NSNumber.class]) values[key] = value;
     }
@@ -104,7 +107,10 @@ static NSString *const MFBarrageSourceKeyPrefix = @"BarrageSource.";
         if (value != nil) configuration[key] = value;
     }
     configuration[@"BarrageHideWhenCaptured"] = @(self.hidesWhenCaptured);
-    configuration[@"BarrageTapOpenEnabled"] = @(self.tapOpenEnabled);
+    // What the App's overlay acts on: with small windows off SpringBoard
+    // would drop the tap, so the label must not take it from the App (B40).
+    configuration[@"BarrageTapOpenEnabled"] = @(self.tapOpenEnabled &&
+        [self boolForPreference:@"SmallWindowEnabled" defaultValue:YES]);
     return [configuration copy];
 }
 

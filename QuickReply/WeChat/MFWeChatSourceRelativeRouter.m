@@ -1,4 +1,5 @@
 #import "../Shared/MFQuickReplyVisibleSurface.h"
+#import "../../Runtime/MFPrivateABI.h"
 #import "../../Runtime/MFVerboseLogging.h"
 #import "../Shared/MFQuickReplyLimits.h"
 #import "MFWeChatSourceRelativeRouter.h"
@@ -27,12 +28,7 @@ static NSUInteger const MFWeChatSourceRouteReadyMaximumRetries = 15;
 
 typedef void (*MFWeChatSourcePushIMP)(id, SEL, id, id, BOOL);
 static const void *MFWeChatSourceNormalizedIMP(IMP implementation) {
-#if __has_feature(ptrauth_calls)
-    return ptrauth_strip((const void *)implementation,
-                         ptrauth_key_function_pointer);
-#else
-    return (const void *)implementation;
-#endif
+    return MFPrivateABINormalizedIMP(implementation);
 }
 
 @interface MFWeChatSourceRouteTransaction : NSObject

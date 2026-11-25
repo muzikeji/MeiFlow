@@ -7,6 +7,8 @@
 #import "../Shared/MFQuickReplyPseudonymPreferences.h"
 #import "../Shared/MFPlatformQuickReplyTransport.h"
 #import "../Shared/MFQuickReplyLimits.h"
+#import "../Shared/MFQuickReplyPlatform.h"
+#import "../Shared/MFQuickReplyDockDemand.h"
 #import "MFQuickSessionDockInteractionPolicy.h"
 #import "MFQuickSessionDockPreferenceNotificationPolicy.h"
 #import "MFQuickSessionDockView.h"
@@ -162,6 +164,10 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
 @property (nonatomic, strong, nullable)
     MFQuickReplyPseudonymPreferences *pseudonymPreferences;
 @property (nonatomic, assign) BOOL pseudonymPreferencesReady;
+// The latest transport snapshot that arrived while no Dock host was attached
+// (2026-11-25 audit B39): kept as received and consumed when a host attaches,
+// so SpringBoard decodes avatars only for a Dock somebody can see.
+@property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *deferredSnapshot;
 
 - (NSArray<NSDictionary<NSString *, id> *> *)projectedItems;
 
@@ -169,16 +175,10 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
 
 @implementation MFQuickSessionDockCoordinator
 
-+ (instancetype)sharedCoordinator {
-    return [self coordinatorForBundleIdentifier:MF_NS(MF_BUNDLE_ID_WECHAT)];
-}
-
 + (instancetype)coordinatorForBundleIdentifier:
         (NSString *)bundleIdentifier {
-    if (![bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_WECHAT)] &&
-        ![bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_QQ)] &&
-        ![bundleIdentifier isEqualToString:
-            MF_NS(MF_BUNDLE_ID_DOUYIN)]) {
+    if (MFQuickReplyPlatformFromBundleIdentifier(bundleIdentifier) ==
+            MFQuickReplyPlatformUnknown) {
         return nil;
     }
     static NSMutableDictionary<NSString *, MFQuickSessionDockCoordinator *>
@@ -263,6 +263,9 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
     [self detachPresenterIfCurrent:self.presenter];
     self.presenter = presenter;
     self.presenterBindingGeneration += 1;
+    // B39: somebody can see this platform's Dock; its App publishes again.
+    MFQuickReplyDockDemandPublish(
+        MFQuickReplyPlatformFromBundleIdentifier(self.bundleIdentifier), YES);
     NSUInteger bindingGeneration = self.presenterBindingGeneration;
     if (presenter == nil) {
         return;
@@ -287,6 +290,13 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
         if (![owner canUseHost:host bindingGeneration:bindingGeneration]) return;
         [owner blacklistHandle:handle];
     };
+    NSDictionary<NSString *, id> *deferred = self.deferredSnapshot;
+    if (deferred != nil) {
+        // The snapshot that arrived while no host was attached; consuming it
+        // publishes the presentation to the new host.
+        [self consumeTransportSnapshot:deferred];
+        return;
+    }
     [self publishPresentationAnimated:NO];
 }
 
@@ -309,6 +319,9 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
     presenter.quickSessionBlacklistRequestHandler = nil;
     self.presenter = nil;
     self.presenterBindingGeneration += 1;
+    // B39: nobody can see this platform's Dock; list events only mark it stale.
+    MFQuickReplyDockDemandPublish(
+        MFQuickReplyPlatformFromBundleIdentifier(self.bundleIdentifier), NO);
     // The departed host no longer owns an unissued navigation intent. Exact
     // cancellation leaves already-dispatched commands serialized until ACK/TTL.
     if (self.pendingRequestIdentifier.length > 0) {
@@ -380,6 +393,15 @@ static void MFQuickSessionDockInstallPreferenceObservers(void) {
 
 - (void)consumeTransportSnapshot:(NSDictionary<NSString *, id> *)snapshot {
     NSParameterAssert(NSThread.isMainThread);
+    if (self.presenter == nil) {
+        // Nobody can see this Dock: keep the newest snapshot as received.
+        self.deferredSnapshot = snapshot;
+        MFVerboseLog(@"[MeiFlow] quick-session-dock event=snapshot-deferred bundle=%@ revision=%llu presenterAttached=0 identityLogged=0 avatarBytesLogged=0",
+              self.bundleIdentifier,
+              [snapshot[@"revision"] unsignedLongLongValue]);
+        return;
+    }
+    self.deferredSnapshot = nil;
     NSString *generation =
         [snapshot[@"processGeneration"] isKindOfClass:NSString.class] ?
         snapshot[@"processGeneration"] : @"";

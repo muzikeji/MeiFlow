@@ -396,6 +396,27 @@ static inline BOOL MFPrivateABIImageLocation(IMP implementation,
     return locationKnown;
 }
 
+// The class in `candidateClass`'s chain whose own method list carries
+// `selector` (not an inherited entry); Nil when none does (2026-11-25 audit R31).
+static inline Class MFPrivateABIDirectMethodOwner(Class candidateClass, SEL selector) {
+    for (Class current = candidateClass; current != Nil; current = class_getSuperclass(current)) {
+        unsigned int methodCount = 0;
+        Method *methods = class_copyMethodList(current, &methodCount);
+        BOOL found = NO;
+        for (unsigned int index = 0; index < methodCount; index += 1) {
+            if (method_getName(methods[index]) == selector) {
+                found = YES;
+                break;
+            }
+        }
+        free(methods);
+        if (found) {
+            return current;
+        }
+    }
+    return Nil;
+}
+
 // The hook installer (R3): the SDK's declaration when substrate.h is
 // available, the prototype otherwise so an offline test can provide its own.
 #if __has_include(<substrate.h>)

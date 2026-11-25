@@ -7,7 +7,7 @@ import os
 import re
 
 ROOT=Path(__file__).resolve().parents[1]
-EXCLUDE={'.git','.theos','packages','device-access','outputs','tests','docs','__pycache__'}
+EXCLUDE={'.git','.theos','packages','device-access','outputs','tests','docs','__pycache__','.claude'}
 SOURCES={'.m','.mm','.c','.xm'}
 
 def files():
@@ -50,7 +50,7 @@ def audit():
             elif not found:unresolved.append({'source':str(p.relative_to(ROOT)),'include':inc})
     service=ROOT/'SmallWindow/Service/MFSmallWindowService.m'
     slices=[service,*[service.parent/name for name in re.findall(r'^#include "([^"]+\.inc)"',service.read_text(),re.M)]]
-    product_dirs={'SmallWindow','QuickReply','Barrage','Runtime','prefs','Diagnostics'}
+    product_dirs={'SmallWindow','QuickReply','Barrage','Runtime','Notification','prefs','Diagnostics'}
     orphan=[p for p in paths if p.suffix in SOURCES and p.relative_to(ROOT).parts[0] in product_dirs and p not in closure]
     main_units=sorted(targets['MeiFlow'])
     main_inc=sorted(p for p in paths if p.suffix=='.inc' and p.relative_to(ROOT).parts[0] in {'SmallWindow','QuickReply','Runtime'})

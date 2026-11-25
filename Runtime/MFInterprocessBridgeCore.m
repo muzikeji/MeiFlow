@@ -63,6 +63,7 @@ static const NSTimeInterval MFBridgeBarrageOpenMaximumAgeSeconds = 10.0;
 @property (nonatomic, assign) NSUInteger expiredEventCountTotal;
 @property (nonatomic, assign) NSUInteger overflowEventCountTotal;
 @property (nonatomic, copy) BOOL (^eligibilityProvider)(NSString *);
+@property (nonatomic, copy) BOOL (^audienceProvider)(void);
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *eligibility;
 @property (nonatomic, assign) BOOL refreshScheduled;
 @property (nonatomic, assign) BOOL clientBarrageRenderAllowed;
@@ -1362,7 +1363,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
 
 @implementation MFInterprocessBridgeCore
 + (void)setCameraAccessStateProvider:(NSDictionary *(^)(void))provider {
-    @synchronized(self){MFBridgeDiagnostics().cameraStateProvider=[provider copy];}
+    @synchronized (MFBridgeDiagnostics()){MFBridgeDiagnostics().cameraStateProvider=[provider copy];}
 }
 + (NSDictionary *)copyCameraAccessStateForClient {
     MFVerboseLog(@"[MeiFlow] camera-transport-stage copy-entry");
@@ -1385,7 +1386,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
 
 + (void)publishDiagnosticPulse:(NSDictionary *)value {
     NSDictionary *pulse=MFBridgeDiagnosticPulse(value,NSDate.date);if(!pulse)return;
-    @synchronized(self) {
+    @synchronized (MFBridgeDiagnostics()) {
         if(MFBridgeDiagnostics().diagnosticPending>=4)return;
         if(!MFBridgeDiagnostics().diagnosticQueue)MFBridgeDiagnostics().diagnosticQueue=dispatch_queue_create("com.xcode.meiflow.diagnostic",DISPATCH_QUEUE_SERIAL);
         MFBridgeDiagnostics().diagnosticPending++;
@@ -1398,12 +1399,12 @@ static void MFBridgeForegroundRefreshDarwinCallback(
             if(!port)return;
             if(MFBridgeDiagnosticPulse(pulse,NSDate.date))CFMessagePortSendRequest(port,MFBridgeDiagnosticPulseMessageID,(__bridge CFDataRef)data,.20,0,NULL,NULL);
             CFRelease(port);
-        } @finally { @synchronized(self) {MFBridgeDiagnostics().diagnosticPending--;} }
+        } @finally { @synchronized (MFBridgeDiagnostics()) {MFBridgeDiagnostics().diagnosticPending--;} }
     });
 }
 
 + (void)setBarrageOpenRequestHandler:(void (^)(NSDictionary<NSString *, id> *))handler {
-    @synchronized (self) { MFBridgeBarrage().openRequestHandler = [handler copy]; }
+    @synchronized (MFBridgeBarrage()) { MFBridgeBarrage().openRequestHandler = [handler copy]; }
 }
 
 + (void)requestBarrageOpenWithEventIdentifier:(NSString *)eventIdentifier
@@ -1411,7 +1412,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
     if (eventIdentifier.length == 0 || sectionIdentifier.length == 0) return;
     NSDictionary *request = @{@"eventIdentifier": eventIdentifier, @"sectionIdentifier": sectionIdentifier,
                               @"bundleIdentifier": NSBundle.mainBundle.bundleIdentifier ?: @"", @"sentAt": [NSDate date]};
-    @synchronized (self) {
+    @synchronized (MFBridgeBarrage()) {
         if (MFBridgeBarrage().openPending >= 2) return;
         if (!MFBridgeBarrage().openQueue) MFBridgeBarrage().openQueue = dispatch_queue_create("com.xcode.meiflow.barrage-open", DISPATCH_QUEUE_SERIAL);
         MFBridgeBarrage().openPending++;
@@ -1431,12 +1432,15 @@ static void MFBridgeForegroundRefreshDarwinCallback(
             SInt32 status = CFMessagePortSendRequest(port, MFBridgeBarrageOpenMessageID, (__bridge CFDataRef)data, .25, 0, NULL, NULL);
             NSLog(@"[MeiFlow] barrage event=open-sent status=%d section=%@", (int)status, sectionIdentifier);
             CFRelease(port);
-        } @finally { @synchronized (self) { MFBridgeBarrage().openPending--; } }
+        } @finally { @synchronized (MFBridgeBarrage()) { MFBridgeBarrage().openPending--; } }
     });
 }
 
 + (void)setBarrageEligibilityProvider:(BOOL (^)(NSString *))provider {
     MFBridgeBarrage().eligibilityProvider = [provider copy];
+}
++ (void)setBarrageAudienceProvider:(BOOL (^)(void))provider {
+    MFBridgeBarrage().audienceProvider = [provider copy];
 }
 + (void)refreshBarrageEligibility {
     // Role/report callers may still be finishing their main-thread mutation.
@@ -1516,12 +1520,22 @@ static void MFBridgeForegroundRefreshDarwinCallback(
         return;
     }
 
+    // 2026-11-25 audit B41: an event published while the frontmost App may
+    // not render barrage is never shown (a denied fetch still advances the
+    // client's sequence), so it is not buffered and no App is woken for it.
+    BOOL (^audienceProvider)(void) = MFBridgeBarrage().audienceProvider;
+    if (audienceProvider != nil && !audienceProvider()) {
+        MFVerboseLog(@"[MeiFlow] bridge event=publish-skipped id=%@ reason=no-eligible-foreground-app",
+              eventDictionary[@"eventIdentifier"]);
+        return;
+    }
+
     uint64_t sequence = 0;
     NSUInteger bufferedCount = 0;
     NSUInteger expiredCount = 0;
     NSUInteger overflowCount = 0;
     NSData *encodedEvent = nil;
-    @synchronized (self) {
+    @synchronized (MFBridgeBarrage()) {
         expiredCount = MFBridgeRemoveExpiredEventsLocked();
         sequence = ++MFBridgeBarrage().nextSequence;
         NSMutableDictionary<NSString *, id> *bufferedEvent = [eventDictionary mutableCopy];
@@ -1565,7 +1579,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
                                  (int64_t)(MFBridgePayloadLifetime * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        @synchronized (self) {
+        @synchronized (MFBridgeBarrage()) {
             NSUInteger removedCount = MFBridgeRemoveExpiredEventsLocked();
             if (removedCount > 0) {
                 MFBridgeBarrage().expiredEventCountTotal += removedCount;
@@ -1579,12 +1593,11 @@ static void MFBridgeForegroundRefreshDarwinCallback(
 
 + (void)startClientWithEligibilityHandler:(MFInterprocessClientEligibilityHandler)eligibilityHandler
                              eventHandler:(MFInterprocessEventHandler)eventHandler {
-    @synchronized (self) {
+    @synchronized (MFBridgePort()) {
         if (MFBridgePort().clientStarted) {
             return;
         }
         MFBridgePort().clientStarted = YES;
-        MFBridgeBarrage().clientBarrageBundleIdentifier = [NSBundle.mainBundle.bundleIdentifier copy];
         if (MFBridgePort().clientFetchQueue == nil) {
             MFBridgePort().clientFetchQueue = dispatch_queue_create(
                 "com.xcode.meiflow.client-fetch",
@@ -1592,6 +1605,9 @@ static void MFBridgeForegroundRefreshDarwinCallback(
             );
         }
         MFBridgePort().clientEligibilityHandlerBlock = [eligibilityHandler copy];
+    }
+    @synchronized (MFBridgeBarrage()) {
+        MFBridgeBarrage().clientBarrageBundleIdentifier = [NSBundle.mainBundle.bundleIdentifier copy];
         MFBridgeBarrage().clientEventHandler = [eventHandler copy];
     }
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
@@ -1609,7 +1625,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
 
 + (void)startForegroundStateRefreshClientWithHandler:(void (^)(void))handler {
     if (handler == nil) return;
-    @synchronized (self) {
+    @synchronized (MFBridgeForeground()) {
         if (MFBridgeForeground().clientForegroundRefreshStarted) return;
         MFBridgeForeground().clientForegroundRefreshStarted = YES;
         MFBridgeForeground().clientForegroundRefreshHandler = [handler copy];
@@ -1625,13 +1641,15 @@ static void MFBridgeForegroundRefreshDarwinCallback(
         stateDictionary.count == 0) {
         return;
     }
-    @synchronized (self) {
+    dispatch_queue_t stateQueue = nil;
+    @synchronized (MFBridgePort()) {
         if (MFBridgePort().clientStateQueue == nil) {
             MFBridgePort().clientStateQueue = dispatch_queue_create(
                 "com.xcode.meiflow.client-foreground-state",
                 DISPATCH_QUEUE_SERIAL
             );
         }
+        stateQueue = MFBridgePort().clientStateQueue;
     }
     NSMutableDictionary<NSString *, id> *filteredState =
         [NSMutableDictionary dictionaryWithCapacity:10];
@@ -1658,7 +1676,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
         capturedAt == nil) {
         return;
     }
-    @synchronized (self) {
+    @synchronized (MFBridgeForeground()) {
         MFBridgeForeground().clientPendingForegroundPayload = payload;
         NSNumber *generationValue = filteredState[@"geometryGeneration"];
         MFBridgeForeground().clientPendingForegroundGeneration =
@@ -1672,14 +1690,14 @@ static void MFBridgeForegroundRefreshDarwinCallback(
             return;
         }
         MFBridgeForeground().clientForegroundDeliveryScheduled = YES;
-        dispatch_async(MFBridgePort().clientStateQueue, ^{
+        dispatch_async(stateQueue, ^{
             MFBridgeAttemptPendingForegroundStateDelivery();
         });
     }
 }
 
 + (BOOL)hasForegroundStateDeliveryForGeneration:(uint64_t)generation {
-    @synchronized (self) {
+    @synchronized (MFBridgeForeground()) {
         return generation > 0 &&
             (MFBridgeForeground().clientDeliveredForegroundGeneration == generation ||
              (MFBridgeForeground().clientPendingForegroundGeneration == generation &&
@@ -1689,13 +1707,13 @@ static void MFBridgeForegroundRefreshDarwinCallback(
 }
 
 + (NSDictionary<NSString *, id> *)latestForegroundStateDictionary {
-    @synchronized (self) {
+    @synchronized (MFBridgeForeground()) {
         return [MFBridgeForeground().latestForegroundState copy];
     }
 }
 + (NSDictionary *)contentLayoutStateForBundle:(NSString *)bundle scene:(NSString *)scene pid:(NSInteger)pid {
     if(!bundle||!scene||pid<=0)return nil;
-    @synchronized(self) {
+    @synchronized (MFBridgeForeground()) {
         NSDictionary *state=MFBridgeForeground().contentLayouts[@[bundle,scene,@(pid)]];
         NSDate *date=state[@"capturedAt"];
         return date&&-[date timeIntervalSinceNow]<=MFBridgeForegroundMaximumCaptureAge?[state copy]:nil;
@@ -1728,7 +1746,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
     }
     candidate[@"serverIdentifier"] = MFBridgePort().serverIdentifier;
     NSDictionary<NSString *, id> *accepted = nil;
-    @synchronized (self) {
+    @synchronized (MFBridgeKeyboard()) {
         accepted = MFInterprocessAcceptedKeyboardExternalizationStateCandidate(
             candidate,
             MFBridgeKeyboard().latestKeyboardState,
@@ -1786,7 +1804,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
         ![normalized isEqualToString:bundleIdentifier]) {
         return;
     }
-    @synchronized (self) {
+    @synchronized (MFBridgeKeyboard()) {
         if (MFBridgeKeyboard().clientStarted) {
             return;
         }
@@ -1823,7 +1841,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
     if (![frameDictionary isKindOfClass:NSDictionary.class]) {
         return;
     }
-    @synchronized (self) {
+    @synchronized (MFBridgePort()) {
         if (MFBridgePort().clientStateQueue == nil) {
             MFBridgePort().clientStateQueue = dispatch_queue_create(
                 "com.xcode.meiflow.client-foreground-state",
@@ -1883,7 +1901,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
 
 + (void)requestKeyboardDismissalForActiveTarget {
     NSDictionary<NSString *, id> *state = nil;
-    @synchronized (self) {
+    @synchronized (MFBridgeKeyboard()) {
         state = [MFBridgeKeyboard().latestKeyboardState copy];
         if (![state[@"active"] boolValue] ||
             [state[@"bundleIdentifier"] length] == 0 || [state[@"sceneIdentifier"] length] == 0) return;
@@ -1914,12 +1932,13 @@ static void MFBridgeForegroundRefreshDarwinCallback(
                                              reason:(NSString *)reason {
     if (bundleIdentifier.length == 0 || bundleIdentifier.length > 255) return;
     NSDate *requestedAt = [NSDate date];
-    @synchronized (self) {
+    NSString *serverIdentifier = MFBridgePort().serverIdentifier ?: @"springboard";
+    @synchronized (MFBridgeKeyboard()) {
         MFBridgeKeyboard().latestKeyboardDismissal = @{
             @"requestIdentifier": NSUUID.UUID.UUIDString,
             @"bundleIdentifier": bundleIdentifier,
             @"sceneIdentifier": sceneIdentifier ?: @"",
-            @"serverIdentifier": MFBridgePort().serverIdentifier ?: @"springboard",
+            @"serverIdentifier": serverIdentifier,
             @"generation": @0,
             @"requestedAt": requestedAt,
             @"expiresAt": [requestedAt dateByAddingTimeInterval:MFInterprocessKeyboardDismissalLifetime],
@@ -1939,7 +1958,7 @@ static void MFBridgeForegroundRefreshDarwinCallback(
 
 + (NSDictionary<NSString *, id> *)
         latestKeyboardExternalizationStateDictionary {
-    @synchronized (self) {
+    @synchronized (MFBridgeKeyboard()) {
         return [MFBridgeKeyboard().clientLatestKeyboardState copy];
     }
 }

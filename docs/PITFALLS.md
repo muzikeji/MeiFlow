@@ -530,6 +530,17 @@ pending snapshot 会调用宿主并触发布局/可见性工作。274 在这些�
 - **自动验证**：`sh tests/MFQQMyComputerDockTests.sh`。
 - **设备验证状态**：入口本身已在设备上试过；MeiFlow 接入后的整条链路（Dock 点击 → 打开 → 蓝圈）未上机。
 
+### 7.35 换锁对象时，类方法里的 `@synchronized (self)` 是同一把锁的另一种写法
+
+- **版本与范围**：1.0.4-006 至 1.0.4-014，`Runtime/MFInterprocessBridgeCore.m`（2026-10-26 的“D4 第三步”，`afd1e52`）。
+- **复现步骤**：`sh tests/MFBridgeCoreLockFamilyTests.sh`（真实单元 + ThreadSanitizer）。在 `afd1e52` 至 `9c83d06` 的代码上，前台状态信箱与键盘状态两个场景都报数据竞争；不带 sanitizer 连续发布 20,000 次，12 轮里 8 轮段错误。
+- **直接证据**：ThreadSanitizer 报告里同一个属性的读与写各持有一把不同的锁——静态函数锁族状态对象，类方法锁类对象。
+- **错误认识**：把 `@synchronized (MFInterprocessBridgeCore.class)` 全部换成族对象，就完成了“按族分锁”。
+- **根因**：类方法里的 `@synchronized (self)` 锁的也是类对象，只是字面不同；按文本替换漏掉了这 21 块，同一份状态从此分属两把锁。
+- **当前规则**：换锁对象前先列出这把锁的全部写法（`X.class`、类方法里的 `self`、`[self class]`），一次改完；核对时看“这个状态对象的每一次访问持有哪把锁”，不是数替换了多少处。并发改动要有跑在真实单元上的 ThreadSanitizer 测试，文本守卫只能防止写法回退。
+- **自动验证**：`sh tests/MFBridgeCoreLockFamilyTests.sh`。
+- **设备验证状态**：修复后的测试包已装机，SpringBoard 稳定；开窗就绪、悬浮键盘等逐项验收未做。
+
 ### RootHide 的 SSH 路径不等于 SpringBoard 的可执行路径
 
 302 的手机样本报告重置 `spawn-2`，系统原始根没有 `/usr/bin/sbreload`，越狱 SSH 则能看到该路径。必须像其他 RootHide 资源一样使用 `jbroot()` 解析，不能用 SSH 中 command -v 成功代替 SpringBoard 的可执行路径验证。303 同时让失败在当前设置页可见；路径受控检查不等于设备已实际重载。

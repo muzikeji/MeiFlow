@@ -21,6 +21,8 @@ typedef void (^MFPlatformQuickReplyLiveDisplayCompletion)(BOOL, NSArray<NSDictio
 
 static NSMutableArray<NSDictionary *> *MFJobs;
 static MFPlatformQuickReplyClientNotificationIdentityHandler MFHandler;
+// 2026-11-25 audit B39: SpringBoard hosts a Dock throughout this fixture.
+static BOOL MFQuickReplyDockDemandIsActive(MFQuickReplyPlatform platform) { (void)platform; return YES; }
 
 @interface MFPlatformQuickReplyTransport : NSObject
 @end
@@ -53,7 +55,7 @@ static MFPlatformQuickReplyClientNotificationIdentityHandler MFHandler;
 @interface Probe : NSObject
 @property MFQuickReplyPlatform platform;
 @property (strong) MFQuickReplyPseudonymKeyMaterial *douyinPseudonymKeyMaterial;
-@property BOOL publishInFlight, unreadDeltaInFlight, publishPending, douyinLiveInventoryKnown;
+@property BOOL publishInFlight, unreadDeltaInFlight, publishPending, douyinLiveInventoryKnown, liveDisplayDeferredUntilDockDemand;
 @property BOOL douyinInventoryCacheSaveScheduled;
 @property (copy) NSURL *cacheDirectory;
 @property BOOL liveDisplayHasCompletedPublication, lastCompletedLiveDisplayInventoryAvailable;

@@ -17,6 +17,14 @@ static void CaptureAfter(dispatch_time_t time,dispatch_queue_t queue,dispatch_bl
 }
 #define dispatch_after CaptureAfter
 static BOOL MFInventoryHostMatches(void){return YES;}
+// 2026-11-25 audit B39: the fixture decides whether SpringBoard hosts a WeChat Dock
+// and keeps the observer the unit registers, to fire it like a published change.
+typedef int MFQuickReplyPlatform;
+static const MFQuickReplyPlatform MFQuickReplyPlatformWeChat=1;
+static BOOL dockDemand=YES;
+static dispatch_block_t dockDemandObserver;
+static BOOL MFQuickReplyDockDemandIsActive(MFQuickReplyPlatform platform){(void)platform;return dockDemand;}
+static void MFQuickReplyDockDemandObserve(MFQuickReplyPlatform platform,dispatch_block_t handler){(void)platform;dockDemandObserver=[handler copy];}
 // B24: the production function asks UIApplication; the fixture decides.
 static BOOL launching;
 __attribute__((unused)) static BOOL MFInventoryProcessStillLaunching(void){return launching;}
@@ -36,7 +44,7 @@ __attribute__((unused)) static BOOL MFInventoryProcessStillLaunching(void){retur
 }
 @end
 @interface Probe:NSObject
-@property BOOL started,invocationFinished,eventRefreshScheduled;
+@property BOOL started,invocationFinished,eventRefreshScheduled,refreshDeferredUntilDockDemand;
 @property NSUInteger inventoryAttemptGeneration;
 @property(copy) NSString *pendingRefreshReason;
 @property(strong) NSMutableArray *attempts;
@@ -45,6 +53,7 @@ __attribute__((unused)) static BOOL MFInventoryProcessStillLaunching(void){retur
 - (void)runInventoryAttempt:(NSUInteger)attempt;
 - (void)scheduleInventoryAttempt:(NSUInteger)attempt delay:(NSTimeInterval)delay reason:(NSString *)reason;
 - (void)requestRefreshForReason:(NSString *)reason;
+- (void)requestRefreshForSessionEvent:(NSString *)reason;
 - (void)applicationDidBecomeActive:(NSNotification *)notification;
 @end
 @implementation Probe
@@ -149,6 +158,27 @@ int main(int argc,const char **argv){@autoreleasepool{
   // After the launch, event refreshes work as before.
   [p requestRefreshForReason:@"unread-count-change"];assert(tasks.count==1);
   Run(0);assert(([p.attempts isEqual:@[@0,@0]]) && p.readyAttempts==2);
+ }else if([mode isEqual:@"dock-demand"]){
+  // 2026-11-25 audit B39: while SpringBoard hosts no WeChat Dock a list event only
+  // marks the list stale; lifecycle refreshes still run; a host attaching refreshes
+  // once, and only if events were skipped.
+  ready=YES;[p start];assert(tasks.count==1 && dockDemandObserver!=nil && "start schedules the first round and observes the demand");
+  Run(0);assert(([p.attempts isEqual:@[@0]]) && tasks.count==0);
+  dockDemand=NO;
+  [p requestRefreshForSessionEvent:@"unread-count-change"];[p requestRefreshForSessionEvent:@"unread-count-change"];
+  assert(tasks.count==0 && p.refreshDeferredUntilDockDemand && ([p.attempts isEqual:@[@0]]) && "no Dock host: the events schedule nothing");
+  dockDemandObserver();assert(tasks.count==0 && "a published change that is still 'no host' refreshes nothing");
+  dockDemand=YES;dockDemandObserver();
+  assert(tasks.count==1 && !p.refreshDeferredUntilDockDemand && "a host attached: the skipped events are made up by one refresh");
+  Run(0);assert(([p.attempts isEqual:@[@0,@0]]) && tasks.count==0);
+  dockDemandObserver();assert(tasks.count==0 && "nothing was skipped: attaching again refreshes nothing");
+  [p requestRefreshForSessionEvent:@"unread-count-change"];assert(tasks.count==1 && "with a Dock host an event refreshes as before");
+  Run(0);assert(p.attempts.count==3);
+  dockDemand=NO;[p requestRefreshForSessionEvent:@"unread-count-change"];assert(tasks.count==0 && p.refreshDeferredUntilDockDemand);
+  [p requestRefreshForReason:@"transport-connection-changed"];
+  assert(tasks.count==1 && !p.refreshDeferredUntilDockDemand && "a lifecycle refresh runs without a host and brings the list up to date");
+  Run(0);assert(p.attempts.count==4);
+  dockDemand=YES;dockDemandObserver();assert(tasks.count==0 && "the lifecycle refresh already covered the skipped events");
  }else abort();
  printf("PASS WeChat inventory round %s\n",mode.UTF8String);
 }}

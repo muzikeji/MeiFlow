@@ -9,10 +9,11 @@ from pathlib import Path
 import sys
 root, out = map(Path, sys.argv[1:])
 s = (root / 'SmallWindow/Service/MFSmallWindowService+Router.inc').read_text()
-a = s.index('- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:')
+a = s.index('- (MFSmallWindowPendingOpenRequest *)fullscreenShrinkPendingRequestForBundleIdentifier:')
 b = s.index('\n- (', s.index('- (void)routeFullscreenShrinkBundleIdentifier:', a) + 2)
 header = r'''#import <Foundation/Foundation.h>
 #import "MFSmallWindowRouterStateStub.h"
+#import "MFSmallWindowRequest.h"
 #ifndef MFVerboseLog
 #define MFVerboseLog(...) NSLog(__VA_ARGS__)
 #endif
@@ -43,7 +44,6 @@ static NSUInteger homeCalls, openCalls, demotionCalls;
 static BOOL demotionSucceeds = YES, environmentBlocked;
 static NSUInteger queued;
 static BOOL __attribute__((unused)) MFReturnToHomeScreenWithCompletion(void (^completion)(void), NSDictionary **details) { (void)completion; (void)details; homeCalls++; return YES; }
-static NSUInteger const MFSmallWindowRequestSourceFullscreenShrink = 5;
 typedef NSInteger MFSmallWindowMiniAnchorSide;
 @interface Presenter : NSObject
 - (void)clearPendingMiniAnchorOverride;
@@ -74,14 +74,14 @@ typedef NSInteger MFSmallWindowMiniAnchorSide;
 @property(nonatomic,copy) NSString *pendingOpeningDemotedBundleIdentifier;
 @property(nonatomic,copy) NSString *pendingInitialMiniBundleIdentifier;
 @property(nonatomic,assign) MFSmallWindowMiniAnchorSide pendingInitialMiniAnchorSide;
-- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary *)request;
+- (BOOL)enqueueLatestPendingOpenRequest:(MFSmallWindowPendingOpenRequest *)request;
 - (BOOL)demoteRecordToMini:(MFSmallWindowSessionRecord *)record error:(NSError **)error;
 - (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(NSUInteger)source;
 @end
 MF_ROUTER_STATE_STUB(MFSmallWindowService)
 @implementation MFSmallWindowService
 - (NSString *)floatingIntentDeferralReason { return (self.routerTransitionInFlight || environmentBlocked) ? @"busy" : @""; }
-- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary *)request { (void)request; queued++; return YES; }
+- (BOOL)enqueueLatestPendingOpenRequest:(MFSmallWindowPendingOpenRequest *)request { (void)request; queued++; return YES; }
 - (BOOL)demoteRecordToMini:(MFSmallWindowSessionRecord *)record error:(NSError **)error { (void)record; (void)error; demotionCalls++; return demotionSucceeds; }
 - (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(NSUInteger)source { (void)bundle; (void)source; openCalls++; }
 '''
@@ -111,6 +111,7 @@ int main(void) { @autoreleasepool {
 '''
 (out / 'shrink.m').write_text(header + s[a:b] + main)
 PY
-cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
+cc -I "$(dirname -- "$0")/fixtures" -I "$MF_PROJECT_DIR/SmallWindow/Core" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
+    "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowRequest.m" \
     "$MF_SHRINK_TMP/shrink.m" -o "$MF_SHRINK_TMP/shrink"
 "$MF_SHRINK_TMP/shrink"

@@ -8,6 +8,9 @@ typedef BOOL (^MFBarrageClientEligibilityHandler)(void);
 FOUNDATION_EXPORT NSNotificationName const MFBarrageRenderEligibilityDidChangeNotification;
 @interface MFBarrageEventBridge : NSObject
 + (void)setFullscreenEligibilityProvider:(BOOL (^)(NSString *bundleIdentifier))provider;
+// SpringBoard: whether any App can show a barrage right now (the frontmost one
+// is eligible); events published while none can are dropped, not buffered.
++ (void)setAudienceProvider:(BOOL (^ _Nullable)(void))provider;
 + (void)refreshFullscreenEligibility;
 + (BOOL)clientMayRender;
 + (void)invalidateClientRendering;

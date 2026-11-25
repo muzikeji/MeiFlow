@@ -53,23 +53,7 @@ static BOOL MFUnreadEventHostMatches(void) {
 }
 
 static Class MFUnreadDirectMethodOwner(Class cls, SEL selector) {
-    for (Class current = cls; current != Nil;
-         current = class_getSuperclass(current)) {
-        unsigned int count = 0;
-        Method *methods = class_copyMethodList(current, &count);
-        BOOL found = NO;
-        for (unsigned int index = 0; index < count; index += 1) {
-            if (method_getName(methods[index]) == selector) {
-                found = YES;
-                break;
-            }
-        }
-        free(methods);
-        if (found) {
-            return current;
-        }
-    }
-    return Nil;
+    return MFPrivateABIDirectMethodOwner(cls, selector);
 }
 
 static BOOL MFUnreadMethodContract(Class cls,
@@ -145,7 +129,7 @@ static void MFUnreadEmitEvent(NSString *source,
               argumentPresent);
     }
     [[MFWeChatSessionInventory sharedProbe]
-        requestRefreshForReason:source];
+        requestRefreshForSessionEvent:source];
 }
 
 static void MFUnreadHookNotifyNewMsg(id receiver,

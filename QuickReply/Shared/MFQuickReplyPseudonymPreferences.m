@@ -2,6 +2,7 @@
 #import "../../Runtime/MFConstants.h"
 
 #import "MFQuickReplyLimits.h"
+#import "MFQuickReplyPlatform.h"
 
 #include <string.h>
 
@@ -33,14 +34,15 @@ MFQuickReplyPseudonymPreferences *
 MFQuickReplyPseudonymPreferencesForBundleIdentifier(
     NSString *bundleIdentifier
 ) {
-    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_QQ)]) {
-        return [MFQuickReplyPseudonymPreferences qqProductionPreferences];
-    }
-    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_WECHAT)]) {
-        return [MFQuickReplyPseudonymPreferences weChatProductionPreferences];
-    }
-    if ([bundleIdentifier isEqualToString:MF_NS(MF_BUNDLE_ID_DOUYIN)]) {
-        return [MFQuickReplyPseudonymPreferences douyinProductionPreferences];
+    switch (MFQuickReplyPlatformFromBundleIdentifier(bundleIdentifier)) {
+        case MFQuickReplyPlatformQQ:
+            return [MFQuickReplyPseudonymPreferences qqProductionPreferences];
+        case MFQuickReplyPlatformWeChat:
+            return [MFQuickReplyPseudonymPreferences weChatProductionPreferences];
+        case MFQuickReplyPlatformDouyin:
+            return [MFQuickReplyPseudonymPreferences douyinProductionPreferences];
+        case MFQuickReplyPlatformUnknown:
+            break;
     }
     return nil;
 }

@@ -55,62 +55,6 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
 @interface MFPlatformQuickReplyTransport : NSObject
 
 + (void)startSpringBoardServerState;
-/// Registers the connection consumer and its App foreground validation trigger.
-+ (void)observeClientConnectionChangesForObserver:(id)observer
-    selector:(SEL)selector foregroundNotificationName:(NSNotificationName)name;
-/// Event-driven, coalesced hello validation; accepts App foreground notifications.
-+ (void)revalidateClientConnection:(nullable NSNotification *)notification;
-
-+ (BOOL)startClientWithProcessGeneration:(NSString *)processGeneration
-                           commandHandler:
-    (MFPlatformQuickReplyClientCommandHandler)commandHandler;
-
-/// Installs the App-local resolver used by notification lookup (all three).
-/// The handler compares one-time tokens with current native identities and
-/// returns a current-generation clientRecordID; raw identities never cross IPC.
-+ (BOOL)setClientNotificationIdentityHandler:
-    (MFPlatformQuickReplyClientNotificationIdentityHandler)handler;
-
-// Current-generation unread deltas against the live-v2 snapshot (QQ /
-// Douyin). Every entry contains exactly a current opaqueHandle UUID and a
-// hasUnread CFBoolean; SpringBoard validates the whole nonempty batch and
-// republishes the snapshot once. Nothing is persisted.
-+ (BOOL)publishClientUnreadStateChanges:
-    (NSArray<NSDictionary<NSString *, id> *> *)changes
-                              completion:
-    (MFPlatformQuickReplyUnreadCompletion)completion;
-
-// Current-generation, Store-free display channel. Every item contains exactly
-// clientRecordID, stableSessionPseudonym, ordinal, avatarData, nickname,
-// selected, hasUnread and activationAvailable. Empty items are an
-// authoritative clear. nickname is current-generation only and never enters
-// the persistent preference Store.
-+ (BOOL)publishLiveDisplayItems:
-    (NSArray<NSDictionary<NSString *, id> *> *)items
-                 pseudonymKeyID:(NSString *)pseudonymKeyID
-                         revision:(uint64_t)revision
-                       completion:
-    (nullable MFPlatformQuickReplyLiveDisplayCompletion)completion;
-
-// Unavailable publishes rebindComplete=NO with empty items. It hides the
-// exported inventory without retiring the last complete internal mappings.
-+ (BOOL)publishLiveDisplayItems:
-    (NSArray<NSDictionary<NSString *, id> *> *)items
-                 pseudonymKeyID:(NSString *)pseudonymKeyID
-                         revision:(uint64_t)revision
-               inventoryAvailable:(BOOL)inventoryAvailable
-                       completion:
-    (nullable MFPlatformQuickReplyLiveDisplayCompletion)completion;
-
-// Store-free live-v2 current-surface selection delta (currently WeChat). A
-// clientRecordID selects one item; nil clears selection on a visible non-chat
-// surface. The operation never retransmits avatar/nickname data and does not
-// change inventory order.
-+ (BOOL)publishLiveSelectionForClientRecordID:
-        (nullable NSString *)clientRecordID
-                              processGeneration:(NSString *)processGeneration
-                                     completion:
-    (MFPlatformQuickReplySelectionCompletion)completion;
 
 + (nullable NSDictionary<NSString *, id> *)
     latestSpringBoardSnapshotForBundleIdentifier:
@@ -185,6 +129,69 @@ typedef void (^MFPlatformQuickReplyClientNotificationIdentityHandler)(
         (NSTimeInterval)timeToLive
                                                     completion:
         (MFPlatformQuickReplyActivationCompletion)completion;
+
+@end
+
+// The App side (2026-11-25 audit D24): implemented in
+// MFPlatformQuickReplyTransportClient.m, apart from the SpringBoard server.
+@interface MFPlatformQuickReplyTransport (Client)
+
+/// Registers the connection consumer and its App foreground validation trigger.
++ (void)observeClientConnectionChangesForObserver:(id)observer
+    selector:(SEL)selector foregroundNotificationName:(NSNotificationName)name;
+/// Event-driven, coalesced hello validation; accepts App foreground notifications.
++ (void)revalidateClientConnection:(nullable NSNotification *)notification;
+
++ (BOOL)startClientWithProcessGeneration:(NSString *)processGeneration
+                           commandHandler:
+    (MFPlatformQuickReplyClientCommandHandler)commandHandler;
+
+/// Installs the App-local resolver used by notification lookup (all three).
+/// The handler compares one-time tokens with current native identities and
+/// returns a current-generation clientRecordID; raw identities never cross IPC.
++ (BOOL)setClientNotificationIdentityHandler:
+    (MFPlatformQuickReplyClientNotificationIdentityHandler)handler;
+
+// Current-generation unread deltas against the live-v2 snapshot (QQ /
+// Douyin). Every entry contains exactly a current opaqueHandle UUID and a
+// hasUnread CFBoolean; SpringBoard validates the whole nonempty batch and
+// republishes the snapshot once. Nothing is persisted.
++ (BOOL)publishClientUnreadStateChanges:
+    (NSArray<NSDictionary<NSString *, id> *> *)changes
+                              completion:
+    (MFPlatformQuickReplyUnreadCompletion)completion;
+
+// Current-generation, Store-free display channel. Every item contains exactly
+// clientRecordID, stableSessionPseudonym, ordinal, avatarData, nickname,
+// selected, hasUnread and activationAvailable. Empty items are an
+// authoritative clear. nickname is current-generation only and never enters
+// the persistent preference Store.
++ (BOOL)publishLiveDisplayItems:
+    (NSArray<NSDictionary<NSString *, id> *> *)items
+                 pseudonymKeyID:(NSString *)pseudonymKeyID
+                         revision:(uint64_t)revision
+                       completion:
+    (nullable MFPlatformQuickReplyLiveDisplayCompletion)completion;
+
+// Unavailable publishes rebindComplete=NO with empty items. It hides the
+// exported inventory without retiring the last complete internal mappings.
++ (BOOL)publishLiveDisplayItems:
+    (NSArray<NSDictionary<NSString *, id> *> *)items
+                 pseudonymKeyID:(NSString *)pseudonymKeyID
+                         revision:(uint64_t)revision
+               inventoryAvailable:(BOOL)inventoryAvailable
+                       completion:
+    (nullable MFPlatformQuickReplyLiveDisplayCompletion)completion;
+
+// Store-free live-v2 current-surface selection delta (currently WeChat). A
+// clientRecordID selects one item; nil clears selection on a visible non-chat
+// surface. The operation never retransmits avatar/nickname data and does not
+// change inventory order.
++ (BOOL)publishLiveSelectionForClientRecordID:
+        (nullable NSString *)clientRecordID
+                              processGeneration:(NSString *)processGeneration
+                                     completion:
+    (MFPlatformQuickReplySelectionCompletion)completion;
 
 @end
 

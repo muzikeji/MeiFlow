@@ -13,22 +13,17 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)start;
 /// SpringBoard authority for Barrage; content aspect never grants fullscreen ownership.
 - (BOOL)allowsFullscreenBarrageForBundleIdentifier:(NSString *)bundleIdentifier;
+/// The same authority asked for whichever App is frontmost; NO on the Home
+/// screen, in a portrait App or while the frontmost App is a small window.
+- (BOOL)frontmostApplicationAllowsFullscreenBarrage;
 - (void)openBundleIdentifier:(NSString *)bundleIdentifier
                   fromSource:(MFSmallWindowRequestSource)source;
 /// Synchronous SpringBoard admission boundary for notification gestures.
 /// YES means the request was routed or safely queued and the caller may
 /// consume the notification transition without executing its system action.
-- (BOOL)openNotificationBundleIdentifierIfAdmissible:
-    (NSString *)bundleIdentifier;
-/// Platform-isolated extension of the synchronous notification admission
-/// boundary for WeChat/QQ/Douyin. `conversationIdentifier` is a short-lived
-/// SpringBoard challenge UUID for QQ/WeChat live-v2 and a current opaque handle
-/// for Douyin legacy transport; it is never a raw App identity. Nil preserves
-/// generic per-App routing.
-- (BOOL)openNotificationBundleIdentifierIfAdmissible:
-    (NSString *)bundleIdentifier
-                         conversationIdentifier:
-    (nullable NSString *)conversationIdentifier;
+/// `conversationIdentifier` is a short-lived SpringBoard challenge UUID
+/// (WeChat / QQ / Douyin alike, 425); it is never a raw App identity. Nil
+/// keeps generic per-App routing.
 /// Preserves the user's goal even when no usable conversation challenge can
 /// be resolved. The handler receives immutable admission/commit/terminal
 /// snapshots asynchronously on main; YES still means admission only.
@@ -50,7 +45,6 @@ NS_ASSUME_NONNULL_BEGIN
     (void (^ _Nullable)(NSDictionary<NSString *, id> *snapshot))outcomeHandler;
 - (void)shrinkFullscreenBundleIdentifier:(NSString *)bundleIdentifier
                          toMiniAnchorSide:(MFSmallWindowMiniAnchorSide)side;
-- (void)closeActiveWindow;
 
 @end
 

@@ -15,11 +15,13 @@ MF_CONTROL="$MF_PROJECT_DIR/control"
 fail() { echo "iOS 16 contract generations source test failed: $1" >&2; exit 1; }
 require() { grep -Fq -- "$2" "$1" || fail "$3"; }
 count() { grep -Fc -- "$2" "$1" || true; }
-# Scene view controller geometry: iOS 17 dual-canvas setter, iOS 16 single-orientation setter.
-require "$MF_PROVIDER" '@"setContentReferenceSize:withContentOrientation:andContainerOrientation:"' 'the iOS 17 geometry setter is gone'
-require "$MF_PROVIDER" '@"setContentReferenceSize:withInterfaceOrientation:"' 'the iOS 16 geometry setter is not carried'
-require "$MF_PROVIDER" '@"v40@0:8{CGSize=dd}16q32"' 'the iOS 16 geometry setter is not type-checked'
-require "$MF_PROVIDER" 'singleOrientationGeometry' 'the geometry generation is not recorded'
+# The Scene view controller geometry setters (iOS 17 dual-canvas, iOS 16
+# single-orientation) were only reached from the controller-owned host route,
+# which was rejected at 150 and never called since; the route and its two
+# generations left with it (2026-11-25 audit F17).
+if grep -Fq 'setContentReferenceSize:' "$MF_PROVIDER"; then
+    fail 'the rejected controller-owned host route must stay removed'
+fi
 require "$MF_PROVIDER" '@"newSceneViewWithReferenceSize:orientation:hostRequester:"' 'the iOS 16 scene-view factory is not inventoried'
 # Banner: iOS 17 request-presenter stage hook, iOS 16 long-look transition hook.
 require "$MF_TWEAK" 'shouldTransitionToStage:(NSInteger)stage' 'the iOS 17 banner hook is gone'

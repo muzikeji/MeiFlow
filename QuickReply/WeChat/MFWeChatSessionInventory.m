@@ -8,6 +8,7 @@
 #import "MFWeChatLiveDisplayProducer.h"
 #import "../Shared/MFQuickReplyLimits.h"
 #import "../Shared/MFQuickReplyPlatform.h"
+#import "../Shared/MFQuickReplyDockDemand.h"
 
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
@@ -71,6 +72,8 @@ typedef int64_t (*MFInventoryUnreadCountIMP)(id, SEL, id);
 @property (nonatomic, assign) BOOL runtimeShapeMetadataEmitted;
 @property (nonatomic, assign) BOOL eventRefreshScheduled;
 @property (nonatomic, copy) NSString *pendingRefreshReason;
+// B39: WeChat reported list events while SpringBoard hosted no WeChat Dock.
+@property (nonatomic, assign) BOOL refreshDeferredUntilDockDemand;
 - (void)runInventoryAttempt:(NSUInteger)attempt;
 - (void)scheduleInventoryAttempt:(NSUInteger)attempt
                             delay:(NSTimeInterval)delay
@@ -1531,7 +1534,12 @@ static void MFInventoryEmitCapability190Metadata(void) {
         typeof(self) strongSelf = weakSelf;
         if (strongSelf == nil || strongSelf.inventoryAttemptGeneration != generation)
             return;
+        // 2026-11-25 audit B39, step 0: what one attempt (enumeration and, when the
+        // list changed, the publication) costs the main thread. Verbose only.
+        CFAbsoluteTime attemptStartedAt __attribute__((unused)) = CFAbsoluteTimeGetCurrent();
         [strongSelf runInventoryAttempt:attempt];
+        MFVerboseLog(@"[MeiFlow] quick-reply-session-inventory event=attempt-cost attempt=%lu elapsedMs=%.1f identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+              (unsigned long)attempt, (CFAbsoluteTimeGetCurrent() - attemptStartedAt) * 1000.0);
     });
     MFVerboseLog(@"[MeiFlow] quick-reply-session-inventory event=attempt-scheduled attempt=%lu delayMs=%lu reason=%@ maximumAttempts=%lu enumerateReportedCount=1 primaryListStructuralFilter=1 isChatSessionDiagnosticOnly=1 sessionCountSafetyLimit=%u main=1 privateInvocation=0 objectClassRead=0 identityRead=0 contentCaptured=0",
           (unsigned long)attempt,
@@ -1558,6 +1566,16 @@ static void MFInventoryEmitCapability190Metadata(void) {
            selector:@selector(applicationDidBecomeActive:)
                name:UIApplicationDidBecomeActiveNotification
              object:nil];
+    // 2026-11-25 audit B39: a WeChat Dock host attached in SpringBoard. Bring
+    // the list up to date only if events were skipped while nobody saw it.
+    __weak typeof(self) weakDemandSelf = self;
+    MFQuickReplyDockDemandObserve(MFQuickReplyPlatformWeChat, ^{
+        typeof(self) demandSelf = weakDemandSelf;
+        if (demandSelf.refreshDeferredUntilDockDemand &&
+            MFQuickReplyDockDemandIsActive(MFQuickReplyPlatformWeChat)) {
+            [demandSelf requestRefreshForReason:@"dock-host-attached"];
+        }
+    });
     if (MFInventoryProcessStillLaunching()) {
         // did-become-active starts the first round once the launch is over;
         // the fallback covers a launch that never activates.
@@ -1606,6 +1624,29 @@ static void MFInventoryEmitCapability190Metadata(void) {
     [self requestRefreshForReason:@"application-did-become-active"];
 }
 
+// A list or unread event from WeChat itself (2026-11-25 audit B39). Each
+// refresh enumerates every conversation on the main thread and, when anything
+// changed, publishes the whole list. While SpringBoard hosts no WeChat Dock
+// nobody can see the result, so the list is only marked stale; the refresh
+// runs when a host attaches. Lifecycle refreshes (activation, a new transport
+// connection) go through requestRefreshForReason: and always run.
+- (void)requestRefreshForSessionEvent:(NSString *)reason {
+    if (!NSThread.isMainThread) {
+        NSString *reasonCopy = [reason copy];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self requestRefreshForSessionEvent:reasonCopy];
+        });
+        return;
+    }
+    if (!MFQuickReplyDockDemandIsActive(MFQuickReplyPlatformWeChat)) {
+        self.refreshDeferredUntilDockDemand = YES;
+        MFVerboseLog(@"[MeiFlow] quick-reply-session-inventory event=event-refresh-deferred reason=%@ cause=no-dock-host identityLogged=0 contentCaptured=0",
+              reason.length > 0 ? reason : @"event");
+        return;
+    }
+    [self requestRefreshForReason:reason];
+}
+
 - (void)requestRefreshForReason:(NSString *)reason {
     if (!NSThread.isMainThread) {
         NSString *reasonCopy = [reason copy];
@@ -1625,6 +1666,7 @@ static void MFInventoryEmitCapability190Metadata(void) {
               reason.length > 0 ? reason : @"event");
         return;
     }
+    self.refreshDeferredUntilDockDemand = NO;
     self.pendingRefreshReason = reason.length > 0 ? reason : @"event";
     if (self.eventRefreshScheduled) {
         return;
@@ -1646,7 +1688,12 @@ static void MFInventoryEmitCapability190Metadata(void) {
         strongSelf.pendingRefreshReason = nil;
         MFVerboseLog(@"[MeiFlow] quick-reply-session-inventory event=event-refresh reason=%@ debounceMs=180 periodicTimer=0 identityLogged=0 contentCaptured=0",
               refreshReason);
+        // 2026-11-25 audit B39, step 0: what one attempt (enumeration and, when the
+        // list changed, the publication) costs the main thread. Verbose only.
+        CFAbsoluteTime attemptStartedAt __attribute__((unused)) = CFAbsoluteTimeGetCurrent();
         [strongSelf runInventoryAttempt:0];
+        MFVerboseLog(@"[MeiFlow] quick-reply-session-inventory event=attempt-cost attempt=%lu elapsedMs=%.1f identityLogged=0 nicknameLogged=0 avatarBytesLogged=0",
+              (unsigned long)0, (CFAbsoluteTimeGetCurrent() - attemptStartedAt) * 1000.0);
     });
 }
 

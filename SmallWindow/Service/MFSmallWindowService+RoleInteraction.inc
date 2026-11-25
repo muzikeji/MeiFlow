@@ -62,19 +62,17 @@
         }
         [self supersedePendingOpenContinuationsWithReason:@"user-floating-role-change"];
     }
-    NSDictionary *request = @{
-        @"bundleIdentifier": record.bundleIdentifier,
-        @"recordIdentifier": record.recordIdentifier,
-        @"contextIdentifier": worker.context.contextIdentifier,
-        @"action": @(action)
-    };
+    MFSmallWindowRoleRequest *request = [[MFSmallWindowRoleRequest alloc]
+        initWithBundleIdentifier:record.bundleIdentifier
+                recordIdentifier:record.recordIdentifier
+               contextIdentifier:worker.context.contextIdentifier
+                          action:action
+       retiringContextIdentifier:nil];
     if ([self floatingIntentDeferralReason].length > 0) {
-        NSMutableDictionary *queued = [request mutableCopy];
-        if (self.admissionController.pendingRoleRequest[@"retiringContextIdentifier"] != nil) {
-            queued[@"retiringContextIdentifier"] =
-                self.admissionController.pendingRoleRequest[@"retiringContextIdentifier"];
-        }
-        self.admissionController.pendingRoleRequest = queued;
+        // A retirement the queued request was already waiting for stays owed.
+        self.admissionController.pendingRoleRequest =
+            [request requestRetiringContextIdentifier:
+                self.admissionController.pendingRoleRequest.retiringContextIdentifier];
         // Cancellation may finish old cleanup and drain synchronously. The
         // replacement role must already own its queue position.
         for (MFSmallWindowService *owner in self.routingComponent.bundleSessionsSnapshot) {
@@ -89,9 +87,8 @@
     if (plan.kind == MFSmallWindowRoleChangeRetireThenMove) {
         MFSmallWindowService *victim = [self.routingComponent bundleSessionForBundleIdentifier:plan.otherRecord.bundleIdentifier];
         if (victim == nil || victim.context != plan.otherRecord.sessionContext) return;
-        NSMutableDictionary *pending = [request mutableCopy];
-        pending[@"retiringContextIdentifier"] = victim.context.contextIdentifier;
-        self.admissionController.pendingRoleRequest = pending;
+        self.admissionController.pendingRoleRequest =
+            [request requestRetiringContextIdentifier:victim.context.contextIdentifier];
         // Existing close-preserving-task path removes only the old floating role.
         // It never activates a historical underlay or parks another App at Edge.
         [self requestCloseWorker:victim reason:@"role-slot-replaced-to-background"];
@@ -153,14 +150,15 @@
     // A deferred user intent still owns this queue position. Later public
     // intents explicitly supersede it; internal replay cannot jump ahead.
     if ([self floatingIntentDeferralReason].length > 0) return YES;
-    NSDictionary *request = self.admissionController.pendingRoleRequest;
+    MFSmallWindowRoleRequest *request = self.admissionController.pendingRoleRequest;
     self.admissionController.pendingRoleRequest = nil;
-    MFSmallWindowService *worker = [self.routingComponent bundleSessionForBundleIdentifier:request[@"bundleIdentifier"]];
-    MFSmallWindowSessionRecord *record = [self.routingComponent.sessionRegistry recordForBundleIdentifier:request[@"bundleIdentifier"]];
+    MFSmallWindowService *worker = [self.routingComponent bundleSessionForBundleIdentifier:request.bundleIdentifier];
+    MFSmallWindowSessionRecord *record = [self.routingComponent.sessionRegistry recordForBundleIdentifier:request.bundleIdentifier];
     if (worker == nil || record == nil || record.sessionContext != worker.context ||
-        ![record.recordIdentifier isEqualToString:request[@"recordIdentifier"]] ||
-        ![worker.context.contextIdentifier isEqualToString:request[@"contextIdentifier"]]) return NO;
-    [self executeRoleChangeForWorker:worker action:[request[@"action"] unsignedIntegerValue] replay:YES];
+        ![request targetsBundleIdentifier:request.bundleIdentifier
+                         recordIdentifier:record.recordIdentifier
+                        contextIdentifier:worker.context.contextIdentifier]) return NO;
+    [self executeRoleChangeForWorker:worker action:(MFSmallWindowRoleAction)request.action replay:YES];
     return self.admissionController.transitionInFlight;
 }
 

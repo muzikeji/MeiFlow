@@ -102,8 +102,11 @@ static id<MFNotificationWindowOpening> MFNotificationInstalledWindowOpener;
 - (BOOL)openBarrageBulletin:(id)bulletin
           sectionIdentifier:(NSString *)sectionIdentifier
            conversationGoal:(BOOL)conversationGoal {
-    if (![NSThread isMainThread] || sectionIdentifier.length == 0 ||
-        !MFPreferencesBool(@"SmallWindowEnabled", YES)) {
+    if (![NSThread isMainThread] || sectionIdentifier.length == 0) {
+        return NO;
+    }
+    if (!MFPreferencesBool(@"SmallWindowEnabled", YES)) {
+        NSLog(@"[MeiFlow] barrage-open stage=admission-rejected reason=small-window-disabled systemActionExecuted=0 failClosed=1");
         return NO;
     }
     MFSystemLockStateResolution lockState = MFResolveSystemLockState(NULL);
@@ -118,7 +121,7 @@ static id<MFNotificationWindowOpening> MFNotificationInstalledWindowOpener;
         return NO;
     }
     // The same opaque material as the pull-down: a one-time challenge for
-    // WeChat/QQ, a current opaque handle for Douyin; never a raw identity.
+    // WeChat / QQ / Douyin; never a raw identity.
     BOOL conversationPlatform =
         MFNotificationConversationReferenceKindForBundleIdentifier(sectionIdentifier) !=
             MFNotificationConversationReferenceKindNone;

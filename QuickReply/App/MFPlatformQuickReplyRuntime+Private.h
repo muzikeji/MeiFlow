@@ -809,6 +809,8 @@ static inline UIImage *MFObservedQQShownImageForView(id view) {
 @property (nonatomic, assign) BOOL lastCompletedLiveDisplayInventoryAvailable;
 @property (nonatomic, assign) uint64_t liveDisplayPublicationRevision;
 @property (nonatomic, assign) BOOL liveDisplayHasCompletedPublication;
+// B39: a changed inventory was held back because SpringBoard hosted no Dock.
+@property (nonatomic, assign) BOOL liveDisplayDeferredUntilDockDemand;
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, id> *>
     *lastCompletedLiveDisplayItems;
 @property (nonatomic, weak, nullable) UIViewController

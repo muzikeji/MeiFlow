@@ -58,6 +58,7 @@ static SInt32 MFTransportSendRequest(CFMessagePortRef remote, SInt32 messageID,
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wnullability-completeness"
 #import "QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+#import "QuickReply/Shared/MFPlatformQuickReplyTransportClient.m"
 #pragma clang diagnostic pop
 #undef CFMessagePortCreateRemote
 #undef CFMessagePortSendRequest

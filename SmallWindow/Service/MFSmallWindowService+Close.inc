@@ -1,7 +1,3 @@
-- (void)closeActiveWindow {
-    [self closeActiveWindowWithReason:@"external-request"];
-}
-
 // The root close (audit D1, second step): explicit close / disable owns the
 // dormant intent and enqueues the focused (or every) record; a bundle session
 // overrides this with the worker close in MFSmallWindowBundleSession+Close.inc.

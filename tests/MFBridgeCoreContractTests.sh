@@ -9,6 +9,6 @@ TMP=$(mktemp -d /private/tmp/mf-bridge-core-contract.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation -I "$ROOT" \
     "$ROOT/tests/MFBridgeCoreContractTests.m" -o "$TMP/test"
-for mode in barrage-open keyboard-dismissal foreground-dedupe; do
+for mode in barrage-open keyboard-dismissal foreground-dedupe barrage-audience; do
     "$TMP/test" "$mode"
 done

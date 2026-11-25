@@ -13,9 +13,6 @@
 #import "QuickReply/Shared/MFNotificationIdentityEnvelope.h"
 #import "QuickReply/Shared/MFQuickReplyPlatform.h"
 
-static NSString *const MFLookupWeChatBundleIdentifier = MF_NS(MF_BUNDLE_ID_WECHAT);
-static NSString *const MFLookupQQBundleIdentifier = MF_NS(MF_BUNDLE_ID_QQ);
-static NSString *const MFLookupDouyinBundleIdentifier = MF_NS(MF_BUNDLE_ID_DOUYIN);
 // A cold WeChat launch reaches window-committed about 7 s after admission and
 // its session inventory follows later; the one-time challenge must outlive that
 // plus the activation wait (device, 400: expired at 11.6 s, "暂未定位到会话").
@@ -64,12 +61,9 @@ NSString *MFNotificationThreadIdentifier(id notificationObject) {
 
 MFNotificationConversationReferenceKind
 MFNotificationConversationReferenceKindForBundleIdentifier(NSString *bundleIdentifier) {
-    if ([bundleIdentifier isEqualToString:MFLookupWeChatBundleIdentifier] ||
-        [bundleIdentifier isEqualToString:MFLookupQQBundleIdentifier] ||
-        [bundleIdentifier isEqualToString:MFLookupDouyinBundleIdentifier]) {
-        return MFNotificationConversationReferenceKindChallenge;
-    }
-    return MFNotificationConversationReferenceKindNone;
+    // One platform classification for the dylib (2026-11-25 audit R30).
+    return MFQuickReplyPlatformFromBundleIdentifier(bundleIdentifier) == MFQuickReplyPlatformUnknown ?
+        MFNotificationConversationReferenceKindNone : MFNotificationConversationReferenceKindChallenge;
 }
 
 // Douyin: the thread and its short-ID windows, then the generic field tokens;
@@ -107,10 +101,11 @@ static NSArray<NSData *> *MFLookupDouyinTokens(id rootObject, NSData *challengeK
 // The identity candidates the notification carries become HMAC tokens under a
 // fresh key; the App answers the challenge from its inventory.
 static MFNotificationConversationReference *MFLookupChallenge(id rootObject, NSString *bundleIdentifier) {
-    BOOL qq = [bundleIdentifier isEqualToString:MFLookupQQBundleIdentifier];
-    BOOL douyin = [bundleIdentifier isEqualToString:MFLookupDouyinBundleIdentifier];
-    NSString *platform = MFQuickReplyPlatformIdentifier(
-        MFQuickReplyPlatformFromBundleIdentifier(bundleIdentifier));
+    MFQuickReplyPlatform quickReplyPlatform =
+        MFQuickReplyPlatformFromBundleIdentifier(bundleIdentifier);
+    BOOL qq = quickReplyPlatform == MFQuickReplyPlatformQQ;
+    BOOL douyin = quickReplyPlatform == MFQuickReplyPlatformDouyin;
+    NSString *platform = MFQuickReplyPlatformIdentifier(quickReplyPlatform);
     if (rootObject == nil) {
         return [[MFNotificationConversationReference alloc]
             initWithKind:MFNotificationConversationReferenceKindChallenge

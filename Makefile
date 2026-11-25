@@ -9,7 +9,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = MeiFlow MeiFlowCamera
 
-MeiFlow_CFLAGS = -fobjc-arc -Wall -Wextra \
+MeiFlow_CFLAGS = -fobjc-arc -Wall -Wextra -DMF_VERBOSE_LOGGING_SHARED_UNIT=1 \
 	-I$(THEOS_PROJECT_DIR) \
 	-I$(THEOS_PROJECT_DIR)/SmallWindow/Core \
 	-I$(THEOS_PROJECT_DIR)/SmallWindow/Geometry \
@@ -24,6 +24,7 @@ MF_RUNTIME_FILES = \
 	Runtime/MFAsyncOperationPolicy.c \
 	Runtime/MFRuntimeSupport.m \
 	Runtime/MFAppClientFlags.m \
+	Runtime/MFVerboseLogging.m \
 	Runtime/MFPreferences.m \
 	Runtime/MFPrivateABI.m \
 	Runtime/MFInterprocessBridgeCore.m \
@@ -38,7 +39,11 @@ MF_RUNTIME_FILES = \
 	Runtime/MFLiveObjects.m \
 	Runtime/MFNativeApplicationRouter.m \
 	Runtime/MFExternalApplicationRouter.m \
-	Runtime/MFWorkspaceOpenHub.m
+	Runtime/MFWorkspaceOpenHub.m \
+	Runtime/MFFactoryReset.m \
+	Runtime/MFAppSceneStatePublisher.m \
+	Runtime/MFSmallWindowFunctionCatalog.m \
+	Runtime/MFSystemLockState.m
 
 MF_BARRAGE_FILES = \
 	Barrage/MFAppRegistry.m \
@@ -50,8 +55,7 @@ MF_BARRAGE_FILES = \
 	Barrage/MFBarrageController.m \
 	Barrage/MFBarrageGeometry.c \
 	Barrage/MFBarrageEventBridge.m \
-	Barrage/MFForegroundBarrageClient.m \
-	Runtime/MFAppSceneStatePublisher.m
+	Barrage/MFForegroundBarrageClient.m
 
 MF_QUICK_REPLY_FILES = \
 	QuickReply/SpringBoard/MFNotificationUnreadQueue.m \
@@ -92,11 +96,13 @@ MF_QUICK_REPLY_FILES = \
 	QuickReply/App/MFQQRemoteNotificationRoute.m \
 	QuickReply/App/MFPlatformConversationABIDiagnosticProbe.m \
 	QuickReply/Shared/MFQuickReplyPlatform.m \
+	QuickReply/Shared/MFQuickReplyDockDemand.m \
 	QuickReply/SpringBoard/MFQuickReplyRetiredData.m \
 	QuickReply/Shared/MFQuickReplyPseudonymPreferences.m \
 	QuickReply/Shared/MFQQBlacklistLivePreview.m \
 	QuickReply/SpringBoard/MFQuickReplyDockProjectionPolicy.m \
 	QuickReply/Shared/MFPlatformQuickReplyTransport.m \
+	QuickReply/Shared/MFPlatformQuickReplyTransportClient.m \
 	QuickReply/App/MFPlatformQuickReplyRuntime.m \
 	QuickReply/App/MFQQQuickReplyAdapter.m \
 	QuickReply/App/MFDouyinQuickReplyAdapter.m \
@@ -141,7 +147,6 @@ MF_SMALL_WINDOW_GEOMETRY_FILES = \
 	SmallWindow/Geometry/MFSmallWindowLightweightGeometry.c \
 	SmallWindow/Geometry/MFSmallWindowNativeSceneGeometry.c \
 	SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c \
-	SmallWindow/Geometry/MFSmallWindowStartupRoleGeometry.c \
 	SmallWindow/Geometry/MFSmallWindowNativeLandscapeGeometry.c \
 	SmallWindow/Geometry/MFSmallWindowNativeSurfaceReadiness.c \
 	SmallWindow/Geometry/MFSmallWindowLandscapeWorkspaceGeometry.c \
@@ -196,7 +201,6 @@ MF_SMALL_WINDOW_INTERACTION_FILES = \
 	SmallWindow/Interaction/MFHomeGestureContinuation.m \
 	SmallWindow/Interaction/MFSmallWindowAppCatalog.m \
 	SmallWindow/Interaction/MFSmallWindowQuickItem.m \
-	Runtime/MFSmallWindowFunctionCatalog.m \
 	SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m \
 	SmallWindow/Interaction/MFSmallWindowMorePanelController.m \
 	SmallWindow/Interaction/MFSystemCornerPanGestureRecognizer.m \
@@ -213,11 +217,12 @@ MF_NOTIFICATION_FILES = \
 	Notification/MFNotificationConversationLookup.m \
 	Notification/MFNotificationSmallWindowController.m
 
-MF_SMALL_WINDOW_SERVICE_FILES = \
+MF_SMALL_WINDOW_SYSTEM_FILES = \
 	SmallWindow/System/MFSmallWindowSystemAdaptation.m \
 	SmallWindow/System/MFSmallWindowOverlayState.m \
-	SmallWindow/System/MFSmallWindowPreferences.m \
-	Runtime/MFSystemLockState.m \
+	SmallWindow/System/MFSmallWindowPreferences.m
+
+MF_SMALL_WINDOW_SERVICE_FILES = \
 	SmallWindow/Service/MFSmallWindowReportStore.m \
 	SmallWindow/Service/MFSmallWindowRouter.m \
 	SmallWindow/Service/MFSmallWindowWorker.m \
@@ -234,7 +239,7 @@ MF_SMALL_WINDOW_SERVICE_FILES = \
 	SmallWindow/Service/MFSmallWindowService.m
 
 MeiFlow_FILES = \
-	Tweak.xm Runtime/MFFactoryReset.m \
+	Tweak.xm \
 	$(MF_RUNTIME_FILES) \
 	$(MF_BARRAGE_FILES) \
 	$(MF_QUICK_REPLY_FILES) \
@@ -244,6 +249,7 @@ MeiFlow_FILES = \
 	$(MF_SMALL_WINDOW_PRESENTATION_FILES) \
 	$(MF_SMALL_WINDOW_INTERACTION_FILES) \
 	$(MF_NOTIFICATION_FILES) \
+	$(MF_SMALL_WINDOW_SYSTEM_FILES) \
 	$(MF_SMALL_WINDOW_SERVICE_FILES)
 MeiFlow_CODESIGN_FLAGS = -S -Cadhoc
 MeiFlow_FRAMEWORKS = UIKit AVFoundation ImageIO

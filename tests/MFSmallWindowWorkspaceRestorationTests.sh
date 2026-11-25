@@ -31,6 +31,7 @@ cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -f
     -I "$MF_PROJECT_DIR/SmallWindow/Core" -I "$MF_PROJECT_DIR" \
     "$MF_RESTORE_TMP/restoration.m" \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowWorkspaceIssuanceGate.m" \
+    "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowRequest.m" \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowBootstrapUnderlayPolicy.c" \
     -o "$MF_RESTORE_TMP/restoration"
 if [ "$#" -eq 0 ]; then

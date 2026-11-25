@@ -81,6 +81,20 @@ int main(void) { @autoreleasepool {
            !preferences.tapOpenEnabled && rendering[@"BarrageTapOpenEnabled"] != nil &&
            ![rendering[@"BarrageTapOpenEnabled"] boolValue] &&
            rendering[@"SmallWindowEnabled"] == nil && rendering[@"BarrageSource.com.tencent.xin"] == nil);
+    // 2026-11-25 audit B40: a tap can only open a small window, so with small
+    // windows off the App is told not to take taps even though the tap switch
+    // is on; SpringBoard's own reading of the tap switch is unchanged.
+    CFPreferencesSetAppValue(CFSTR("BarrageTapOpenEnabled"), kCFBooleanTrue, cfDomain);
+    CFPreferencesAppSynchronize(cfDomain);
+    [preferences reload];
+    assert(preferences.tapOpenEnabled && ![preferences.renderingConfiguration[@"BarrageTapOpenEnabled"] boolValue] &&
+           preferences.renderingConfiguration[@"SmallWindowEnabled"] == nil &&
+           "small windows off: the label does not take the tap from the App");
+    CFPreferencesSetAppValue(CFSTR("SmallWindowEnabled"), kCFBooleanTrue, cfDomain);
+    CFPreferencesAppSynchronize(cfDomain);
+    [preferences reload];
+    assert(preferences.tapOpenEnabled && [preferences.renderingConfiguration[@"BarrageTapOpenEnabled"] boolValue] &&
+           "small windows on again: the label takes the tap");
     for (NSString *key in @[@"BarrageEnabled", @"BarrageHideWhenCaptured", @"BarrageTapOpenEnabled", @"BarrageDisplayFormat", @"BarrageMaximumCharacters",
                             @"BarrageLaneCount", @"BarrageSource.com.tencent.xin", @"SmallWindowEnabled"]) {
         CFPreferencesSetAppValue((__bridge CFStringRef)key, NULL, cfDomain);

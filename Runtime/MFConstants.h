@@ -48,6 +48,23 @@
 #define MF_NOTIFY_LAUNCHER_ORB_IMAGE_CHANGED "com.xcode.meiflow.launcher-orb-image.changed"
 #define MF_SANDBOX_PROFILE_DIAGNOSTICS "MeiFlowDiagnostics"
 
+// Darwin names with a sender and a receiver in different targets (2026-11-25
+// audit D26): Settings -> SpringBoard reset request; the diagnostics service's
+// state change (-> Settings) and its identity request (-> every injected process).
+#define MF_NOTIFY_FACTORY_RESET_REQUEST "com.xcode.meiflow.factory-reset.request"
+#define MF_NOTIFY_DIAGNOSTICS_CHANGED "com.xcode.meiflow.diagnostics.changed"
+#define MF_NOTIFY_DIAGNOSTICS_IDENTITY_REQUEST "com.xcode.meiflow.diagnostics.identity-request"
+
+// Files under /var/mobile/Library/Preferences that a second unit names besides
+// the writer (2026-11-25 audit D26): the diagnostics snapshot collects the
+// three state files, the factory reset removes the two launcher images.
+#define MF_PREFERENCES_DIRECTORY "/var/mobile/Library/Preferences/"
+#define MF_FILE_PRODUCTION_REPORT "com.xcode.meiflow.production-report.plist"
+#define MF_FILE_PRODUCTION_HISTORY "com.xcode.meiflow.production-history.plist"
+#define MF_FILE_CAMERA_STATE "com.xcode.meiflow.camera-state.plist"
+#define MF_FILE_LAUNCHER_ORB_STATIC "com.xcode.meiflow.launcher-orb.png"
+#define MF_FILE_LAUNCHER_ORB_ANIMATED "com.xcode.meiflow.launcher-orb.gif"
+
 // In-process NSNotification names posted by the global IPC core. The Scene and
 // Keyboard bridges re-export them under their own symbols; both must use the
 // same value.

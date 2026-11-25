@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import "MFDiagnosticIdentityReporter.h"
 #import "../MFCandidateIdentity.h"
+#import "../MFConstants.h"
 #include <unistd.h>
 
 NSNotificationName const MFDiagnosticCaptureDidStartNotification = @"com.xcode.meiflow.diagnostics.capture-started";
@@ -27,7 +28,7 @@ static void MFDiagnosticIdentityRequested(CFNotificationCenterRef center, void *
 __attribute__((constructor)) static void MFDiagnosticIdentityReporterStart(void) {
     @autoreleasepool {
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),NULL,
-            MFDiagnosticIdentityRequested,CFSTR("com.xcode.meiflow.diagnostics.identity-request"),NULL,
+            MFDiagnosticIdentityRequested,CFSTR(MF_NOTIFY_DIAGNOSTICS_IDENTITY_REQUEST),NULL,
             CFNotificationSuspensionBehaviorDeliverImmediately);
     }
 }

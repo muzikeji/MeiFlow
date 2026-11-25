@@ -50,9 +50,12 @@ for types in \
         fail "C2C notification route type contract is missing: $types"
 done
 
+# The direct-owner walk is the shared one (2026-11-25 audit R31).
+grep -Fq 'class_copyMethodList' "$(dirname "$MF_SOURCE")/../../Runtime/MFPrivateABI.h" ||
+    fail "the shared direct-owner lookup no longer walks each class's own method list"
 for required in RemoteNotificationCommonUtil \
                 owner=RemoteNotificationCommonUtil object_getClass \
-                class_getInstanceMethod class_copyMethodList \
+                class_getInstanceMethod MFPrivateABIDirectMethodOwner \
                 method_getTypeEncoding method_getNumberOfArguments \
                 method_getImplementation MFPrivateABIInstallHook dladdr \
                 imagePath.lastPathComponent \

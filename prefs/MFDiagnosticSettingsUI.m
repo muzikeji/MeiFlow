@@ -1,5 +1,6 @@
 #import "MFDiagnosticSettings.h"
 #import "MFDiagnosticClient.h"
+#import "../Runtime/MFConstants.h"
 #import <Preferences/PSSpecifier.h>
 #import <objc/runtime.h>
 #include <notify.h>
@@ -39,7 +40,7 @@ static MFDiagnosticUIState *MFState(MFRootListController *owner) {
     if(!state) {
         state=[MFDiagnosticUIState new];objc_setAssociatedObject(owner,MFDiagnosticStateKey,state,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         __weak MFRootListController *weakOwner=owner; int token=-1;
-        notify_register_dispatch("com.xcode.meiflow.diagnostics.changed",&token,dispatch_get_main_queue(),^(__unused int t){
+        notify_register_dispatch(MF_NOTIFY_DIAGNOSTICS_CHANGED,&token,dispatch_get_main_queue(),^(__unused int t){
             if(weakOwner.viewIfLoaded.window) [weakOwner refreshDiagnosticCaptureState];
         });state.token=token;
     }
@@ -143,7 +144,7 @@ static NSString *MFStatusText(NSDictionary *status) {
     [super viewDidLoad];self.title=@"诊断日志报告";self.reports=@[];self.token=-1;
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refreshReports)];
     __weak typeof(self) weakSelf=self;int token=-1;
-    notify_register_dispatch("com.xcode.meiflow.diagnostics.changed",&token,dispatch_get_main_queue(),^(__unused int t){if(weakSelf.viewIfLoaded.window) [weakSelf refreshReports];});self.token=token;
+    notify_register_dispatch(MF_NOTIFY_DIAGNOSTICS_CHANGED,&token,dispatch_get_main_queue(),^(__unused int t){if(weakSelf.viewIfLoaded.window) [weakSelf refreshReports];});self.token=token;
 }
 - (void)viewWillAppear:(BOOL)animated {[super viewWillAppear:animated];[self refreshReports];}
 - (void)dealloc {if(_token>=0) notify_cancel(_token);}

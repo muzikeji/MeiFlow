@@ -2,6 +2,8 @@
 #import "MFSmallWindowRouterStateStub.h"
 #import <dispatch/dispatch.h>
 #import "MFSmallWindowRequestOutcome.h"
+#import "MFSmallWindowRequest.h"
+#import "MFSmallWindowPendingOpenFixture.h"
 #include <assert.h>
 #include <math.h>
 static BOOL handleExists = YES;
@@ -102,7 +104,8 @@ static NSUInteger windowFailureAnnouncements;
 @end
 @interface MFSmallWindowService : NSObject
 @property(nonatomic, copy) NSString *pendingInitialMiniBundleIdentifier;
-@property(nonatomic,copy) NSDictionary *pendingRoleRequest,*pendingLauncherIntent;
+@property(nonatomic,copy) MFSmallWindowRoleRequest *pendingRoleRequest;
+@property(nonatomic,copy) NSDictionary *pendingLauncherIntent;
 @property NSUInteger pendingLauncherIntentGeneration;
 @property(nonatomic,assign) BOOL routerMode;
 @property(nonatomic,assign) BOOL started;
@@ -112,14 +115,12 @@ static NSUInteger windowFailureAnnouncements;
 @property(nonatomic,strong) MFSmallWindowSessionContext *context;
 @property(nonatomic,strong) MFSmallWindowWorker *workerComponent;
 @property(nonatomic,strong) MFSmallWindowSessionRegistry *sessionRegistry;
-@property(nonatomic,strong) NSMutableArray<NSDictionary *> *pendingOpenRequests;
+@property(nonatomic,strong) NSMutableArray<MFSmallWindowPendingOpenRequest *> *pendingOpenRequests;
 @property(nonatomic,strong) NSMutableDictionary<NSString *, MFSmallWindowService *> *workersByBundle;
 @property(nonatomic,strong) MFSmallWindowRequestOutcome *activeNotificationOutcome;
 @property(nonatomic,copy) void (^notificationOutcomeHandler)(NSDictionary<NSString *, id> *);
 @property(nonatomic,copy) NSString *routedRequestIdentifier;
 @property(nonatomic,copy) NSString *routedConversationIdentifier;
-- (BOOL)openNotificationBundleIdentifierIfAdmissible:(NSString *)bundle;
-- (BOOL)openNotificationBundleIdentifierIfAdmissible:(NSString *)bundle conversationIdentifier:(NSString *)conversation;
 - (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation;
 - (void)routeOpenBundleIdentifier:(NSString *)bundle fromSource:(MFSmallWindowRequestSource)source conversationIdentifier:(NSString *)conversation notificationRequestIdentifier:(NSString *)requestIdentifier;
 - (BOOL)validateFloatingContractForWorker:(MFSmallWindowService *)worker expectedPresentation:(NSUInteger)presentation requireSettled:(BOOL)settled diagnostics:(NSDictionary **)diagnostics error:(NSError **)error;
@@ -156,7 +157,7 @@ int main(void) { @autoreleasepool {
     root.sessionRegistry = [MFSmallWindowSessionRegistry new];
     root.pendingOpenRequests = [NSMutableArray array];
     root.workersByBundle = [NSMutableDictionary dictionary];
-    assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"challenge"]);
+    assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"challenge" goal:MFSmallWindowRequestGoalConversationWindow outcomeHandler:nil]);
     assert(root.activeNotificationOutcome != nil && "admission must preserve a real request outcome");
     MFSmallWindowRequestOutcome *first = root.activeNotificationOutcome;
     assert(!first.windowCommitted && !first.terminal);
@@ -179,8 +180,8 @@ int main(void) { @autoreleasepool {
     assert(transportCompletion != nil);
     assert([worker.context.notificationActivationTransportRequestIdentifier isEqual:@"native-request"]);
     void (^oldCompletion)(NSString *, BOOL, BOOL, NSString *) = transportCompletion;
-    [root.pendingOpenRequests addObject:@{@"notificationRequestIdentifier": first.requestIdentifier}];
-    assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"new-challenge"]);
+    [root.pendingOpenRequests addObject:MFTestPendingOpen(@{@"notificationRequestIdentifier": first.requestIdentifier})];
+    assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"new-challenge" goal:MFSmallWindowRequestGoalConversationWindow outcomeHandler:nil]);
     assert(first.terminal && !first.success && [first.snapshot[@"stage"] isEqual:@"superseded"]);
     assert(transportCancellationCalls == 1 && "supersession must cancel the exact not-yet-dispatched platform request");
     assert(worker.context.notificationActivationTransportRequestIdentifier == nil);
@@ -194,7 +195,7 @@ int main(void) { @autoreleasepool {
     assert(second.terminal && second.success && [second.snapshot[@"stage"] isEqual:@"conversation-reached"]);
     transportCompletion(@"native-request", YES, NO, @"late-failure");
     assert(second.success && "terminal result must ignore duplicate ACK");
-    assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"failure-challenge"]);
+    assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"failure-challenge" goal:MFSmallWindowRequestGoalConversationWindow outcomeHandler:nil]);
     MFSmallWindowRequestOutcome *failed = root.activeNotificationOutcome;
     worker.context.notificationRequestIdentifier = failed.requestIdentifier;
     [root stageNotificationConversationIdentifier:@"failure-challenge" forWorker:worker];
@@ -205,7 +206,7 @@ int main(void) { @autoreleasepool {
     [root publishNotificationRequestOutcome:failed];
     assert(worker.context.presenter.failureMessages==1 && "a terminal outcome cannot present duplicate feedback");
     synchronousActivationCompletion = YES;
-    assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"sync-challenge"]);
+    assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"sync-challenge" goal:MFSmallWindowRequestGoalConversationWindow outcomeHandler:nil]);
     MFSmallWindowRequestOutcome *synchronous = root.activeNotificationOutcome;
     worker.context.notificationRequestIdentifier = synchronous.requestIdentifier;
     [root stageNotificationConversationIdentifier:@"sync-challenge" forWorker:worker];
@@ -220,14 +221,14 @@ int main(void) { @autoreleasepool {
     assert(app.windowCommitted && app.success && app.terminal);
     transportCompletion = nil;
     conversationSnapshot = @{@"items": @[@{@"opaqueHandle":@"selected-handle",@"selected":@YES}], @"rebindComplete": @YES, @"processGeneration": @"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", @"revision": @2};
-    assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"selected-handle"]);
+    assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"selected-handle" goal:MFSmallWindowRequestGoalConversationWindow outcomeHandler:nil]);
     MFSmallWindowRequestOutcome *cachedSelected = root.activeNotificationOutcome;
     worker.context.notificationRequestIdentifier = cachedSelected.requestIdentifier;
     [root stageNotificationConversationIdentifier:@"selected-handle" forWorker:worker];
     assert(cachedSelected.windowCommitted && !cachedSelected.terminal && transportCompletion != nil && "cached selected cannot complete the current native conversation request");
     transportCompletion(@"native-request",YES,YES,@"current-native-confirmed");
     assert(cachedSelected.success);
-    assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"expiring-challenge"]);
+    assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"expiring-challenge" goal:MFSmallWindowRequestGoalConversationWindow outcomeHandler:nil]);
     MFSmallWindowRequestOutcome *expired = root.activeNotificationOutcome;
     worker.context.notificationRequestIdentifier = expired.requestIdentifier;
     transportCompletion=nil;challengeRemaining=0.1;
@@ -246,22 +247,22 @@ int main(void) { @autoreleasepool {
     MFSmallWindowService *protectedRoot = [MFSmallWindowService new];
     protectedRoot.routerMode = YES; protectedRoot.started = YES;
     protectedRoot.sessionRegistry = [MFSmallWindowSessionRegistry new];
-    protectedRoot.pendingOpenRequests = [NSMutableArray arrayWithObject:@{
+    protectedRoot.pendingOpenRequests = [NSMutableArray arrayWithObject:MFTestPendingOpen(@{
         @"bundleIdentifier": @"app.Mini", @"source": @(MFSmallWindowRequestSourceNotificationAction)
-    }];
-    assert(![protectedRoot openNotificationBundleIdentifierIfAdmissible:@"app.A"] &&
+    })];
+    assert(![protectedRoot openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:nil goal:MFSmallWindowRequestGoalAppWindow outcomeHandler:nil] &&
            "historical notification source cannot let a banner evict a queued user restore");
     protectedRoot.routerTransitionInFlight = YES;
-    protectedRoot.pendingOpenRequests = [NSMutableArray arrayWithObject:@{
+    protectedRoot.pendingOpenRequests = [NSMutableArray arrayWithObject:MFTestPendingOpen(@{
         @"bundleIdentifier": @"app.Old", @"internalReplacementReplay": @YES,
         @"notificationRequestIdentifier": @"old-notification"
-    }];
-    assert([protectedRoot openNotificationBundleIdentifierIfAdmissible:@"app.A"] &&
+    })];
+    assert([protectedRoot openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:nil goal:MFSmallWindowRequestGoalAppWindow outcomeHandler:nil] &&
            "a newer notification may replace the old notification's optional target replay");
     MFSmallWindowService *cleanupRoot=[MFSmallWindowService new];cleanupRoot.routerMode=YES;cleanupRoot.started=YES;cleanupRoot.sessionRegistry=[MFSmallWindowSessionRegistry new];cleanupRoot.pendingOpenRequests=[NSMutableArray array];cleanupRoot.workersByBundle=[NSMutableDictionary dictionary];
     MFSmallWindowService *cleanupWorker=[MFSmallWindowService new];cleanupWorker.context=[MFSmallWindowSessionContext new];cleanupWorker.context.bundleIdentifier=@"app.A";cleanupWorker.context.sceneDestructionInvalidated=YES;cleanupWorker.context.transitionInFlight=YES;
     MFSmallWindowSessionRecord *cleanupRecord=[MFSmallWindowSessionRecord new];cleanupRecord.sessionContext=cleanupWorker.context;cleanupRecord.transitionInFlight=YES;cleanupRoot.sessionRegistry.record=cleanupRecord;cleanupRoot.workersByBundle[@"app.A"]=cleanupWorker;
-    assert([cleanupRoot openNotificationBundleIdentifierIfAdmissible:@"app.B"]&&cleanupRoot.activeNotificationOutcome!=nil);
+    assert([cleanupRoot openNotificationBundleIdentifierIfAdmissible:@"app.B" conversationIdentifier:nil goal:MFSmallWindowRequestGoalAppWindow outcomeHandler:nil]&&cleanupRoot.activeNotificationOutcome!=nil);
     [cleanupRoot finishNotificationRequestWithIdentifier:cleanupRoot.activeNotificationOutcome.requestIdentifier reason:@"test-finished" superseded:YES];
     puts("PASS notification admission recognizes Scene cleanup before selection preflight");
     // The private identity/capability checks are the boundary: run the real
@@ -271,7 +272,7 @@ int main(void) { @autoreleasepool {
         for (NSUInteger committed = 0; committed < 2; committed++) {
             root.routerTransitionInFlight = NO;
             worker.context.transitionInFlight = NO; record.transitionInFlight = NO;
-            assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"owner-loss"]);
+            assert([root openNotificationBundleIdentifierIfAdmissible:@"app.A" conversationIdentifier:@"owner-loss" goal:MFSmallWindowRequestGoalConversationWindow outcomeHandler:nil]);
             MFSmallWindowRequestOutcome *lost = root.activeNotificationOutcome;
             worker.context.notificationRequestIdentifier = lost.requestIdentifier;
             NSUInteger cancellationsBefore = transportCancellationCalls;

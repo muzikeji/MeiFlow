@@ -1575,11 +1575,13 @@ assert_method_sequence "$MF_PROVIDER" \
     'MFSceneSessionCreatePresenterHostView(' \
     '&presentationManager' \
     "150 must route the exact Scene into one system PresentationManager transaction"
-if [ "$(grep -Fc 'MFSceneSessionCreateControllerOwnedHostView(' "$MF_PROVIDER")" -ne 1 ]; then
-    fail "150 must retain only the rejected Controller helper definition, never an active call"
+# 2026-11-25 audit F17: the rejected Controller route and its ABI log are gone
+# (they were kept as uncalled definitions since 150).
+if grep -Fq 'MFSceneSessionCreateControllerOwnedHostView' "$MF_PROVIDER"; then
+    fail "the rejected Controller helper must stay removed"
 fi
-if [ "$(grep -Fc 'MFSceneSessionLogSceneViewControllerABIV147(' "$MF_PROVIDER")" -ne 1 ]; then
-    fail "150 must not run the rejected Controller ABI path during a small-window request"
+if grep -Fq 'MFSceneSessionLogSceneViewControllerABIV147' "$MF_PROVIDER"; then
+    fail "the rejected Controller ABI path must stay removed"
 fi
 assert_file_excludes "$MF_PROVIDER" \
     'useNativeCrossOrientationManager' \

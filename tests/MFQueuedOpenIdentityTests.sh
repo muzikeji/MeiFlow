@@ -27,11 +27,16 @@ head='''#import <Foundation/Foundation.h>
 '''
 tail='''return request;}
 @end
-static NSString *correlation(NSDictionary *request) {return EXPRESSION;}
+static NSString *correlation(MFSmallWindowPendingOpenRequest *request) {return EXPRESSION;}
+// 2026-11-25 audit D25: the queue holds typed requests.
+static MFSmallWindowPendingOpenRequest *queued(NSString *notificationRequestIdentifier) {
+ MFSmallWindowPendingOpenRequest *request=[[MFSmallWindowPendingOpenRequest alloc] initWithBundleIdentifier:@"com.example.target" source:MFSmallWindowRequestSourceEdgeGesture];
+ request.notificationRequestIdentifier=notificationRequestIdentifier;return request;
+}
 int main(void){@autoreleasepool{
- assert(correlation(@{})==nil);
- assert(correlation(@{@"notificationRequestIdentifier":@""})==nil && "queue replay must normalize the absent correlation, not manufacture an empty operation ID");
- assert([correlation(@{@"notificationRequestIdentifier":@"native-callback"}) isEqual:@"native-callback"]);
+ assert(correlation(queued(nil))==nil);
+ assert(correlation(queued(@""))==nil && "queue replay must normalize the absent correlation, not manufacture an empty operation ID");
+ assert([correlation(queued(@"native-callback")) isEqual:@"native-callback"]);
  Builder *b=[Builder new];b.context=[Context new];
  b.context.notificationRequestIdentifier=@"";b.context.operationRequestIdentifier=@"open-operation-1";
  MFSmallWindowRequest *request=[b build];assert(request.isValid);

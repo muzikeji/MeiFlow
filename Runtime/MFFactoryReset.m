@@ -8,7 +8,7 @@
 #import <roothide.h>
 #endif
 
-CFStringRef const MFFactoryResetRequestNotification = CFSTR("com.xcode.meiflow.factory-reset.request");
+CFStringRef const MFFactoryResetRequestNotification = CFSTR(MF_NOTIFY_FACTORY_RESET_REQUEST);
 static CFStringRef const MFResetClientNotification = CFSTR("com.xcode.meiflow.factory-reset.clients");
 static CFStringRef const MFResetDomain = CFSTR(MF_PREFERENCES_DOMAIN);
 static CFStringRef const MFResetPendingKey = CFSTR("FactoryResetPending");
@@ -26,8 +26,8 @@ BOOL MFFactoryResetOwnsPreferenceName(NSString *name) {
     // The custom landscape orb image goes too: reset brings back the panda.
     return [name isEqualToString:@"com.xcode.meiflow.plist"] ||
         ([name hasPrefix:@"com.xcode.meiflow."] && [name hasSuffix:@".plist"]) ||
-        [name isEqualToString:@"com.xcode.meiflow.launcher-orb.png"] ||
-        [name isEqualToString:@"com.xcode.meiflow.launcher-orb.gif"];
+        [name isEqualToString:MF_NS(MF_FILE_LAUNCHER_ORB_STATIC)] ||
+        [name isEqualToString:MF_NS(MF_FILE_LAUNCHER_ORB_ANIMATED)];
 }
 static BOOL MFResetConversationClient(NSString *bundle) {
     return [bundle isEqualToString:MF_NS(MF_BUNDLE_ID_DOUYIN)] ||

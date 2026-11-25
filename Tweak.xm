@@ -13,8 +13,8 @@
 #import "Barrage/MFForegroundBarrageClient.h"
 #import "QuickReply/Shared/MFPlatformQuickReplyTransport.h"
 #import "QuickReply/Shared/MFQuickReplyPlatform.h"
+#import "QuickReply/Shared/MFQuickReplyDockDemand.h"
 #import "QuickReply/SpringBoard/MFQuickReplyRetiredData.h"
-#import "QuickReply/SpringBoard/MFQuickSessionDockCoordinator.h"
 #import "QuickReply/Extension/MFQQNotificationServiceIdentity.h"
 #import "QuickReply/Shared/MFWeChatNotificationServiceIdentity.h"
 #import "QuickReply/App/MFPlatformQuickReplyRuntime.h"
@@ -331,6 +331,10 @@ static void MFAppClientFlagsDidChange(__unused CFNotificationCenterRef center, _
         [MFBarrageEventBridge setFullscreenEligibilityProvider:^BOOL(NSString *bundle) {
             return [[MFSmallWindowService sharedService] allowsFullscreenBarrageForBundleIdentifier:bundle];
         }];
+        // B41: no eligible frontmost App, nothing to buffer or wake.
+        [MFBarrageEventBridge setAudienceProvider:^BOOL {
+            return [[MFSmallWindowService sharedService] frontmostApplicationAllowsFullscreenBarrage];
+        }];
         // A tapped barrage: the notification behind it opens its conversation in a
         // Lightweight window; the system notification action never runs.
         [MFBarrageSpringBoardPipeline setOpenHandler:^(id bulletin, NSString *sectionIdentifier, BOOL conversationGoal) {
@@ -346,7 +350,8 @@ static void MFAppClientFlagsDidChange(__unused CFNotificationCenterRef center, _
         // 429: delete the retired plaintext Store and per-handle Dock keys.
         MFQuickReplyRemoveRetiredSpringBoardData();
         [MFPlatformQuickReplyTransport startSpringBoardServerState];
-        [[MFQuickSessionDockCoordinator sharedCoordinator] start];
+        // B39: no Dock is hosted yet; the three Apps publish on demand.
+        MFQuickReplyDockDemandResetAll();
         [[MFKeyboardCarrierController sharedController] start];
         %init(MFSpringBoardHooks);
         if (NSClassFromString(@"_UIKeyboardLayerHostView") != Nil) {

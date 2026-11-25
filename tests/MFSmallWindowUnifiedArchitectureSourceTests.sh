@@ -31,8 +31,6 @@ require "$MF_MAKEFILE" 'SmallWindow/Geometry/MFSmallWindowNativeSceneGeometry.c'
     "native Scene geometry must be linked"
 require "$MF_MAKEFILE" 'SmallWindow/Geometry/MFSmallWindowPresentationGeometry.c' \
     "unified presentation geometry must be linked"
-require "$MF_MAKEFILE" 'SmallWindow/Geometry/MFSmallWindowStartupRoleGeometry.c' \
-    "startup Lightweight/Mini role geometry must be linked"
 require "$MF_MAKEFILE" 'SmallWindow/Core/MFSmallWindowOpenRoutePolicy.c' \
     "the explicit Scene acquisition policy must be linked"
 require "$MF_MAKEFILE" 'Runtime/MFAppSceneStatePublisher.m' \

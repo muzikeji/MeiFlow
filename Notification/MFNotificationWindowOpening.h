@@ -13,8 +13,8 @@ typedef NS_ENUM(NSUInteger, MFNotificationOpenGoal) {
 
 @protocol MFNotificationWindowOpening <NSObject>
 /// Pull-down admission. `conversationIdentifier` is a short-lived challenge
-/// UUID for QQ / WeChat or a current opaque handle for Douyin, never a raw
-/// identity; nil keeps generic per-App routing.
+/// UUID (WeChat / QQ / Douyin alike, 425), never a raw identity; nil keeps
+/// generic per-App routing.
 - (BOOL)openNotificationBundleIdentifierIfAdmissible:(NSString *)bundleIdentifier
                               conversationIdentifier:(nullable NSString *)conversationIdentifier
                                     notificationGoal:(MFNotificationOpenGoal)goal

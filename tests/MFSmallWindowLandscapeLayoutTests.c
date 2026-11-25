@@ -1,5 +1,4 @@
 #include "../SmallWindow/Geometry/MFSmallWindowPresentationGeometry.h"
-#include "../SmallWindow/Geometry/MFSmallWindowStartupRoleGeometry.h"
 #include "../SmallWindow/Geometry/MFSmallWindowAccessoryLayout.h"
 #include <assert.h>
 #include <math.h>
@@ -47,11 +46,6 @@ int main(void){
    if(!target){near(g.shellSize.width-g.contentSize.width,g.chromeHeight);near(g.shellSize.height,g.contentSize.height);}
    else{near(g.shellSize.width,g.contentSize.width);near(g.shellSize.height-g.contentSize.height,g.chromeHeight);}
   }else{near(g.shellSize.width,g.contentSize.width);near(g.shellSize.height-g.contentSize.height,g.chromeHeight);}
-  for(int role=0;role<3;role++){
-   MFSmallWindowStartupRoleGeometry p=MFSmallWindowResolveStartupRoleGeometry(g,role);
-   assert(p.valid);near(p.contentVisualFrame.x,p.shellVisualFrame.x);near(p.contentVisualFrame.y,p.shellVisualFrame.y);
-   near(p.contentVisualFrame.width/p.contentVisualFrame.height,n.width/n.height);
-  }
  }
  for(int origin=0;origin<2;origin++)for(int scaleIndex=0;scaleIndex<3;scaleIndex++) {
   double scale=scaleIndex==0?.891:scaleIndex==1?.915:1.0;

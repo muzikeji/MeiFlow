@@ -9,7 +9,8 @@ python3 - "$MF_PROJECT_DIR" "$MF_ORDER_TMP/order.m" <<'PY'
 from pathlib import Path
 import sys
 root,out=map(Path,sys.argv[1:])
-transport=(root/'QuickReply/Shared/MFPlatformQuickReplyTransport.m').read_text()
+# 2026-11-25 audit D24: wire header, server, client.
+transport=''.join((root/'QuickReply/Shared'/name).read_text() for name in ('MFPlatformQuickReplyTransportWire.h','MFPlatformQuickReplyTransport.m','MFPlatformQuickReplyTransportClient.m'))
 a=transport.index('static void MFPlatformClientPublishLiveDisplayAttempt(',transport.index('static void MFPlatformClientPublishLiveDisplayAttempt(')+1)
 b=transport.index('static NSDictionary *MFPlatformClientAuthenticatedRequest(NSString *op,',a)
 attempt=transport[a:b]

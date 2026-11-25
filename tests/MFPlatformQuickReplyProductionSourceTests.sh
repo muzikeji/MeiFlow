@@ -3,12 +3,14 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+# 2026-11-25 audit D24: the transport is a wire header, a server and a client unit.
+MF_TRANSPORT=$(mktemp /private/tmp/mf-transport-text.XXXXXX)
+sh "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/materialize_transport_text.sh" > "$MF_TRANSPORT"
 MF_PLATFORM_ROOT="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 MF_ADAPTER=$(mktemp /private/tmp/mf-platform-production.XXXXXX)
 MF_SERVICE=$(mktemp /private/tmp/mf-platform-small-window.XXXXXX)
 MF_HOOK_COORDINATOR="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyHookCoordinator.m"
-trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE"' EXIT HUP INT TERM
+trap 'rm -f "$MF_ADAPTER" "$MF_SERVICE" "$MF_TRANSPORT"' EXIT HUP INT TERM
 # Inspect the runtime and its explicit stateless native-access/catalog owners.
 cat "$MF_PROJECT_DIR/QuickReply/App/MFQuickReplyRuntimeValues.m" \
     "$MF_PROJECT_DIR/QuickReply/App/MFPlatformObservedABIContracts.m" \

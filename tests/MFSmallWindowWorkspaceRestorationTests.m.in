@@ -36,9 +36,6 @@ static MFFrontmostApplicationResolutionState MFResolveFrontmostApplication(NSStr
 }
 typedef NSInteger MFSmallWindowMiniAnchorSide;
 static MFSmallWindowMiniAnchorSide const MFSmallWindowMiniAnchorSideLeft = -1;
-NSString *MFSmallWindowRequestSourceName(MFSmallWindowRequestSource source) {
-    (void)source; return @"launcher";
-}
 @interface NSObject (NotificationFeedbackBoundary)
 - (void)clearNotificationFailureMessage;
 @end
@@ -90,7 +87,7 @@ static BOOL MFReturnToHomeScreenForLiveHandoffAnimated(BOOL animated, NSDictiona
 @property(nonatomic,strong) MFSmallWindowService *router;
 @property(nonatomic,strong) NSMutableDictionary<NSString *, MFSmallWindowService *> *workersByBundle;
 @property(nonatomic,assign) NSUInteger pendingLauncherIntentGeneration;
-@property(nonatomic,copy) NSDictionary *pendingLauncherIntent;
+@property(nonatomic,copy) MFSmallWindowLauncherIntent *pendingLauncherIntent;
 @property(nonatomic,strong) NSMutableArray<NSDictionary *> *pendingOpenRequests;
 @property(nonatomic,strong) NSMutableArray<NSDictionary *> *pendingCloseRequests;
 @property(nonatomic,strong) MFSmallWindowRequestOutcome *activeNotificationOutcome;

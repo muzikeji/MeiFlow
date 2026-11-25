@@ -1050,7 +1050,7 @@
         return;
     }
     NSString *bundleIdentifier = worker.context.bundleIdentifier;
-    if ([self.admissionController.pendingRoleRequest[@"retiringContextIdentifier"]
+    if ([self.admissionController.pendingRoleRequest.retiringContextIdentifier
             isEqualToString:worker.context.contextIdentifier] &&
         ![event isEqualToString:@"closed"] && ![event isEqualToString:@"closed-keepalive"]) {
         self.admissionController.pendingRoleRequest = nil;
@@ -1063,7 +1063,7 @@
         [self.routingComponent.sessionRegistry recordForBundleIdentifier:bundleIdentifier];
     if (record == nil || record.sessionContext != worker.context ||
         [self.routingComponent bundleSessionForBundleIdentifier:bundleIdentifier] != worker) {
-        if ([self.admissionController.pendingRoleRequest[@"retiringContextIdentifier"]
+        if ([self.admissionController.pendingRoleRequest.retiringContextIdentifier
                 isEqualToString:worker.context.contextIdentifier]) {
             self.admissionController.pendingRoleRequest = nil;
         }
@@ -1085,8 +1085,8 @@
                 NSString *replacementBundleIdentifier =
                     self.admissionController.transitionBundleIdentifier ?: @"";
                 if (self.admissionController.pendingOpenRequests.count > 0 &&
-                    [self.admissionController.pendingOpenRequests.firstObject[@"internalReplacementReplay"] boolValue] &&
-                    [self.admissionController.pendingOpenRequests.firstObject[@"bundleIdentifier"]
+                    self.admissionController.pendingOpenRequests.firstObject.internalReplacementReplay &&
+                    [self.admissionController.pendingOpenRequests.firstObject.bundleIdentifier
                         isEqualToString:replacementBundleIdentifier]) {
                     [self.admissionController.pendingOpenRequests removeObjectAtIndex:0];
                 }

@@ -21,7 +21,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(ROOT, "tests")
-PRODUCTION = r"(Runtime|SmallWindow|QuickReply|Barrage|prefs|Diagnostics)/"
+PRODUCTION = r"(Runtime|SmallWindow|QuickReply|Barrage|Notification|prefs|Diagnostics)/"
 COMPILER = re.compile(r"(^|[\s(;&|])(cc|clang|xcrun)\b")
 SLICER = re.compile(r"\bindex\(|\bsed -n\b|\bawk\b")
 

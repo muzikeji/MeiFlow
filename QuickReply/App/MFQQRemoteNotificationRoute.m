@@ -41,12 +41,7 @@ static MFQQRemoteFullIMP MFQQRemoteOriginalFull;
 @end
 
 static const void *MFQQRemoteNormalizedIMP(IMP implementation) {
-#if __has_feature(ptrauth_calls)
-    return ptrauth_strip((const void *)implementation,
-                         ptrauth_key_function_pointer);
-#else
-    return (const void *)implementation;
-#endif
+    return MFPrivateABINormalizedIMP(implementation);
 }
 
 static NSString *MFQQRemoteImplementationImage(IMP implementation) {
@@ -62,24 +57,7 @@ static NSString *MFQQRemoteImplementationImage(IMP implementation) {
 
 static Class MFQQRemoteDirectMethodOwner(Class candidateClass,
                                           SEL selector) {
-    for (Class current = candidateClass;
-         current != Nil;
-         current = class_getSuperclass(current)) {
-        unsigned int methodCount = 0;
-        Method *methods = class_copyMethodList(current, &methodCount);
-        BOOL found = NO;
-        for (unsigned int index = 0; index < methodCount; index += 1) {
-            if (method_getName(methods[index]) == selector) {
-                found = YES;
-                break;
-            }
-        }
-        free(methods);
-        if (found) {
-            return current;
-        }
-    }
-    return Nil;
+    return MFPrivateABIDirectMethodOwner(candidateClass, selector);
 }
 
 static UIViewController *MFQQRemoteVisibleController(

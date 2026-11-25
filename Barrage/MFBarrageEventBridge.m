@@ -6,6 +6,9 @@ NSNotificationName const MFBarrageRenderEligibilityDidChangeNotification = @"com
 + (void)setFullscreenEligibilityProvider:(BOOL (^)(NSString *))provider {
     [MFInterprocessBridgeCore setBarrageEligibilityProvider:provider];
 }
++ (void)setAudienceProvider:(BOOL (^)(void))provider {
+    [MFInterprocessBridgeCore setBarrageAudienceProvider:provider];
+}
 + (void)refreshFullscreenEligibility { [MFInterprocessBridgeCore refreshBarrageEligibility]; }
 + (BOOL)clientMayRender { return [MFInterprocessBridgeCore clientMayRenderBarrage]; }
 + (void)invalidateClientRendering { [MFInterprocessBridgeCore invalidateClientBarrageRendering]; }

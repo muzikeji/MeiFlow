@@ -9,8 +9,8 @@ NSUInteger const MFLauncherOrbImagePixelSize = 174;
 NSUInteger const MFLauncherOrbImageMaximumInputBytes = 20 * 1024 * 1024;
 NSUInteger const MFLauncherOrbImageMaximumFrames = 48;
 
-NSString * const MFLauncherOrbImageStaticFileName = @"com.xcode.meiflow.launcher-orb.png";
-NSString * const MFLauncherOrbImageAnimatedFileName = @"com.xcode.meiflow.launcher-orb.gif";
+NSString * const MFLauncherOrbImageStaticFileName = MF_NS(MF_FILE_LAUNCHER_ORB_STATIC);
+NSString * const MFLauncherOrbImageAnimatedFileName = MF_NS(MF_FILE_LAUNCHER_ORB_ANIMATED);
 
 static CFStringRef const MFLauncherOrbPNGType = CFSTR("public.png");
 static CFStringRef const MFLauncherOrbGIFType = CFSTR("com.compuserve.gif");

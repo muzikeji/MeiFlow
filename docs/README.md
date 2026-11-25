@@ -1,6 +1,6 @@
 # MeiFlow 文档入口
 
-更新：2026-10-27。现行文档按 `1.0.4-009`（`main` `9141977`，iOS 16.0–17.x）的代码核对；本轮与 2026-10-19 两轮逐条核对的不符项与改正记录见审查报告 §4 与其 §5。
+更新：2026-11-25。现行文档按 `1.0.4-014`（`main` `9c83d06`，iOS 16.0–17.x）的代码核对；本轮逐条核对的不符项与改正记录见 [2026-11-25 审查](AUDIT-2026-11-25-ARCHITECTURE-REVIEW.md) §4，上一轮问题的现状见其 §5。
 
 ## 现行文档
 
@@ -9,7 +9,8 @@
 | [项目说明](../README.md) | 是什么、交付物、目录、维护命令 |
 | [ARCHITECTURE](ARCHITECTURE.md) | 交付物、`%ctor` 分派、目录职责、IPC 端口表、持久化、SmallWindow / QuickReply / Barrage 结构与主流程、依赖 |
 | [BUSINESS-CONTRACTS](BUSINESS-CONTRACTS.md) | 用户能力、入口、设置键、规则与限制、隐私数据（`tests/MFSettingsLayoutTests.sh` 校验其中的设置键） |
-| [2026-10-21 审查](AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md) | 实际进程拓扑、规模、文档不符项、上一轮问题状态、解耦、重复逻辑、业务偏差、缺陷与死代码、优化方案（取代 2026-10-19 审查，旧文可用 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md` 读取，更早的 2026-10-16 审查用 `git show 07827e3:docs/AUDIT-2026-10-16-CODE-REVIEW.md`；编号 D / R / B / F / M 与旧审查连续） |
+| [2026-11-25 审查](AUDIT-2026-11-25-ARCHITECTURE-REVIEW.md) | 现行审查（基线 `1.0.4-014`）：规模、文档不符项 M33–M47、上一轮问题状态、解耦 D23–D26、重复逻辑 R30–R32、业务偏差 B39–B42、缺陷 / 死代码 / 工具 F12–F18（含桥核心加锁回归 F12 的离线复现）、优化方案；编号与旧审查连续 |
+| 2026-10-21 审查（已移出工作树） | 上一轮审查（基线 `1.0.4-001`）及其后记（至 `1.0.4-009` 六批改动的逐项记录）；现行文档里的 D1–D22、R1–R29、B1–B38、F1–F11、M1–M32 编号出自它。读取：`git show 9c83d06:docs/AUDIT-2026-10-21-ARCHITECTURE-REVIEW.md`（更早的 2026-10-19 审查 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md`，2026-10-16 审查 `git show 07827e3:docs/AUDIT-2026-10-16-CODE-REVIEW.md`） |
 | [DEVELOPMENT](DEVELOPMENT.md) | 当前状态、待办优先级与验收标准 |
 | [HISTORY](HISTORY.md) | 404 起的逐包记录：版本、内容、验收要点（2026-10-22 从 DEVELOPMENT 搬出） |
 | [BASELINE](BASELINE.md) | 版本、source SHA、构建与测试统计 |

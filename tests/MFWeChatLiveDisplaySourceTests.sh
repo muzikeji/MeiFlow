@@ -59,7 +59,7 @@ require "$MF_INVENTORY_HEADER" 'requestRefreshForReason:' \
     'WeChat inventory does not expose an event-driven refresh entrypoint'
 require "$MF_INVENTORY" 'UIApplicationDidBecomeActiveNotification' \
     'WeChat foreground does not refresh current inventory'
-require "$MF_UNREAD" 'requestRefreshForReason:source' \
+require "$MF_UNREAD" 'requestRefreshForSessionEvent:source' \
     'WeChat new-message events do not refresh current order'
 unread_contract=$(sed -n '/^static BOOL MFUnreadMethodContract(/,/^}/p' \
     "$MF_UNREAD")

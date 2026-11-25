@@ -47,32 +47,7 @@ for required in \
     'newSceneViewWithReferenceSize:contentOrientation:containerOrientation:hostRequester:' \
     '_updateClientSettingsToInterfaceOrientation:withAnimationDuration:' \
     'candidateInvoked=0' \
-    'stage=scene-view-controller-key-abi-v147' \
-    'stage=scene-view-controller-methods-v147' \
-    'stage=scene-view-controller-dual-canvas-input-v147' \
-    'stage=scene-view-controller-dual-canvas-result-v147' \
-    'stage=scene-view-controller-dual-canvas-rejected-v147' \
-    'stage=scene-view-controller-dual-canvas-exception-v147' \
-    'SBDeviceApplicationSceneViewController' \
-    '@"initWithSceneHandle:"' \
     '@"_sceneView"' \
-    '@"setContentReferenceSize:withContentOrientation:andContainerOrientation:"' \
-    'instanceCreated=1' \
-    'candidateInvoked=1' \
-    'system-scene-view-controller-dual-canvas-evidence-envelope' \
-    '@"directNativeSceneViewHost": @YES' \
-    '@"controllerOwnedNativeSceneViewHost": @YES' \
-    '@"controllerOwnedDualCanvasEvidenceOnly": @YES' \
-    '@"remoteSurfaceRevealAllowed": @NO' \
-    '@"nativeSceneViewHandleIdentityVerified": @YES' \
-    '@"sceneViewControllerHandleIdentityVerified": @YES' \
-    '@"sceneViewControllerSceneViewIdentityVerified": @YES' \
-    '@"fallbackToDefaultPresenterAllowed": @NO' \
-    'The system Scene view controller did not produce an exact dual-canvas evidence host.' \
-    'controllerRootMatchesContainerAspect' \
-    'ownedContentGeometryExact' \
-    'controllerRootUnattached' \
-    '[hostView addSubview:(UIView *)controllerView]' \
     'usesDirectNativeSceneViewHost' \
     'close-after-direct-native-host-detach' \
     'close-after-scene-view-controller-invalidate' \
@@ -80,14 +55,12 @@ for required in \
     'keepalive-after-scene-view-controller-invalidate' \
     'invalidateSceneViewControllerIfNeeded:' \
     '@"@24@0:8@16"' \
-    '@"v48@0:8{CGSize=dd}16q32q40"' \
     'crossOrientationPresentation' \
     'stage=presentation-manager-default-context-v150' \
     'stage=presentation-manager-route-v150' \
     'stage=presentation-manager-create-result-v150' \
     'managerCreatePresenterInvoked=1' \
     'controllerOwnedHostInvoked=0' \
-    '@"hostRequesterNil": @NO' \
     '@"createsSecondScene": @NO' \
     '@"clientSurfaceRotationApplied": @NO' \
     '@"serverSettingsGeometry"' \
@@ -161,10 +134,10 @@ if sed -n '/static void MFSceneSessionLogTransitionSurfaceEvidenceV139(/,/static
     fail "the 139 ABI probe must not invoke any candidate transition or Scene-view selector"
 fi
 
-if sed -n '/MFSceneSessionCreateControllerOwnedHostView(/,/static BOOL MFSceneSessionCreatePresenterHostView(/p' \
-        "$MF_PROVIDER" |
-        grep -Eq 'newSceneViewWithReferenceSize|_setSceneView:|setSceneView:'; then
-    fail "the controller-owned path must not invoke the rejected standalone SceneView factory or setter"
+# 2026-11-25 audit F17: the rejected controller-owned host route is removed,
+# not kept as an uncalled definition.
+if grep -Fq 'MFSceneSessionCreateControllerOwnedHostView' "$MF_PROVIDER"; then
+    fail "the rejected controller-owned host route must stay removed"
 fi
 
 if sed -n '/static BOOL MFSceneSessionCreatePresenterHostView(/,/static BOOL MFSceneSessionBuildSceneInputs(/p' \
@@ -175,12 +148,6 @@ fi
 
 if grep -Eq 'scenePresenter[[:space:]]*=[[:space:]]*\(?.*nativeSceneView' "$MF_PROVIDER"; then
     fail "the direct native Scene view must not masquerade as a UIScenePresenter"
-fi
-
-if ! sed -n '/MFSceneSessionCreateControllerOwnedHostView(/,/static BOOL MFSceneSessionCreatePresenterHostView(/p' \
-        "$MF_PROVIDER" |
-        grep -Fq 'MFSceneSessionInvalidateSceneViewController('; then
-    fail "every rejected controller-owned host must invalidate its exact controller"
 fi
 
 if grep -Fq 'system-scene-view-controller-owned-host' "$MF_PROVIDER"; then

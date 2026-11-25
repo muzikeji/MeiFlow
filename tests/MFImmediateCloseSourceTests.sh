@@ -204,7 +204,7 @@ contains "$MF_SERVICE" 'globalIdentityNotEnumerated' \
 
 for required in 'enqueueLatestPendingOpenRequest:' \
     'supersedePendingOpenContinuationsWithReason:' \
-    '@"internalReplacementReplay": @YES' \
+    'replacementRequest.internalReplacementReplay = YES;' \
     'latestWins=1 pending=%lu'; do
     contains "$MF_SERVICE" "$required" \
         "router open requests must use one latest-wins user intent: $required"

@@ -19,5 +19,10 @@ provider = (r / 'SmallWindow/Scene/MFIOS17SceneSessionProvider.m').read_text()
 assert '@"packageVersion": MFCandidatePackageVersion,' in provider
 generator = (r / 'scripts/generate_build_identity.py').read_text()
 assert "line.startswith('Version:')" in generator, 'the generated version is the control Version'
+# 2026-11-25 audit F13: nested agent worktrees under .claude/ are not source;
+# the identity, the bump and the build copy all leave them out.
+assert "'.claude'" in generator, 'the source SHA must not walk .claude/'
+assert '".claude"' in (r / 'scripts/bump.py').read_text(), 'bump.py must select the same files as the generator'
+assert '--exclude .claude' in (r / 'build.sh').read_text(), 'build.sh must not copy .claude/ into the build root'
 print('PASS version identity: reports and diagnostics use the generated package version; MFVersion.h keeps only the schema')
 PY

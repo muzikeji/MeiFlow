@@ -161,7 +161,7 @@
                          error:(NSError **)error;
 - (void)drainPendingRouterRequest;
 - (BOOL)enqueueLatestPendingOpenRequest:
-    (NSDictionary<NSString *, id> *)request;
+    (MFSmallWindowPendingOpenRequest *)request;
 - (void)enqueueCloseForRecord:(MFSmallWindowSessionRecord *)record reason:(NSString *)reason;
 - (BOOL)beginNextPendingRouterClose;
 - (BOOL)synchronizeRecordForWorker:(MFSmallWindowService *)worker

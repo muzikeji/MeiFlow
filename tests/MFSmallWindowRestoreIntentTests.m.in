@@ -79,7 +79,7 @@ static NSUInteger transportCancellationCalls;
 @property(nonatomic,assign) BOOL routerTransitionInFlight;
 @property(nonatomic,strong) MFSmallWindowService *router;
 @property(nonatomic,strong) MFSmallWindowSessionContext *context;
-@property(nonatomic,strong) NSMutableArray<NSDictionary *> *pendingOpenRequests;
+@property(nonatomic,strong) NSMutableArray<MFSmallWindowPendingOpenRequest *> *pendingOpenRequests;
 @property(nonatomic,strong) NSMutableDictionary<NSString *, MFSmallWindowService *> *workersByBundle;
 @property(nonatomic,strong) MFSmallWindowRequestOutcome *activeNotificationOutcome;
 @property(nonatomic,copy) void (^notificationOutcomeHandler)(NSDictionary<NSString *, id> *);
@@ -89,7 +89,7 @@ static NSUInteger transportCancellationCalls;
 - (void)routeOpenBundleIdentifier:(NSString*)bundle fromSource:(MFSmallWindowRequestSource)source;
 - (void)performOpenBundleIdentifier:(NSString*)bundle fromSource:(MFSmallWindowRequestSource)source;
 - (void)drainPendingRouterRequest;
-- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request;
+- (BOOL)enqueueLatestPendingOpenRequest:(MFSmallWindowPendingOpenRequest *)request;
 - (void)installRestoreHandler:(Presenter*)presenter;
 // The early Mini -> Lightweight switch is the worker's; here the commit is never pending.
 - (BOOL)restoreLightweightBeforeFloatingCommitForCoordinator:(MFSmallWindowCoordinator*)coordinator;
@@ -111,7 +111,7 @@ MF_ROUTER_STATE_STUB(MFSmallWindowService)
 - (void)performOpenBundleIdentifier:(NSString*)bundle fromSource:(MFSmallWindowRequestSource)source{(void)bundle;(void)source;abort();}
 - (void)drainPendingRouterRequest{}
 - (BOOL)restoreLightweightBeforeFloatingCommitForCoordinator:(MFSmallWindowCoordinator*)coordinator{(void)coordinator;return NO;}
-- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary*)request{[self.pendingOpenRequests addObject:request];return YES;}
+- (BOOL)enqueueLatestPendingOpenRequest:(MFSmallWindowPendingOpenRequest *)request{[self.pendingOpenRequests addObject:request];return YES;}
 - (void)routeOpenBundleIdentifier:(NSString*)bundle fromSource:(MFSmallWindowRequestSource)source{[self routeOpenBundleIdentifier:bundle fromSource:source conversationIdentifier:nil notificationRequestIdentifier:nil];}
 - (BOOL)validateCallbackContext:(MFSmallWindowSessionContext*)context generation:(NSUInteger)generation coordinator:(MFSmallWindowCoordinator*)coordinator{return self.context==context && self.context.coordinator==coordinator && generation==1;}
 - (void)installRestoreHandler:(Presenter*)presenter {

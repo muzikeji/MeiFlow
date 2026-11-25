@@ -5,7 +5,10 @@
 # pending lookup once a second, bounded by the command lifetime.
 set -eu
 MF_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-T="$MF_ROOT/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+# 2026-11-25 audit D24: the transport is a wire header, a server and a client unit.
+T=$(mktemp /private/tmp/mf-transport-text.XXXXXX)
+trap 'rm -f "$T"' EXIT HUP INT TERM
+sh "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/materialize_transport_text.sh" > "$T"
 fail() { echo "$1" >&2; exit 1; }
 contains() { grep -Fq -- "$1" "$T" || fail "missing: $2"; }
 contains 'static NSTimeInterval const MFPlatformNotificationLookupReissueInterval = 1.0;' 'one-second re-issue interval'

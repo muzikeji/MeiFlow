@@ -86,6 +86,10 @@ MFInterprocessAcceptedKeyboardDismissalCandidate(
 + (nullable NSDictionary *)copyCameraAccessStateForClient;
 + (void)publishDiagnosticPulse:(NSDictionary *)pulse;
 + (void)setBarrageEligibilityProvider:(BOOL (^)(NSString *bundleIdentifier))provider;
+/// SpringBoard, main thread: whether the frontmost App may render barrage at
+/// all right now. NO drops a published event before it is buffered; without a
+/// provider every event is buffered as before.
++ (void)setBarrageAudienceProvider:(BOOL (^ _Nullable)(void))provider;
 + (void)refreshBarrageEligibility;
 + (BOOL)clientMayRenderBarrage;
 + (void)invalidateClientBarrageRendering;

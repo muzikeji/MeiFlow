@@ -1,4 +1,5 @@
 #import "MFDiagnosticSessionStore.h"
+#import "../MFConstants.h"
 #import "MFDiagnosticPaths.h"
 #include <fcntl.h>
 #include <unistd.h>
@@ -380,8 +381,8 @@ static NSString *MFDiagnosticStamp(NSDate *date, NSNumber *offset) {
 - (void)copyStateSnapshots:(NSString *)phase {
 #if !defined(MF_DIAGNOSTIC_TESTING)
     NSMutableArray *results=[NSMutableArray new];
-    for(NSString *base in @[@"com.xcode.meiflow.camera-state.plist",@"com.xcode.meiflow.production-report.plist",@"com.xcode.meiflow.production-history.plist"]) {
-        NSString *source=[@"/var/mobile/Library/Preferences" stringByAppendingPathComponent:base];
+    for(NSString *base in @[MF_NS(MF_FILE_CAMERA_STATE),MF_NS(MF_FILE_PRODUCTION_REPORT),MF_NS(MF_FILE_PRODUCTION_HISTORY)]) {
+        NSString *source=[MF_NS(MF_PREFERENCES_DIRECTORY) stringByAppendingPathComponent:base];
         NSString *resolved=MFDiagnosticInstalledPath(source);
         if(![NSFileManager.defaultManager fileExistsAtPath:resolved]) resolved=source;
         NSString *name=[NSString stringWithFormat:@"%@-%@",phase,base];

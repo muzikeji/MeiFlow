@@ -210,11 +210,11 @@
             @"pendingLauncherIntentPresent": @(
                 self.admissionController.pendingLauncherIntent != nil),
             @"pendingLauncherIntentGeneration":
-                self.admissionController.pendingLauncherIntent[@"intentGeneration"] ?: @0,
+                @(self.admissionController.pendingLauncherIntent.intentGeneration),
             @"pendingLauncherIntentBundleIdentifier":
-                self.admissionController.pendingLauncherIntent[@"bundleIdentifier"] ?: @"",
+                self.admissionController.pendingLauncherIntent.bundleIdentifier ?: @"",
             @"pendingLauncherIntentSource":
-                self.admissionController.pendingLauncherIntent[@"source"] ?: @0,
+                @(self.admissionController.pendingLauncherIntent.source),
             @"pendingLauncherIntentDrainScheduled": @(
                 self.admissionController.pendingLauncherIntentDrainScheduled),
             @"manualClosePolicy": @"immediate-scene-background",

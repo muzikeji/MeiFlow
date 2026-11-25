@@ -16,6 +16,6 @@ cc -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
  -I "$MF_ROOT/SmallWindow/Interaction" -I "$MF_ROOT/Notification" -I "$MF_ROOT/QuickReply/Shared" -I "$MF_ROOT/QuickReply/SpringBoard" -I "$MF_ROOT/QuickReply/WeChat" -I "$MF_ROOT/QuickReply/App" -I "$MF_ROOT/QuickReply/Extension" -I "$MF_ROOT/SmallWindow/Core" "$MF_TMP/test.m" \
  "$MF_ROOT/QuickReply/SpringBoard/MFNotificationUnreadQueue.m" "$MF_ROOT/QuickReply/Shared/MFQuickReplyPlatform.m" \
  "$MF_ROOT/QuickReply/Shared/MFQuickReplyLiveDisplayState.m" "$MF_ROOT/QuickReply/Shared/MFQQBlacklistLivePreview.m" \
- "$MF_ROOT/QuickReply/Shared/MFPlatformQuickReplyTransport.m" -o "$MF_TMP/test"
+ "$MF_ROOT/QuickReply/Shared/MFPlatformQuickReplyTransport.m" "$MF_ROOT/QuickReply/Shared/MFPlatformQuickReplyTransportClient.m" -o "$MF_TMP/test"
 if [ "$#" -eq 0 ]; then set -- busy unavailable foreground-rejected terminal stale-terminal accepted; fi
 for MF_CASE in "$@"; do "$MF_TMP/test" "$MF_CASE"; done

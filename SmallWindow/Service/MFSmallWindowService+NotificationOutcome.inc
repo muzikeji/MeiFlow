@@ -93,10 +93,10 @@
     }
     NSIndexSet *cancelledRequests =
         [root.admissionController.pendingOpenRequests indexesOfObjectsPassingTest:^BOOL(
-            NSDictionary<NSString *, id> *request,
+            MFSmallWindowPendingOpenRequest *request,
             __unused NSUInteger index,
             __unused BOOL *stop) {
-        return [request[@"notificationRequestIdentifier"]
+        return [request.notificationRequestIdentifier
             isEqualToString:identifier];
     }];
     [root.admissionController.pendingOpenRequests removeObjectsAtIndexes:cancelledRequests];

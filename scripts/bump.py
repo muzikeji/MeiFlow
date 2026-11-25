@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EXCLUDED = {".git", ".theos", "packages", "device-access", "docs", "tests",
-            "outputs", "__pycache__", ".playwright-cli"}
+            "outputs", "__pycache__", ".playwright-cli", ".claude"}
 SUFFIXES = {".m", ".c", ".h", ".xm", ".inc", ".plist", ".png"}
 NAMES = {"Makefile", "control", "build.sh", "postinst", "prerm",
          "generate_build_identity.py"}

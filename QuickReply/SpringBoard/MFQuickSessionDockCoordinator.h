@@ -10,7 +10,6 @@ NS_ASSUME_NONNULL_BEGIN
 // concrete SmallWindow shell implementation.
 @interface MFQuickSessionDockCoordinator : NSObject
 
-+ (instancetype)sharedCoordinator;
 + (nullable instancetype)coordinatorForBundleIdentifier:
     (NSString *)bundleIdentifier;
 - (void)start;

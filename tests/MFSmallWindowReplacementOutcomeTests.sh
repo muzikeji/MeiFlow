@@ -18,7 +18,7 @@ cleanup_end = role_policy.index('\n- (', cleanup_start + 3)
 helpers += '\n' + role_policy[cleanup_start:cleanup_end]
 
 def section(source, a, b): return source[source.index(a):source.index(b, source.index(a))]
-shrink_request = section(router, '- (NSDictionary<NSString *, id> *)fullscreenShrinkPendingRequestForBundleIdentifier:', '- (void)routeFullscreenShrinkBundleIdentifier:')
+shrink_request = section(router, '- (MFSmallWindowPendingOpenRequest *)fullscreenShrinkPendingRequestForBundleIdentifier:', '- (void)routeFullscreenShrinkBundleIdentifier:')
 admission = shrink_request + section(router, '- (BOOL)openNotificationBundleIdentifierIfAdmissible:', '- (NSString *)launcherIntentDeferralReason')
 activation = section(router, '- (void)stageNotificationConversationIdentifier:', '- (void)routeOpenBundleIdentifier:')
 finish = section(router, '- (void)finishRouterTransitionForBundleIdentifier:', '- (void)rollbackPendingOpeningDemotionWithReason:')
@@ -99,7 +99,7 @@ source = source.replace('@interface MFSmallWindowService : NSObject', '''@interf
 - (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundle reason:(NSString *)reason;
 - (void)finishRouterTransitionForBundleIdentifier:(NSString *)bundle expectedGeneration:(NSUInteger)generation reason:(NSString *)reason;
 - (void)drainPendingRouterRequest;
-- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary *)request;''')
+- (BOOL)enqueueLatestPendingOpenRequest:(MFSmallWindowPendingOpenRequest *)request;''')
 source = source.replace('@implementation MFSmallWindowService\n', '''@implementation MFSmallWindowService
 - (void)clearBootstrapUnderlayWithReason:(NSString *)reason { (void)reason; }
 - (void)persistRootActiveSessionIndex {}
@@ -111,7 +111,7 @@ source = source.replace('@implementation MFSmallWindowService\n', '''@implementa
 - (void)retireWorkspaceFullRecordsExceptBundleIdentifier:(NSString *)bundle reason:(NSString *)reason { (void)bundle; (void)reason; }
 - (BOOL)validateWorkspaceFullContractForWorker:(MFSmallWindowService *)worker diagnostics:(NSDictionary **)diagnostics error:(NSError **)error { (void)worker; (void)diagnostics; (void)error; return YES; }
 - (void)retireWorkspaceFullRecordToBackgroundTask:(MFSmallWindowSessionRecord *)record reason:(NSString *)reason { (void)record; (void)reason; }
-- (BOOL)enqueueLatestPendingOpenRequest:(NSDictionary *)request { [self.pendingOpenRequests addObject:request]; return YES; }
+- (BOOL)enqueueLatestPendingOpenRequest:(MFSmallWindowPendingOpenRequest *)request { [self.pendingOpenRequests addObject:request]; return YES; }
 ''')
 # Keep the actual target route's request-ID/current-generation admission guard;
 # stop at the next native owner-reconciliation boundary and spy its entry.
@@ -133,11 +133,11 @@ static void Run(NSString *event, BOOL contextMismatch, BOOL newerRequest, BOOL e
     root.routerTransitionBundleIdentifier = @"new.B";
     root.transitionNotificationRequestIdentifier = @"request.B";
     root.pendingInteractiveReplacementBundleIdentifier = @"old.A";
-    root.pendingOpenRequests = [NSMutableArray arrayWithObject:@{
+    root.pendingOpenRequests = [NSMutableArray arrayWithObject:MFTestPendingOpen(@{
         @"bundleIdentifier": @"new.B", @"source": @1,
         @"conversationIdentifier": @"challenge.B", @"notificationRequestIdentifier": @"request.B",
         @"internalReplacementReplay": @YES
-    }];
+    })];
     MFSmallWindowRequestOutcome *outcome = [[MFSmallWindowRequestOutcome alloc]
         initWithRequestIdentifier:@"request.B" bundleIdentifier:@"new.B"
         goal:MFSmallWindowRequestGoalConversationWindow];
@@ -148,7 +148,7 @@ static void Run(NSString *event, BOOL contextMismatch, BOOL newerRequest, BOOL e
     MFSmallWindowService *victim = [MFSmallWindowService new];
     victim.context = [MFSmallWindowSessionContext new]; victim.context.bundleIdentifier = @"old.A";
     victim.context.contextIdentifier = @"old-context";
-    root.pendingRoleRequest = @{@"retiringContextIdentifier": @"old-context"};
+    root.pendingRoleRequest = [[MFSmallWindowRoleRequest alloc] initWithBundleIdentifier:@"new.B" recordIdentifier:@"new-record" contextIdentifier:@"new-context" action:0 retiringContextIdentifier:@"old-context"];
     victim.context.transitionInFlight = YES;
     victim.retainedBackgroundTasks = [NSMutableDictionary dictionary];
     MFSmallWindowSessionRecord *record = [MFSmallWindowSessionRecord new];
@@ -165,8 +165,8 @@ static void Run(NSString *event, BOOL contextMismatch, BOOL newerRequest, BOOL e
         root.activeNotificationOutcome = replacement;
         // A stale replay delivered after supersession must fail the actual
         // target route's ID admission guard, even if victim cleanup succeeds.
-        [root.pendingOpenRequests addObject:@{@"bundleIdentifier": @"new.B", @"source": @1,
-            @"notificationRequestIdentifier": @"request.B", @"internalReplacementReplay": @YES}];
+        [root.pendingOpenRequests addObject:MFTestPendingOpen(@{@"bundleIdentifier": @"new.B", @"source": @1,
+            @"notificationRequestIdentifier": @"request.B", @"internalReplacementReplay": @YES})];
     }
     [root worker:victim didReachTerminalEvent:event];
     assert(routeCalls == (expectOpen ? 1u : 0u) && "successful victim close must replay target exactly once; failure/stale cleanup must not");
@@ -193,10 +193,10 @@ static void RunOptionalContinuationFailure(BOOL newerUserTarget) {
     root.routerTransitionBundleIdentifier = @"new.B";
     root.launcherController = [Launcher new];
     root.sessionRegistry = [MFSmallWindowSessionRegistry new];
-    root.pendingOpenRequests = [NSMutableArray arrayWithObject:@{
+    root.pendingOpenRequests = [NSMutableArray arrayWithObject:MFTestPendingOpen(@{
         @"bundleIdentifier": @"new.B", @"source": @2,
         @"internalReplacementReplay": @(!newerUserTarget)
-    }];
+    })];
     [root finishRouterTransitionForBundleIdentifier:@"new.B" reason:@"close-failed"];
     assert(routeCalls == (newerUserTarget ? 1u : 0u));
     assert(root.pendingOpenRequests.count == 0);
@@ -217,6 +217,7 @@ PY
 cc -I "$(dirname -- "$0")/fixtures" -fobjc-arc -fblocks -Wall -Wextra -Werror -framework Foundation \
     -I "$MF_PROJECT_DIR/SmallWindow/Core" "$MF_REPLACE_TMP/replacement.m" \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowRequestOutcome.m" \
+    "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowRequest.m" \
     "$MF_PROJECT_DIR/SmallWindow/Core/MFSmallWindowSurfaceLease.c" \
     -o "$MF_REPLACE_TMP/replacement"
 "$MF_REPLACE_TMP/replacement"

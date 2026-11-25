@@ -9,7 +9,6 @@
 #import <roothide.h>
 #endif
 
-NSString * const MFDiagnosticControlNotification = @"com.xcode.meiflow.diagnostics.control";
 NSString * const MFDiagnosticPortName = MF_NS(MF_PORT_DIAGNOSTICS);
 NSString *MFDiagnosticInstalledPath(NSString *path) {
 #if __has_include(<roothide.h>) && !defined(MF_DIAGNOSTIC_TESTING)

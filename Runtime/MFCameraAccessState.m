@@ -11,7 +11,7 @@ static NSDictionary *MFCameraPublishedState;
 #include <math.h>
 #include <limits.h>
 
-NSString * const MFCameraAccessStatePath=@"/var/mobile/Library/Preferences/com.xcode.meiflow.camera-state.plist";
+NSString * const MFCameraAccessStatePath=MF_NS(MF_PREFERENCES_DIRECTORY MF_FILE_CAMERA_STATE);
 BOOL MFCameraAccessStateAllows(NSDictionary *state, NSArray<NSString *> *identities, NSDate *now, BOOL ownerAlive) {
     if(!ownerAlive||![state isKindOfClass:NSDictionary.class]||![state[@"version"]isEqual:@1]||![state[@"enabled"]isEqual:@YES])return NO;
     NSArray *entries=state[@"entries"];if(![entries isKindOfClass:NSArray.class]||entries.count>3)return NO;

@@ -5,7 +5,10 @@ MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_PROJECT_DIR=$(dirname "$MF_TEST_DIR")
 MF_RUNTIME="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 MF_INVENTORY="$MF_PROJECT_DIR/QuickReply/App/MFQQQuickReplyAdapter+Inventory.inc"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+# 2026-11-25 audit D24: the transport is a wire header, a server and a client unit.
+MF_TRANSPORT=$(mktemp /private/tmp/mf-transport-text.XXXXXX)
+trap 'rm -f "$MF_TRANSPORT"' EXIT HUP INT TERM
+sh "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/materialize_transport_text.sh" > "$MF_TRANSPORT"
 MF_NOTIFICATION="$MF_PROJECT_DIR/Notification/MFNotificationConversationLookup.m"
 MF_EXTENSION="$MF_PROJECT_DIR/QuickReply/Extension/MFQQNotificationServiceIdentity.m"
 MF_MAKEFILE="$MF_PROJECT_DIR/Makefile"

@@ -10,7 +10,10 @@ MF_RUNTIME_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFPlatformQuickReplyRuntime+P
 MF_DOUYIN_PRIVATE="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter+Private.h"
 MF_ADAPTER="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter.inc"
 MF_LIVE="$MF_PROJECT_DIR/QuickReply/App/MFDouyinQuickReplyAdapter+Live.inc"
-MF_TRANSPORT="$MF_PROJECT_DIR/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+# 2026-11-25 audit D24: the transport is a wire header, a server and a client unit.
+MF_TRANSPORT=$(mktemp /private/tmp/mf-transport-text.XXXXXX)
+trap 'rm -f "$MF_TRANSPORT"' EXIT HUP INT TERM
+sh "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/materialize_transport_text.sh" > "$MF_TRANSPORT"
 MF_LIVE_STATE="$MF_PROJECT_DIR/QuickReply/Shared/MFQuickReplyLiveDisplayState.m"
 
 fail() {

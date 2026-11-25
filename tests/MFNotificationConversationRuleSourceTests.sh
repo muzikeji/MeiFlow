@@ -3,7 +3,10 @@ set -eu
 
 MF_TEST_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MF_ROOT=$(dirname "$MF_TEST_DIR")
-MF_TRANSPORT="$MF_ROOT/QuickReply/Shared/MFPlatformQuickReplyTransport.m"
+# 2026-11-25 audit D24: the transport is a wire header, a server and a client unit.
+MF_TRANSPORT=$(mktemp /private/tmp/mf-transport-text.XXXXXX)
+trap 'rm -f "$MF_TRANSPORT"' EXIT HUP INT TERM
+sh "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/materialize_transport_text.sh" > "$MF_TRANSPORT"
 MF_PIPELINE="$MF_ROOT/QuickReply/App/MFQuickReplyActivationPipeline.inc"
 MF_RUNTIME="$MF_ROOT/QuickReply/App/MFPlatformQuickReplyRuntime.m"
 MF_ROUTER="$MF_ROOT/QuickReply/WeChat/MFWeChatSourceRelativeRouter.m"
