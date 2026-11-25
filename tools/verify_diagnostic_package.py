@@ -83,7 +83,7 @@ def ar_members(data: bytes) -> dict[str, bytes]:
 
 
 def source_hash(root: Path) -> str:
-    excluded = {".git", ".theos", "packages", "device-access", "docs", "tests", "outputs", "__pycache__", ".playwright-cli"}
+    excluded = {".git", ".theos", "packages", "device-access", "docs", "tests", "outputs", "__pycache__", ".playwright-cli", ".claude"}
     inputs = sorted(p for p in root.rglob("*") if p.is_file()
         and not excluded.intersection(p.relative_to(root).parts)
         and (p.suffix in {".m", ".c", ".h", ".xm", ".inc", ".plist", ".png"}
