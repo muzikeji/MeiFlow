@@ -1,6 +1,6 @@
 # MeiFlow 实际架构（按代码核对）
 
-核对日期：2026-11-25。基线：`main` = `9686b5b`（`control` = `1.0.4-016`，含 2026-11-25 审查的修复）、`Makefile`、`prefs/Makefile`、`Diagnostics/Makefile`、`layout/`、`Tweak.xm` 的 `%ctor`。本文只写代码里能找到的事实；问题、重复与建议统一放在 [2026-11-25 审查](AUDIT-2026-11-25-ARCHITECTURE-REVIEW.md)（文中 D1–D22 等旧编号出自 2026-10-21 审查 及其后记），待办在 [DEVELOPMENT](DEVELOPMENT.md)。
+核对日期：2026-11-30。基线：`control` = `1.0.4-017`（含 2026-11-25 审查的修复与 2026-11-30 的三项修复；目录行数是 1.0.4-015 发布时的统计，总数见 BASELINE）、`Makefile`、`prefs/Makefile`、`Diagnostics/Makefile`、`layout/`、`Tweak.xm` 的 `%ctor`。本文只写代码里能找到的事实；问题、重复与建议统一放在 [2026-11-25 审查](AUDIT-2026-11-25-ARCHITECTURE-REVIEW.md)（文中 D1–D22 等旧编号出自 2026-10-21 审查 及其后记），待办在 [DEVELOPMENT](DEVELOPMENT.md)。
 
 > 引用一律用“文件 + 函数 / 方法名”，不写行号。数量能用 [BASELINE](BASELINE.md) 中的命令复算。
 

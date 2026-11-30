@@ -1,6 +1,6 @@
 # MeiFlow 开发计划
 
-更新：2026-11-25，基线 `1.0.4-016`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 2026-10-15、2026-10-16、2026-10-19、2026-10-21 审查 与 [2026-11-25 审查](AUDIT-2026-11-25-ARCHITECTURE-REVIEW.md) 的发现（下表“来源”里的 D / R / B / F 编号：D1–D22、R1–R29、B1–B38、F1–F11 出自 2026-10-21 审查及此前各轮，D23–D26、R30–R32、B39–B42、F12–F18 出自 2026-11-25 审查；2026-10-19 审查原文 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md`）。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
+更新：2026-11-30，基线 `1.0.4-017`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 2026-10-15、2026-10-16、2026-10-19、2026-10-21 审查 与 [2026-11-25 审查](AUDIT-2026-11-25-ARCHITECTURE-REVIEW.md) 的发现（下表“来源”里的 D / R / B / F 编号：D1–D22、R1–R29、B1–B38、F1–F11 出自 2026-10-21 审查及此前各轮，D23–D26、R30–R32、B39–B42、F12–F18 出自 2026-11-25 审查；2026-10-19 审查原文 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md`）。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 架构审查（2026-11-25，只改文档，未出包）
 
@@ -9,7 +9,7 @@
 - 业务偏差 B39：会话清单在三个 App 里常驻枚举与发布，与“Dock 只在轻量小窗出现”不匹配；B40–B42 三项小偏差。结构 D23–D26、重复 R30–R32、死代码与工具 F13–F18 见审查 §6–§9，方案见其 §10。
 - 验证：三个审计工具复算；读文档的 5 个测试脚本通过（`MFSettingsLayoutTests`、`MFUserGuideSourceTests`、`MFOutsideDoubleTapCloseSourceTests`、`MFBarrageTapOpenSourceTests`、`MFMiniReplacementFeedbackSourceTests`）。没有跑完整 `tests/run.sh`（未改代码），没有构建。
 
-## 入口开小窗等不到 App 上报（2026-11-30，未出包）
+## 入口开小窗等不到 App 上报、设置的悬浮键盘（2026-11-30，1.0.4-017）
 
 - 用户报告：横屏下从入口打开设置的小窗打不开，竖屏可以；怀疑不止设置。设备采集 `C6A4F13D`（15:38:17–15:38:53，详细日志未开；SpringBoard 的系统日志在 15:38:31.9–33.2 与 15:38:44 之后有缺失，结论取自 MeiFlow 自己的开窗记录）。
 - 经过：设置在后台，底下是横屏的王者荣耀；15:38:31.86 从“更多”面板点设置，路线 `direct-existing-scene`。0.3 秒内设置的图层已在宿主里，但就绪判定要求 App 上报的窗口状态，设置从不上报（PITFALLS 7.37），12.4 秒后放弃。这段时间 Router 处于过渡中，四次入口点按只排队，放弃后最后一次（微信）0.5 秒打开。
@@ -19,7 +19,7 @@
 - 没有做：等待期间入口点按只保留最后一次的规则不变。
 - 验证：`MFSmallWindowNativeSurfaceReadinessTests` 新增 9 条断言（改前不能编译），`MFSmallWindowOrientationSourceTests` 新增 5 条接线守卫（改前失败）；完整 `sh tests/run.sh` 在最终代码上退出 0（795 条 PASS，含 3 个设备测试）；`sh build.sh FINALPACKAGE=1` 通过（5 条既有 ld 警告）。把 15:38 的记录代入新规则：第一次看到图层的那一轮就放行。测试包装机后的设备记录：设置冷启动（竖屏）0.47 秒、恢复后台 Scene（横屏）0.07 秒显示，两次都记到放行事件；设置改为启动 App 端的包装机后，用户确认设置小窗与其中的悬浮键盘正常（未附日志对时）。
 
-## Dock 未读圈与 App 不一致（2026-11-30，未出包）
+## Dock 未读圈与 App 不一致（2026-11-30，1.0.4-017）
 
 - 用户报告（微信小窗 Dock，1.0.4-016）：消息已经读过，头像仍是绿圈，从 Dock 点进该会话后才消失；有时有新消息却没有绿圈；偶发。
 - 根因（源码 + 离线复现；016 上没有取到设备日志）：SpringBoard 收到通知时给匹配到的会话打的未读标记，只有 App 之后发布过一次“该会话未读”才会被接过去，否则一直留着。1.0.4-015 的按需发布（B39）让没有 Dock 宿主的 App 不再为自己的未读事件发布：后台存活的微信收到消息，标记打上了、确认却没有；用户全屏读掉这条消息后，微信的清单与它上一次发布的相同，什么都不发，标记无人撤回。015 之前同一缺口只在窄竞态里出现（小窗里正开着的会话收到通知）。QQ 与微信结构相同（整份清单 + 暂缓）；抖音的未读走不受暂缓的增量（104），只剩窄竞态。PITFALLS 7.36。
@@ -118,8 +118,8 @@
 
 | 编号 | 内容 | 来源 | 验收 |
 | --- | --- | --- | --- |
-| P1（已修，未出包；测试包 2026-11-30 用户确认） | 不向 SpringBoard 上报窗口状态的 App 从入口开小窗失败（修法：上报缺席时按原生图层就绪放行，见“入口开小窗等不到 App 上报”一节）。设置（`com.apple.Preferences`）在 `%ctor` 里只装图标 hook 就返回，不启动 `MFAppSceneStatePublisher`；而 `direct-existing-scene`（App 已在后台）的会话把朝向策略固定为“受限”，就绪判定因此要求 App 上报的窗口状态（`MFSmallWindowClientGeometryWitness`），永远等不到：画面 0.28 秒就已就绪但不显示，12 秒后以 `client-native-orientation-surface-timeout` 放弃；这 12 秒里 Router 处于过渡中，其他入口点按只排队（只保留最后一个）。从全屏缩成小窗（`exact-owner-handoff`）的会话没有朝向策略、不要求上报，所以正常——用户看到的“竖屏可以、横屏不行”是这两条路线的差别，不是屏幕方向。按代码推断、未在设备上取到样本：`direct-cold-scene` 对只声明单一朝向的 App 同样要求上报；Apple UI 服务与注入被关闭的 App 同样不会上报 | 2026-11-30 设备采集 `C6A4F13D`（15:38:31，横屏王者荣耀之上开设置，失败）与同日 15:39:31 的成功记录（竖屏，设置全屏缩成小窗）；`Tweak.xm`、`Runtime/MFAppClientPolicy.h`、`MFExistingSceneSessionProvider`、`MFSmallWindowBundleSession+SurfaceReadiness.inc` | 真机：设置在后台时，横屏与竖屏从入口开设置小窗都在 1 秒内显示；等待期间点别的 App 不再等满 12 秒 |
-| P1（已修，未出包；测试包 2026-11-30 用户确认） | Dock 未读圈与 App 不一致：通知打的未读标记没人确认时一直留着（消息已读仍是绿圈）。标记改为待确认、10 秒无确认即撤回，正开着的会话不打标记；清单 / 未读只在 App 在前台且没有 Dock 宿主时暂缓，退到后台时补发 | 2026-11-27 用户报告（微信）；源码 + 离线复现，PITFALLS 7.36 | 真机（三平台各一遍）：① App 在后台时收到消息 → 点横幅全屏读掉 → 回桌面 → 开小窗，该会话没有绿圈；② 小窗开着会话 A 时 A 再来消息，切到别的会话后 A 没有绿圈；③ App 在后台时收到消息、不读，开小窗时该会话第一眼就是绿圈；④ 标记被撤回时有常开日志 `platform-quick-reply-unread event=notification-mark-withdrawn` |
+| P1（已修，1.0.4-017；用户 2026-11-30 在真机确认） | 不向 SpringBoard 上报窗口状态的 App 从入口开小窗失败（修法：上报缺席时按原生图层就绪放行，见“入口开小窗等不到 App 上报”一节）。设置（`com.apple.Preferences`）在 `%ctor` 里只装图标 hook 就返回，不启动 `MFAppSceneStatePublisher`；而 `direct-existing-scene`（App 已在后台）的会话把朝向策略固定为“受限”，就绪判定因此要求 App 上报的窗口状态（`MFSmallWindowClientGeometryWitness`），永远等不到：画面 0.28 秒就已就绪但不显示，12 秒后以 `client-native-orientation-surface-timeout` 放弃；这 12 秒里 Router 处于过渡中，其他入口点按只排队（只保留最后一个）。从全屏缩成小窗（`exact-owner-handoff`）的会话没有朝向策略、不要求上报，所以正常——用户看到的“竖屏可以、横屏不行”是这两条路线的差别，不是屏幕方向。按代码推断、未在设备上取到样本：`direct-cold-scene` 对只声明单一朝向的 App 同样要求上报；Apple UI 服务与注入被关闭的 App 同样不会上报 | 2026-11-30 设备采集 `C6A4F13D`（15:38:31，横屏王者荣耀之上开设置，失败）与同日 15:39:31 的成功记录（竖屏，设置全屏缩成小窗）；`Tweak.xm`、`Runtime/MFAppClientPolicy.h`、`MFExistingSceneSessionProvider`、`MFSmallWindowBundleSession+SurfaceReadiness.inc` | 真机：设置在后台时，横屏与竖屏从入口开设置小窗都在 1 秒内显示；等待期间点别的 App 不再等满 12 秒 |
+| P1（已修，1.0.4-017；用户 2026-11-30 在真机确认） | Dock 未读圈与 App 不一致：通知打的未读标记没人确认时一直留着（消息已读仍是绿圈）。标记改为待确认、10 秒无确认即撤回，正开着的会话不打标记；清单 / 未读只在 App 在前台且没有 Dock 宿主时暂缓，退到后台时补发 | 2026-11-27 用户报告（微信）；源码 + 离线复现，PITFALLS 7.36 | 真机（三平台各一遍）：① App 在后台时收到消息 → 点横幅全屏读掉 → 回桌面 → 开小窗，该会话没有绿圈；② 小窗开着会话 A 时 A 再来消息，切到别的会话后 A 没有绿圈；③ App 在后台时收到消息、不读，开小窗时该会话第一眼就是绿圈；④ 标记被撤回时有常开日志 `platform-quick-reply-unread event=notification-mark-withdrawn` |
 | P3（未做） | 后台存活的 App 每批消息一次整份发布（连头像），SpringBoard 主线程每次约 100 ms（微信 217 个会话）。可以改成没有 Dock 宿主时只发未读位与顺序、不带头像（SpringBoard 已会沿用上一次的头像），宿主挂上后补一份完整的 | 2026-11-30，源码 + 2026-11-25 取数 | 先在真机确认后台发布造成可见卡顿再做 |
 | P1（已修，1.0.4-015） | 桥核心加锁回归：`Runtime/MFInterprocessBridgeCore.m` 类方法里的 21 个 `@synchronized (self)` 改为锁各自族的状态对象（3 块同时碰两个族：一块拆开，另两块把只设置一次的端口字段提到块外）。影响每个被注入的 UIKit App：前台状态信箱（主线程发布 ↔ `clientStateQueue` 投递）与键盘状态（主线程读 ↔ 拉取队列写）现在各由两把不同的锁保护 | 2026-11-25 审查 F12，离线复现（`afd1e52` 引入，1.0.4-006 起） | 先把审查 §11 的复现做成 `tests/` 里带 `-fsanitize=thread` 的测试并看到它失败，再改；TSan 无报告、不带 sanitizer 连续 20,000 次发布不崩；守卫：该文件不再出现 `@synchronized (self)`；真机：开窗就绪、悬浮键盘、全屏缩 Mini 前收键盘各走一遍 |
 | P2（已修，1.0.4-015） | 包身份与构建脚本不排除 `.claude/`：检出里有嵌套工作树时 source SHA 把它们算进去（本机 1,574 个文件，应为 540），`bump.py` 会把错的值写进 BASELINE，`build.sh` 把它们 rsync 进构建目录。`tools/audit_current_architecture.py` 与 `tools/audit_tests.py` 的产品目录表补 `Notification` | 2026-11-25 审查 F13、F14 | 在有 `.claude/worktrees` 的检出里 `scripts/generate_build_identity.py` 得到 540 个文件的 SHA（`70e4aa3a…` 对应 1.0.4-014 的源码） |
