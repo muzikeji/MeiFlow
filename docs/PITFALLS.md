@@ -561,7 +561,7 @@ pending snapshot 会调用宿主并触发布局/可见性工作。274 在这些�
 - **根因**：`Tweak.xm` 对设置只装图标 hook 就返回，`MFAppSceneStatePublisher` 不启动；见证只认目标 Scene 自己的上报，所以永远不成立。看起来与方向有关，是因为两次试的是两条路线：从入口恢复后台 Scene 要求见证，全屏缩成小窗不要求。
 - **当前规则**：CONSTRAINTS §7。排查“某个方向 / 某个 App 不行”时先看开窗记录里的 `ownerDecision`，同一条路线才可比。同日起设置也启动 App 端（悬浮键盘要它），会自己上报；缺席规则继续服务于关闭注入的 App。
 - **自动验证**：`MFSmallWindowNativeSurfaceReadinessTests`（由 `tests/run.sh` 编译运行）、`sh tests/MFSmallWindowOrientationSourceTests.sh`。
-- **设备验证状态**：测试包 2026-11-30 装机：设置冷启动（竖屏）与恢复后台 Scene（横屏）各一次，0.47 / 0.07 秒显示并记到放行事件；用户确认设置小窗正常。
+- **设备验证状态**：2026-11-30（iPhone 15 Pro，17.1.1）：只含缺席规则的测试包上，设置冷启动（竖屏）两次、恢复后台 Scene（横屏）一次，0.47 / 0.39 / 0.07 秒显示并记到放行事件；设置启动 App 端之后（1.0.4-017 的代码）两次开窗由设置自己的上报就绪（0.36 / 0.08 秒）；用户确认设置小窗正常。缺席规则在 1.0.4-017 上没有再被触发的设备记录（需要一个关闭了注入的 App）。
 
 ### RootHide 的 SSH 路径不等于 SpringBoard 的可执行路径
 
