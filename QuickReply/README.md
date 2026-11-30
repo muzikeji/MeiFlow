@@ -4,7 +4,7 @@
 
 ## 进程与组件
 
-2026-10-26 审查 D15 起目录按进程分（每个单元进它经 include 图可达的那一个进程组；进程目录只 import 自己与 `Shared`，`tools/audit_coupling.py` 的 `quickReplyProcessViolations` 为空，守卫 `MFQuickReplyProcessDirectorySourceTests`）：`Shared/`（16 个单元 6,116 行：Transport、平台识别、假名、信封、挑战、能力解析、对象图遍历等三平台与 SpringBoard 共用的值层）、`SpringBoard/`（7 / 1,959：Dock 协调器与视图、投影、交互策略、未读队列、遗留数据清理）、`WeChat/`（15 / 5,450）、`App/`（21 / 5,383：QQ / 抖音运行时与它持有的两个平台适配器 `MFQQQuickReplyAdapter` / `MFDouyinQuickReplyAdapter`（2026-10-26 审查 D6 两步，平台状态是适配器自己的）、hook 协调器、能力探针、“收付款”快捷操作）、`Extension/`（2 / 1,272：QQ 通知扩展身份与 protobuf）。
+2026-10-26 审查 D15 起目录按进程分（每个单元进它经 include 图可达的那一个进程组；进程目录只 import 自己与 `Shared`，`tools/audit_coupling.py` 的 `quickReplyProcessViolations` 为空，守卫 `MFQuickReplyProcessDirectorySourceTests`）：`Shared/`（16 个单元 6,196 行：Transport、平台识别、假名、信封、挑战、能力解析、对象图遍历等三平台与 SpringBoard 共用的值层）、`SpringBoard/`（7 / 1,982：Dock 协调器与视图、投影、交互策略、未读队列、遗留数据清理）、`WeChat/`（15 / 5,475）、`App/`（21 / 5,402：QQ / 抖音运行时与它持有的两个平台适配器 `MFQQQuickReplyAdapter` / `MFDouyinQuickReplyAdapter`（2026-10-26 审查 D6 两步，平台状态是适配器自己的）、hook 协调器、能力探针、“收付款”快捷操作）、`Extension/`（2 / 1,272：QQ 通知扩展身份与 protobuf）。
 
 | 进程 | 平台 | 组件 |
 | --- | --- | --- |

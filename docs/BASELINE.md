@@ -43,8 +43,8 @@ deb SHA 与 loaded UUID 不进仓库：deb SHA 用 `shasum -a 256 packages/*.deb
 | 四目标去重编译单元 | 216 |
 | 引号 include 闭包 | 503 文件 / 115,437 行（1.0.4-015：115,205；1.0.4-014 发布时 500 / 115,141，1.0.4-009：114,565） |
 | 主 dylib 编译单元行数（不含 `.inc`） | 79,299（1.0.4-015：79,134；1.0.4-014 发布时 79,420，1.0.4-009：78,986） |
-| `.inc` 切片 | SmallWindow/Service 24 个 / 13,261 行（8 个由 `MFSmallWindowService.m` include，13 个 `MFSmallWindowBundleSession+*.inc` 由 `MFSmallWindowBundleSession.m` include，`Router.inc` 由 `MFSmallWindowAdmissionController.m` include，`MFSmallWindowLockRecoveryController.inc` 与 `MFSmallWindowReportingController.inc` 各由同名控制器 include）；QuickReply/App 11 个 / 5,784 行（QQ 4 个由 `MFQQQuickReplyAdapter.m`、抖音 3 个由 `MFDouyinQuickReplyAdapter.m`、共享管线 4 个由运行时 include）；Runtime 1 个 / 42 行 |
-| `MFSmallWindowService` 本体 + 其 8 个 `.inc` | 431 + 3,191 = 3,622 行；`MFSmallWindowBundleSession` 本体 + 13 个 `.inc` 100 + 6,819 = 6,919 行；`MFSmallWindowAdmissionController.m` 167 行 + `Router.inc` 1,939 行；`MFSmallWindowLockRecoveryController.m` 111 行 + 其切片 912 行；`MFSmallWindowSwitcherOcclusionController.m` 282 行（无切片）；`MFSmallWindowReportingController.m` 99 行 + 其切片 400 行 |
+| `.inc` 切片 | SmallWindow/Service 24 个 / 13,304 行（8 个由 `MFSmallWindowService.m` include，13 个 `MFSmallWindowBundleSession+*.inc` 由 `MFSmallWindowBundleSession.m` include，`Router.inc` 由 `MFSmallWindowAdmissionController.m` include，`MFSmallWindowLockRecoveryController.inc` 与 `MFSmallWindowReportingController.inc` 各由同名控制器 include）；QuickReply/App 11 个 / 5,787 行（QQ 4 个由 `MFQQQuickReplyAdapter.m`、抖音 3 个由 `MFDouyinQuickReplyAdapter.m`、共享管线 4 个由运行时 include）；Runtime 1 个 / 42 行 |
+| `MFSmallWindowService` 本体 + 其 8 个 `.inc` | 431 + 3,191 = 3,622 行；`MFSmallWindowBundleSession` 本体 + 13 个 `.inc` 101 + 6,862 = 6,963 行；`MFSmallWindowAdmissionController.m` 167 行 + `Router.inc` 1,939 行；`MFSmallWindowLockRecoveryController.m` 111 行 + 其切片 912 行；`MFSmallWindowSwitcherOcclusionController.m` 282 行（无切片）；`MFSmallWindowReportingController.m` 99 行 + 其切片 400 行 |
 | 产品目录内未进入闭包的源文件 | 0 |
 | 主 dylib 中常开 `NSLog` / 受开关控制的 `MFVerboseLog`（编译单元 + `.inc`） | 438 / 318（1.0.4-015：436 / 317；1.0.4-014 发布时 437 / 314；2026-10-22 QuickReply 日志门第二轮前 587 / 162） |
 
