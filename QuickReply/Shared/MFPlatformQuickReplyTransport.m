@@ -21,6 +21,13 @@ static NSTimeInterval const MFPlatformQuickReplyMaximumChallengeTTL = 45.0;
 
 static NSUInteger const MFPlatformQuickReplyMaximumPreparedChallenges = 8;
 
+// A notification only suggests that a conversation has unread messages; the
+// App owns that state. SpringBoard shows the mark at once and withdraws it if
+// the App has not confirmed it (its inventory or its own delta) by then.
+#ifndef MF_NOTIFICATION_UNREAD_HINT_SECONDS
+#define MF_NOTIFICATION_UNREAD_HINT_SECONDS 10.0
+#endif
+
 static NSString * const MFPlatformNotificationActionActivate = @"activate";
 
 static NSString * const MFPlatformNotificationActionUnread = @"mark-unread";
@@ -85,6 +92,11 @@ static const MFPlatformQuickReplyServerEndpoint
         *notificationChallenges;
 @property (nonatomic, strong)
     NSMutableDictionary<NSString *, NSNumber *> *liveUnreadOverridesByHandle;
+// A notification's unread mark that still waits for the App, by handle. The
+// number tells one mark from a later one on the same conversation.
+@property (nonatomic, strong)
+    NSMutableDictionary<NSString *, NSNumber *> *notificationUnreadHintsByHandle;
+@property (nonatomic, assign) uint64_t notificationUnreadHintCount;
 @end
 
 @implementation MFPlatformQuickReplyServerState
@@ -222,6 +234,7 @@ MFPlatformSnapshotByApplyingLiveUnreadOverrides(
                 ([item[@"selected"] boolValue] &&
                  ![item[@"hasUnread"] boolValue])) {
                 [state.liveUnreadOverridesByHandle removeObjectForKey:handle];
+                [state.notificationUnreadHintsByHandle removeObjectForKey:handle];
             }
         }
     }
@@ -294,6 +307,12 @@ static BOOL MFPlatformApplyUnreadChanges(
             [item[@"hasUnread"] boolValue] !=
                 [change[@"hasUnread"] boolValue];
     }
+    // Whoever writes a conversation's unread state settles a mark that was
+    // waiting for the App; the notification path arms its own afterwards.
+    for (NSDictionary<NSString *, id> *change in changes) {
+        [state.notificationUnreadHintsByHandle
+            removeObjectForKey:change[@"opaqueHandle"]];
+    }
     MFPlatformNoteUnreadEvidenceForPendingActivation(state, changes);
     if (!changed) {
         MFVerboseLog(@"[MeiFlow] platform-quick-reply-unread event=no-change platform=%@ requested=%lu snapshotRepublished=0 channel=live-v2 identityLogged=0 contentCaptured=0",
@@ -315,6 +334,47 @@ static BOOL MFPlatformApplyUnreadChanges(
           (unsigned long long)
               [state.latestSnapshot[@"revision"] unsignedLongLongValue]);
     return YES;
+}
+
+// Withdrawing a mark returns to what the App last said. The mark was only
+// made over "no unread", so that is written back explicitly: the inventory
+// underneath may be older than the App's own delta (Douyin).
+static void MFPlatformWithdrawNotificationUnreadHint(
+    MFPlatformQuickReplyServerState *state, NSString *handle, NSNumber *hint
+) {
+    // Settled by the App or by opening the conversation, or renewed by a
+    // later notification, in the meantime.
+    if (![state.notificationUnreadHintsByHandle[handle] isEqual:hint]) {
+        return;
+    }
+    [state.notificationUnreadHintsByHandle removeObjectForKey:handle];
+    if (![state.liveUnreadOverridesByHandle[handle] boolValue] ||
+        !MFPlatformStateUsesLiveDisplay(state)) {
+        return;
+    }
+    state.liveUnreadOverridesByHandle[handle] = @NO;
+    state.latestSnapshot =
+        MFPlatformSnapshotByApplyingLiveUnreadOverrides(
+            state, state.liveDisplayState.latestSnapshot, NO);
+    MFPlatformPostSnapshot(state);
+    NSLog(@"[MeiFlow] platform-quick-reply-unread event=notification-mark-withdrawn platform=%@ reason=app-never-confirmed waitedSeconds=%.0f snapshotRepublished=1 channel=live-v2 identityLogged=0 contentCaptured=0",
+          state.platformIdentifier,
+          (double)MF_NOTIFICATION_UNREAD_HINT_SECONDS);
+}
+
+// The wait is this mark's own timer, not a deadline read off a clock: only
+// the mark it was started for can be withdrawn by it.
+static void MFPlatformArmNotificationUnreadHint(
+    MFPlatformQuickReplyServerState *state, NSString *handle
+) {
+    state.notificationUnreadHintCount += 1;
+    NSNumber *hint = @(state.notificationUnreadHintCount);
+    state.notificationUnreadHintsByHandle[handle] = hint;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,
+        (int64_t)(MF_NOTIFICATION_UNREAD_HINT_SECONDS * NSEC_PER_SEC)),
+        dispatch_get_main_queue(), ^{
+            MFPlatformWithdrawNotificationUnreadHint(state, handle, hint);
+        });
 }
 
 static NSDictionary *MFPlatformDecode(CFDataRef data, CFIndex limit) {
@@ -700,6 +760,7 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
         };
         state.notificationChallenges = [NSMutableDictionary dictionary];
         state.liveUnreadOverridesByHandle = [NSMutableDictionary dictionary];
+        state.notificationUnreadHintsByHandle = [NSMutableDictionary dictionary];
         MFPlatformServerStates[bundleIdentifier] = state;
     }
     BOOL qqStarted = MFPlatformStartSpringBoardServerEndpoint(
@@ -822,6 +883,7 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
     state.serverNonce = NSUUID.UUID.UUIDString;
     MFPlatformClearPendingCommand(state);
     [state.liveUnreadOverridesByHandle removeAllObjects];
+    [state.notificationUnreadHintsByHandle removeAllObjects];
     MFPlatformPruneNotificationChallenges(state);
     [state.liveDisplayState resetForProcessGeneration:state.generation];
     state.latestSnapshot = @{
@@ -1067,10 +1129,28 @@ static BOOL MFPlatformStartSpringBoardServerEndpoint(
     NSString *action = state.pendingNotificationAction;
     if ([action isEqualToString:MFPlatformNotificationActionUnread]) {
         BOOL unread = state.pendingNotificationUnread.boolValue;
+        // The conversation that is open in the window is being read; the
+        // App reports whatever stays unread once the user leaves it.
+        if (unread && [matchedItem[@"selected"] boolValue]) {
+            MFVerboseLog(@"[MeiFlow] platform-quick-reply-unread event=notification-mark-skipped platform=%@ reason=conversation-open snapshotRepublished=0 channel=live-v2 identityLogged=0 contentCaptured=0",
+                  state.platformIdentifier);
+            MFPlatformCompletePendingCommand(state, YES, YES, @"completed");
+            return MFPlatformRetainedReply(
+                MFPlatformResponse(@"ok", state, @{}),
+                MFPlatformQuickReplyMaximumControlBytes);
+        }
+        // Only a mark made over "no unread" (or one still waiting) is the
+        // notification's own; unread the App already reported is the App's.
+        BOOL provisional = unread &&
+            (![matchedItem[@"hasUnread"] boolValue] ||
+             state.notificationUnreadHintsByHandle[handle] != nil);
         BOOL applied = MFPlatformApplyUnreadChanges(state, @[@{
             @"opaqueHandle": handle,
             @"hasUnread": @(unread)
         }]);
+        if (applied && provisional) {
+            MFPlatformArmNotificationUnreadHint(state, handle);
+        }
         MFPlatformCompletePendingCommand(
             state, YES, applied, applied ? @"completed" : @"unread-failed");
         return MFPlatformRetainedReply(

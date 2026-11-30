@@ -541,6 +541,28 @@ pending snapshot 会调用宿主并触发布局/可见性工作。274 在这些�
 - **自动验证**：`sh tests/MFBridgeCoreLockFamilyTests.sh`。
 - **设备验证状态**：修复后的测试包已装机，SpringBoard 稳定；开窗就绪、悬浮键盘等逐项验收未做。
 
+### 7.36 提示写进了所有者的状态位，就要有不靠所有者的撤回路径
+
+- **版本与范围**：1.0.4-015 至 1.0.4-016 常见，此前只在窄竞态里出现（标记本身 408 起就有）。`QuickReply/Shared/MFPlatformQuickReplyTransport.m` 的未读覆盖表、三个 App 的清单发布。
+- **复现步骤**：`sh tests/MFNotificationUnreadHintTests.sh`（真实服务端单元，13 个场景）。在 `99aaaed`（1.0.4-016）的代码上 8 个失败：通知打出的未读标记在 App 不发布“未读”时一直留着，小窗里正开着的会话也会被打上。
+- **直接证据**：用户报告（微信，1.0.4-016，2026-11-27）：消息已读，Dock 头像仍是绿圈，从 Dock 点进该会话后消失；有时有新消息却没有绿圈；偶发。源码：覆盖表里的“未读”只在四种情况下移除——App 之后发布过一次“未读”、清单报告该会话被选中且已读、激活 ACK、进程换代；App 只在清单与它上一次发布的不同时才发布。旧采集（2026-11-25，会话 `E001FBF2`）里微信在后台存活并回答了未读查询。没有取到 016 上的设备日志。
+- **错误认识**：（1）App 之后总会发布一次“未读”，把通知打的标记接过去；（2）没有 Dock 宿主时 App 不发布，后果只是 Dock 晚一拍刷新。
+- **根因**：通知标记与 App 的未读共用一个状态位，标记的撤回完全依赖 App 的下一次发布。按需发布（审查 B39）让没有宿主的 App 不再为未读事件发布：后台的微信收到消息时标记打上了，确认没有；用户全屏读掉消息后，清单与上一次发布的相同，什么都不发，标记无人撤回。QQ 走同一条路；抖音的未读增量不受暂缓，只剩窄竞态。
+- **当前规则**：提示方写入所有者的状态时记下“这是提示”，并给它一条不依赖所有者的撤回路径（期限）；所有者的任何一次写入都结清提示。给发布加开关时逐个列出“谁在等这次发布”，不能只看界面此刻是否可见。CONSTRAINTS §6。
+- **自动验证**：`sh tests/MFNotificationUnreadHintTests.sh`、`sh tests/MFWeChatInventoryRoundTests.sh dock-demand-background`、`sh tests/run_qq_live_publication_epoch.sh`、`sh tests/MFQuickReplyDockDemandTests.sh`。
+- **设备验证状态**：测试包 2026-11-30 装机，用户确认未读圈正常（未附日志对时）。“有新消息却没有绿圈”没有单独复现，只有源码层面的解释（DEVELOPMENT“Dock 未读圈与 App 不一致”）。
+
+### 7.37 等对方进程上报的门，要先确认对方一定会上报
+
+- **版本与范围**：`direct-existing-scene` 与 `direct-cold-scene` 两条开窗路线上自有“几何见证”起就存在；1.0.2-004 在 iOS 16.0.2 上已遇到一次（微信在 RootHide 的 App 黑名单里），当时记为“未做”。`SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc`。
+- **复现步骤**：`tests/run.sh` 里的 `MFSmallWindowNativeSurfaceReadinessTests`（策略单元）。设备：设置在后台时，从横屏入口点设置。
+- **直接证据**：设备采集 `C6A4F13D`（2026-11-30 15:38:31，1.0.4-016）与当次的开窗记录：设置的两个图层在请求后 0.3 秒内就在宿主里（presenter 就绪），系统也把设置记为前台；见证里的样本一直是底下那个游戏的（设置从未上报），12.4 秒后 `client-native-orientation-surface-timeout`。同一会话里设置全屏使用 13 秒，SpringBoard 同样没有收到它的任何样本。一分钟后同一个设置经 `exact-owner-handoff`（全屏缩成小窗）70 毫秒就显示。
+- **错误认识**：（1）每个能开小窗的 App 里都有 MeiFlow 的 App 端；（2）横屏开不了、竖屏开得了，所以是方向的问题。
+- **根因**：`Tweak.xm` 对设置只装图标 hook 就返回，`MFAppSceneStatePublisher` 不启动；见证只认目标 Scene 自己的上报，所以永远不成立。看起来与方向有关，是因为两次试的是两条路线：从入口恢复后台 Scene 要求见证，全屏缩成小窗不要求。
+- **当前规则**：CONSTRAINTS §7。排查“某个方向 / 某个 App 不行”时先看开窗记录里的 `ownerDecision`，同一条路线才可比。同日起设置也启动 App 端（悬浮键盘要它），会自己上报；缺席规则继续服务于关闭注入的 App。
+- **自动验证**：`MFSmallWindowNativeSurfaceReadinessTests`（由 `tests/run.sh` 编译运行）、`sh tests/MFSmallWindowOrientationSourceTests.sh`。
+- **设备验证状态**：测试包 2026-11-30 装机：设置冷启动（竖屏）与恢复后台 Scene（横屏）各一次，0.47 / 0.07 秒显示并记到放行事件；用户确认设置小窗正常。
+
 ### RootHide 的 SSH 路径不等于 SpringBoard 的可执行路径
 
 302 的手机样本报告重置 `spawn-2`，系统原始根没有 `/usr/bin/sbreload`，越狱 SSH 则能看到该路径。必须像其他 RootHide 资源一样使用 `jbroot()` 解析，不能用 SSH 中 command -v 成功代替 SpringBoard 的可执行路径验证。303 同时让失败在当前设置页可见；路径受控检查不等于设备已实际重载。

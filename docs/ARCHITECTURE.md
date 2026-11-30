@@ -29,7 +29,7 @@
  ├─ 非 SpringBoard：
  │   ├─ QQ 通知扩展     → MFQQNotificationServiceIdentity installIfPossible；返回
  │   ├─ 微信通知扩展    → MFWeChatNotificationServiceIdentity installIfPossible；返回
- │   ├─ 设置 App        → %init(MFSettingsIconHooks)（PSTableCell 图标）；返回
+ │   ├─ 设置 App        → %init(MFSettingsIconHooks)（PSTableCell 图标）；随后与普通 App 一样启动 Scene / Keyboard client（2026-11-30，此前在这里返回）
  │   ├─ 普通 UIKit .app → 读 SpringBoard 发布的 App 开关快照（MFAppClientFlagsRead，431）
  │   │                    MFAppSceneStatePublisher（Scene / 几何上报）
  │   │                    详细诊断日志打开时：MFAppLifecycleDiagnostics（相机 start/stop 与
@@ -113,7 +113,9 @@ Darwin 通知：`com.xcode.meiflow.barrage-event`、`…barrage-revoke.<bundle>`
 
 传输分成三个文件（2026-11-25 审查 D24）：`MFPlatformQuickReplyTransport.m` 是 SpringBoard 服务端（端点、每平台的服务端状态、挑战与激活命令），`MFPlatformQuickReplyTransportClient.m` 是 App 客户端（`MFPlatformQuickReplyTransport (Client)`：连接状态、握手、命令拉取与确认、各项发布），两者只共用 `MFPlatformQuickReplyTransportWire.h`（消息号、上限、命令种类、端口与 Darwin 名字、纯校验 / 编码函数）。服务端入口 `+handleSpringBoardMessageID:data:expectedPlatform:` 只做端点校验与分派（63 行），8 条消息各有一个 `+serve…Request:state:` 方法（此前是一个 485 行的方法）；`fetch` / `ack` / `unread-update` 共用入口里的会话认证。
 
-按需发布（2026-11-25 审查 B39）：SpringBoard 用 notify(3) 状态发布“该平台现在有没有 Dock 宿主”（`QuickReply/Shared/MFQuickReplyDockDemand`，三个名字 `com.xcode.meiflow.quickreply.{wechat,qq,douyin}.dock-demand`；Dock 协调器挂载 / 卸载宿主时发布，SpringBoard 启动时全部置为“没有”；没人发布过时读作“有”）。没有宿主时：微信的列表 / 未读事件只置脏标记、不枚举（`-[MFWeChatSessionInventory requestRefreshForSessionEvent:]`），QQ / 抖音变化后的清单在 `submitLiveDisplayItems:` 处暂缓；宿主挂上后各补发一次。启动、回到前台、新连接的首次发布与清单撤回不受这个开关影响。准入控制器的四个队列（关闭、角色、Launcher 意图、打开）都是 `SmallWindow/Core/MFSmallWindowRequest.h` 里的值类型（审查 D25）。
+按需发布（2026-11-25 审查 B39）：SpringBoard 用 notify(3) 状态发布“该平台现在有没有 Dock 宿主”（`QuickReply/Shared/MFQuickReplyDockDemand`，三个名字 `com.xcode.meiflow.quickreply.{wechat,qq,douyin}.dock-demand`；Dock 协调器挂载 / 卸载宿主时发布，SpringBoard 启动时全部置为“没有”；没人发布过时读作“有”）。App 在前台且没有宿主时（“在前台”是 2026-11-30 加的条件：`applicationState` 不是 Background，微信 `MFInventoryApplicationInForeground`、QQ / 抖音 `MFObservedApplicationInForeground`）：微信的列表 / 未读事件只置脏标记、不枚举（`-[MFWeChatSessionInventory requestRefreshForSessionEvent:]`），QQ / 抖音变化后的清单在 `submitLiveDisplayItems:` 处暂缓；宿主挂上或 App 退到后台时各补发一次（`UIApplicationDidEnterBackgroundNotification`：微信 `applicationDidEnterBackground:`，QQ / 抖音 `publishHeldBackInventoryForBackground:`）。App 在后台时不暂缓。启动、回到前台、新连接的首次发布与清单撤回不受这个开关影响；抖音的未读增量（104）也不受它影响。
+
+未读的归属（2026-11-30）：快照里每个会话的 `hasUnread` 是 App 最近一次清单里的值，再叠加服务端的覆盖表 `liveUnreadOverridesByHandle`。覆盖表有三个写入方，都经 `MFPlatformApplyUnreadChanges`：App 的未读增量（104）、激活 ACK（写“已读”）、通知未读查找的 ACK（写“未读”）。前两个是 App 自己的话；第三个只是提示，写入后另记在 `notificationUnreadHintsByHandle`（句柄 → 这一次标记的序号）并起一个 `MF_NOTIFICATION_UNREAD_HINT_SECONDS`（10 秒）的定时器（`MFPlatformArmNotificationUnreadHint`）。`MFPlatformApplyUnreadChanges` 的任何一次写入、清单对账移除该覆盖（清单报告同样的值、该会话被选中且已读、会话不在了）、hello 都结清提示；定时器到点时句柄上记着的仍是它自己那一次（没被结清，也没被后一条通知续期），就把覆盖写回“已读”并重发快照（`MFPlatformWithdrawNotificationUnreadHint`，常开日志 `event=notification-mark-withdrawn`）。写回“已读”而不是删掉覆盖：标记只打在显示为已读的会话上，而它下面的清单可能比 App 的增量旧（抖音）。匹配到的会话当前 `selected` 时不写覆盖；显示为未读且没有提示的会话（App 已报告）收到通知不新起提示。选中增量（107）不对账，所以不结清提示。准入控制器的四个队列（关闭、角色、Launcher 意图、打开）都是 `SmallWindow/Core/MFSmallWindowRequest.h` 里的值类型（审查 D25）。
 
 | 端口 | 客户端进程（= profile 的 `AllowedProcesses`） | libSandy profile | 协议 |
 | --- | --- | --- | --- |
@@ -195,7 +197,7 @@ Context.coordinator → MFSmallWindowCoordinator（Closed / Opening / Lightweigh
 4. 取得或创建该 bundle 的 Worker，调用 worker 实例的 `performOpenBundleIdentifier:fromSource:`。
 5. 解析开窗 owner：多次采样前台 App（最多 5 次、间隔 40 ms），纯函数 `MFSmallWindowResolveOpenRoute` 选择 `DirectSystemScene`、`DirectExistingScene`、`DirectColdScene`、`ExactOwnerHandoff`（全屏 → 浮窗）、`CrossAspectBootstrapHandoff`、`CrossAspectColdBootstrapHandoff`。
 6. `Coordinator openRequest` → provider `prepareSessionForRequest` 返回 `id<MFHostedSceneSession>` 与宿主视图；全屏 → 浮窗在源已捕获时先挂载未激活的接收视图再激活。
-7. `MFSmallWindowShellPresenter` 挂载 / 揭示；`Service+SurfaceReadiness` 用 App 上报的前台样本确认准确 Scene 已按目标方向布局。
+7. `MFSmallWindowShellPresenter` 挂载 / 揭示；`Service+SurfaceReadiness` 用 App 上报的前台样本确认准确 Scene 已按目标方向布局（`MFSmallWindowClientGeometryWitness`，只在会话的朝向策略为“受限”时要求：`direct-existing-scene` 恒为受限，`direct-cold-scene` 取 App 声明的方向，`exact-owner-handoff` 没有朝向策略）。上报缺席时（2026-11-30）由 `MFSmallWindowClientWitnessAbsenceAdmitsNativeLayers`（`SmallWindow/Geometry/MFSmallWindowNativeSurfaceReadiness`）裁决：没有来自目标 Scene 的样本、宿主方向已对、原生图层已在宿主里（presenter 就绪、图层数 > 0、绑定有效）即放行；按 `MFShouldStartApplicationSceneClient` 不会运行 App 端的 bundle 立即放行，其余（含 2026-11-30 起运行 App 端的设置）自第一层出现起等 `MF_SMALL_WINDOW_CLIENT_WITNESS_GRACE_SECONDS`（1 秒）。放行时记一次常开日志与报告事件 `client-witness-absent-native-layers-admitted`。
 8. 提交角色（Registry + SurfaceLease），写报告，发布键盘外置状态与相机 scope，刷新弹幕资格；Dock 快照在落位之后才应用（374 起），不在打开路径内。
 
 ### 6.3 全屏 → Mini 连续卡片（357–402）
@@ -258,7 +260,7 @@ ExactOwnerHandoff 的接收目标在交接当下从当前 Scene 读取：单层 
 - QQ / 抖音的 live 发布共用 `MFQuickReplyLivePublication.inc`（434）：平台只构建 item、给出“仍是当前”的条件与成功后的动作；跳过未变化、编号、单个在途、映射校验与 `sessionsByHandle` 重建在一处。
 - Dock 点击：`requestSelectionForHandle` → Shell `prepareForUserConversationSelection` → Transport `enqueueActivationForBundleIdentifier:…` → App 原生导航 → ACK。插件不发送消息。
 - 通知下拉：`SBNotificationBannerDestination` hook → 下拉、解锁、两个开关 → 从通知对象图取出身份候选并注册一次性挑战（三平台，30 秒；App 回答“未找到”时在命令有效期内每秒重发一次，最多 8 次）→ `openNotificationBundleIdentifierIfAdmissible:conversationIdentifier:goal:outcomeHandler:` → 小窗提交后发送通知激活命令（TTL 6 秒，最多 48 次、间隔 0.25 秒）→ App 在自己的清单中匹配挑战（QQ / 微信借助通知扩展写入的信封，抖音用会话短 ID）。
-- 新通知：`BBServer publishBulletin` hook 先驱动 `observePublishedBulletin:sectionIdentifier:`（App 本次已连接时注册挑战并排队未读解析，三平台相同），再进入弹幕管线。
+- 新通知：`BBServer publishBulletin` hook 先驱动 `observePublishedBulletin:sectionIdentifier:`（App 本次已连接时注册挑战并排队未读解析，三平台相同；解析到的会话得到一个待 App 确认的未读标记，§4.2），再进入弹幕管线。
 - 通知 → 会话：下拉（横幅的 request presenter）、点按弹幕与后台新通知（`BBBulletin`）三处都只调 `MFNotificationConversationReferenceResolve`，拿到一次性挑战（请求终止或未受理时由 `MFNotificationConversationReferenceDiscard` 释放）。抖音的令牌取自 thread（`threadIdentifier` / `threadID`）及其 19 位窗口与通用字段（425 起；424 时抖音仍是 SpringBoard 端句柄查找）。入口只保留各自的门槛与日志（后台未读的“App 本次已连接”检查等）。
 
 ## 8. Barrage、相机、外部应用路由

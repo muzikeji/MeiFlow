@@ -268,7 +268,6 @@ static void MFAppClientFlagsDidChange(__unused CFNotificationCenterRef center, _
             }
             if ([bundleIdentifier isEqualToString:@"com.apple.Preferences"]) {
                 %init(MFSettingsIconHooks);
-                return;
             }
             if (MFShouldStartApplicationSceneClientForBundle(bundleIdentifier,bundlePathExtension,
                     NSClassFromString(@"UIApplication") != Nil,

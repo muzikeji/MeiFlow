@@ -1070,7 +1070,8 @@
   "app": [
    "Runtime/MFAppClientPolicy.h",
    "SmallWindow/Geometry/MFSmallWindowInstalledOrientationPolicy.m",
-   "SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m"
+   "SmallWindow/Interaction/MFSmallWindowQuickItemProvider.m",
+   "SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
   ],
   "app:": [
    "SmallWindow/Interaction/MFSmallWindowAppCatalog.m"
@@ -1150,6 +1151,9 @@
    "SmallWindow/Interaction/MFSmallWindowMorePanelController.m"
   ],
   "applicationDidBecomeActive:": [
+   "QuickReply/WeChat/MFWeChatSessionInventory.m"
+  ],
+  "applicationDidEnterBackground:": [
    "QuickReply/WeChat/MFWeChatSessionInventory.m"
   ],
   "applicationDisplayItemWithBundleIdentifier:sceneIdentifier:": [
@@ -2627,6 +2631,12 @@
   "clientSurfaceTransform": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
+  "clientWitnessAbsenceAdmittedAt": [
+   "SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
+  ],
+  "clientWitnessExpected": [
+   "SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
+  ],
   "closeCaller": [
    "Runtime/MFNativeApplicationRouter.m"
   ],
@@ -3452,9 +3462,6 @@
   ],
   "desiredForeground": [
    "SmallWindow/Scene/MFExistingSceneSessionProvider.m"
-  ],
-  "desktopcomputer": [
-   "QuickReply/App/MFQuickReplyRuntimeValues.m"
   ],
   "destroyedSceneCount": [
    "SmallWindow/Scene/MFSceneTaskLifecycleBridge.m"
@@ -5230,6 +5237,9 @@
   "goal": [
    "Notification/MFNotificationSmallWindowController.m",
    "SmallWindow/Core/MFSmallWindowRequestOutcome.m"
+  ],
+  "graceSeconds": [
+   "SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
   ],
   "gridColumnCount": [
    "SmallWindow/Interaction/MFSmallWindowMorePanelController.m"
@@ -9936,6 +9946,9 @@
   "publishBulletin:bulletin": [
    "Tweak.xm (hook)"
   ],
+  "publishHeldBackInventoryForBackground:": [
+   "QuickReply/App/MFPlatformQuickReplyRuntime.m"
+  ],
   "publishedAt": [
    "Runtime/MFCameraAccessState.m",
    "Runtime/MFInterprocessBridgeCore.m",
@@ -11532,6 +11545,9 @@
   "secondaryAvatarURLModel": [
    "QuickReply/App/MFPlatformObservedABIContracts.m",
    "QuickReply/App/MFPlatformQuickReplyRuntime+Private.h"
+  ],
+  "secondsSinceFirstNativeLayer": [
+   "SmallWindow/Service/MFSmallWindowBundleSession+SurfaceReadiness.inc"
   ],
   "section": [
    "Barrage/MFBarrageSpringBoardPipeline.m"

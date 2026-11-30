@@ -1,13 +1,12 @@
 #import <Foundation/Foundation.h>
 
 // UIKit app clients supply Scene/input state independently of Barrage eligibility.
-// Preferences is a settings-hook process, not a generic injected App client;
-// keeping it out of this admission prevents Scene/Lifecycle/Keyboard startup
-// before the narrow settings branch.
+// Settings is admitted like any App (2026-11-30): it opens in a small window,
+// so it reports its Scene state and its keyboard floats there too. Its icon
+// hooks are installed first, in its own branch of the constructor.
 NS_INLINE BOOL MFShouldStartApplicationSceneClient(NSString *bundle, NSString *extension, BOOL hasUIKit) {
     return hasUIKit && bundle.length > 0 && [extension.lowercaseString isEqualToString:@"app"] &&
-        ![bundle isEqualToString:@"com.apple.springboard"] &&
-        ![bundle isEqualToString:@"com.apple.Preferences"];
+        ![bundle isEqualToString:@"com.apple.springboard"];
 }
 // B27 (444/445): Apple UI services are UIKit .app bundles as well (BluetoothUIService,
 // InputUI, the *ViewService remote view hosts) but never a windowed App; one ran

@@ -54,7 +54,7 @@
 ## 3. 注入与启动
 
 - 当前 `MeiFlow.plist` 允许 `SpringBoard + com.apple.Preferences + com.apple.UIKit` 广注入，并精确加入 `com.tencent.mqq.notificationService` 和 `com.tencent.xin.WeChatNotificationServiceExtension`；相机 dylib 由 `MeiFlowCamera.plist` 只注入 `mediaserverd`。`%ctor` 必须维持按进程窄启动；两个 extension 分支均必须在任何普通 App/runtime 启动前返回。
-- 普通非 Preferences UIKit App 只启动 Barrage/Scene/Keyboard client；Preferences 只安装设置图标 hook，不得因为设置页注入而启动通用 client；任何 App 都不得启动 SpringBoard server 或 SmallWindow Service。
+- 普通 UIKit App 只启动 Barrage/Scene/Keyboard client；Preferences 先安装设置图标 hook，再和其他 App 一样启动 Scene/Keyboard client（2026-11-30：设置也能开小窗，悬浮键盘与窗口状态上报对它同样生效；弹幕 client 仍不在 `com.apple.*` 里启动）；任何 App 都不得启动 SpringBoard server 或 SmallWindow Service。
 - QuickReply 平台入口必须同时校验 exact bundle、process name 和非 extension。
 - QQ/微信通知扩展必须校验 exact bundle、process 和 `.appex`，原始 handler 不重复转发；不得启动 Barrage、Keyboard、SmallWindow 或完整平台 runtime。
 - 主 App 是其 notification key material 的唯一 writer，extension 只读取该 material。合法输入下，extension 只在最终 notification content 的副本中追加 version/key ID/32-byte pseudonym；失败原样转发。微信主 App 自己发的本地通知按同一规则处理：在 `addNotificationRequest:` 时用相同 identifier / trigger 的请求副本追加同一信封，已有信封、没有 `u` 或 material 不可用时原样添加。不得把当前实现描述成只读 E0 或旧 dry-run。
@@ -116,11 +116,14 @@
 - Dock coordinator、通知下拉和后台通知未读必须查询同一个当前生产 transport；禁止新旧 transport split-brain。
 - QQ/微信通知必须先打开并稳定真实 SmallWindow Surface，再等待当前 `processGeneration + revision>0 + rebindComplete`；该三项只是可开始 lookup，不能把空/部分 inventory 上的 `not-found` 误当终态。通知到达时不存在的 handle 不得提前猜测或跨 generation 保存。
 - 没有当前 live generation 时（三平台相同），后台通知未读失败关闭，不启动 App 只为制造 Dock 状态；429 起不再有可回退的 Store。
+- 未读只有一个所有者：App。SpringBoard 从通知推断的未读是提示，必须单独记账，并且有不依赖 App 的撤回路径（期限）；App 的清单确认、未读增量与激活 ACK 都结清提示。提示不得打在小窗里正开着的会话上，也不得把 App 已报告的未读变成会被撤回的状态；撤回时回到 App 最后报告的值，不回到更旧的清单。
+- 给 App 的发布加条件之前，先列出谁在等这次发布。清单 / 未读只能在“App 在前台且没有 Dock 宿主”时暂缓，暂缓的内容必须在宿主挂上或 App 退到后台时补发；后台的 App 不暂缓。
 - 微信路由不 reset tab/root、不程序化选择列表行、不构造聊天 controller；抖音和 QQ 也只能调用各自已验证的原生入口。
 
 ## 7. SmallWindow
 
 - admission、真实窗口提交和确切会话到达是不同阶段；原 request ID/goal 必须贯穿队列、替换和结果。AppWindow 与 ConversationWindow 不可因缺少身份静默互换。
+- 另一个进程的上报不能是放行的唯一条件：App 端不是每个 App 里都有（关闭注入的 App 里没有；1.0.4-016 及以前设置也不启动它）。等 App 上报的门必须有“上报缺席时按 SpringBoard 自己看得到的证据放行”的路径；已有的上报仍是权威，不得被缺席规则覆盖。
 - 必要 release 与可选旧 underlay/fullscreen 恢复分开；新用户意图只取消尚未发出的可选动作，已经发出的动作不得声称已撤回。
 - 成功关闭 replacement victim 不是目标请求的终态；只允许当前 exact request/bundle 的内部重放继续。
 - Dock attach/detach 由明确的 worker 集成点负责，状态 property setter 不启动跨业务单例。

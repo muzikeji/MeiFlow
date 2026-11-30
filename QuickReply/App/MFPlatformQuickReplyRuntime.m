@@ -341,6 +341,16 @@ static BOOL MFPlatformRuntimeHostMatches(
 
 // Nickname and URL normalization are value policies, not runtime ownership.
 
+// 2026-11-27: only an App the user is looking at holds its inventory back for
+// a Dock host (MFQuickReplyLivePublication.inc). In the background it
+// publishes as before 1.0.4-015, so SpringBoard's unread marks stay the App's
+// own and the Dock opens current.
+static BOOL MFObservedApplicationInForeground(void) {
+    UIApplication *application = UIApplication.sharedApplication;
+    return application == nil ||
+        application.applicationState != UIApplicationStateBackground;
+}
+
 // QQ display selection and settle share visibility; native identity stays platform-specific.
 static BOOL MFObservedQQChatControllerIsCurrentVisible(UIViewController *controller) {
     UIView *view = controller.viewIfLoaded;
@@ -1025,6 +1035,11 @@ static BOOL MFObservedControllerContainsDescendant(
            selector:@selector(cancelAvatarLoadsForBackground:)
                name:UIApplicationDidEnterBackgroundNotification
              object:nil];
+    [NSNotificationCenter.defaultCenter
+        addObserver:self
+           selector:@selector(publishHeldBackInventoryForBackground:)
+               name:UIApplicationDidEnterBackgroundNotification
+             object:nil];
     [[MFPlatformQuickReplyHookCoordinator sharedCoordinator]
         startForPlatform:self.platform
         bundleIdentifier:self.bundleIdentifier
@@ -1233,6 +1248,14 @@ static BOOL MFObservedControllerContainsDescendant(
         [self publishQQLiveDisplaySessions];
     } else if (self.platform == MFQuickReplyPlatformDouyin) {
         [self.douyinAdapter publishDouyinLiveDisplaySessions];
+    }
+}
+
+// The inventory held back while the user was in the App goes out as the App
+// leaves the foreground, so SpringBoard holds it before any Dock opens.
+- (void)publishHeldBackInventoryForBackground:(__unused NSNotification *)notification {
+    if (self.liveDisplayDeferredUntilDockDemand) {
+        [self publishSessions];
     }
 }
 

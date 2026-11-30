@@ -107,6 +107,15 @@ static BOOL MFInventoryProcessStillLaunching(void) {
         application.applicationState == UIApplicationStateInactive;
 }
 
+// 2026-11-27: only a WeChat the user is looking at holds its list back for a
+// Dock host. In the background it publishes as before 1.0.4-015, so
+// SpringBoard's unread marks stay the App's own and the Dock opens current.
+static BOOL MFInventoryApplicationInForeground(void) {
+    UIApplication *application = UIApplication.sharedApplication;
+    return application == nil ||
+        application.applicationState != UIApplicationStateBackground;
+}
+
 static BOOL MFInventoryClassBelongsToFamily(Class runtimeClass,
                                              Class expectedClass) {
     if (runtimeClass == Nil || expectedClass == Nil) {
@@ -1566,6 +1575,11 @@ static void MFInventoryEmitCapability190Metadata(void) {
            selector:@selector(applicationDidBecomeActive:)
                name:UIApplicationDidBecomeActiveNotification
              object:nil];
+    [[NSNotificationCenter defaultCenter]
+        addObserver:self
+           selector:@selector(applicationDidEnterBackground:)
+               name:UIApplicationDidEnterBackgroundNotification
+             object:nil];
     // 2026-11-25 audit B39: a WeChat Dock host attached in SpringBoard. Bring
     // the list up to date only if events were skipped while nobody saw it.
     __weak typeof(self) weakDemandSelf = self;
@@ -1624,12 +1638,22 @@ static void MFInventoryEmitCapability190Metadata(void) {
     [self requestRefreshForReason:@"application-did-become-active"];
 }
 
+// The events skipped while the user was in WeChat are made up as it leaves
+// the foreground, so SpringBoard holds the current list before any Dock opens.
+- (void)applicationDidEnterBackground:(__unused NSNotification *)notification {
+    if (self.refreshDeferredUntilDockDemand) {
+        [self requestRefreshForReason:@"application-did-enter-background"];
+    }
+}
+
 // A list or unread event from WeChat itself (2026-11-25 audit B39). Each
 // refresh enumerates every conversation on the main thread and, when anything
-// changed, publishes the whole list. While SpringBoard hosts no WeChat Dock
-// nobody can see the result, so the list is only marked stale; the refresh
-// runs when a host attaches. Lifecycle refreshes (activation, a new transport
-// connection) go through requestRefreshForReason: and always run.
+// changed, publishes the whole list. While the user is in WeChat and
+// SpringBoard hosts no WeChat Dock, that work would only stall the App the
+// user is looking at, so the list is only marked stale; the refresh runs when
+// a host attaches or WeChat leaves the foreground. Lifecycle refreshes
+// (activation, a new transport connection) go through
+// requestRefreshForReason: and always run.
 - (void)requestRefreshForSessionEvent:(NSString *)reason {
     if (!NSThread.isMainThread) {
         NSString *reasonCopy = [reason copy];
@@ -1638,9 +1662,10 @@ static void MFInventoryEmitCapability190Metadata(void) {
         });
         return;
     }
-    if (!MFQuickReplyDockDemandIsActive(MFQuickReplyPlatformWeChat)) {
+    if (MFInventoryApplicationInForeground() &&
+        !MFQuickReplyDockDemandIsActive(MFQuickReplyPlatformWeChat)) {
         self.refreshDeferredUntilDockDemand = YES;
-        MFVerboseLog(@"[MeiFlow] quick-reply-session-inventory event=event-refresh-deferred reason=%@ cause=no-dock-host identityLogged=0 contentCaptured=0",
+        MFVerboseLog(@"[MeiFlow] quick-reply-session-inventory event=event-refresh-deferred reason=%@ cause=foreground-no-dock-host identityLogged=0 contentCaptured=0",
               reason.length > 0 ? reason : @"event");
         return;
     }

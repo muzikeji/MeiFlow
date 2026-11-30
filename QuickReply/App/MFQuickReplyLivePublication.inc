@@ -22,15 +22,18 @@
         return;
     }
     // 2026-11-25 audit B39: SpringBoard already holds a complete inventory for
-    // this connection and hosts no Dock for the platform, so nobody can see a
-    // newer one; it is held back and goes out when a Dock host attaches. The
-    // first publication of a connection and every revocation (an unavailable
-    // inventory) are never held back.
+    // this connection and hosts no Dock for the platform while the user is in
+    // the App itself, so a newer one would only cost the App the user is
+    // looking at; it is held back and goes out when a Dock host attaches or
+    // the App leaves the foreground. The first publication of a connection and
+    // every revocation (an unavailable inventory) are never held back, and
+    // neither is anything in the background (2026-11-27).
     if (inventoryAvailable && self.liveDisplayHasCompletedPublication &&
         self.lastCompletedLiveDisplayInventoryAvailable &&
+        MFObservedApplicationInForeground() &&
         !MFQuickReplyDockDemandIsActive(self.platform)) {
         self.liveDisplayDeferredUntilDockDemand = YES;
-        MFVerboseLog(@"[MeiFlow] platform-quick-reply event=live-display-deferred platform=%lu items=%lu cause=no-dock-host identityLogged=0 avatarBytesLogged=0",
+        MFVerboseLog(@"[MeiFlow] platform-quick-reply event=live-display-deferred platform=%lu items=%lu cause=foreground-no-dock-host identityLogged=0 avatarBytesLogged=0",
               (unsigned long)self.platform, (unsigned long)items.count);
         return;
     }

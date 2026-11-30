@@ -332,6 +332,7 @@ static const char *const MFProbeSelectors[] = {
     "applicationController",
     "applicationCount",
     "applicationDidBecomeActive:",
+    "applicationDidEnterBackground:",
     "applicationDisplayItemWithBundleIdentifier:sceneIdentifier:",
     "applicationID",
     "applicationIDToInheritAppStateFrom",
@@ -703,6 +704,8 @@ static const char *const MFProbeSelectors[] = {
     "clientSurfaceLive",
     "clientSurfaceRotationApplied",
     "clientSurfaceTransform",
+    "clientWitnessAbsenceAdmittedAt",
+    "clientWitnessExpected",
     "closeCaller",
     "closeError",
     "closeOwner",
@@ -917,7 +920,6 @@ static const char *const MFProbeSelectors[] = {
     "description",
     "descriptionMethodInventory",
     "desiredForeground",
-    "desktopcomputer",
     "destroyedSceneCount",
     "detached",
     "detailKeys",
@@ -1378,6 +1380,7 @@ static const char *const MFProbeSelectors[] = {
     "globalIdentityNotEnumerated",
     "globalLauncher",
     "goal",
+    "graceSeconds",
     "gridColumnCount",
     "groupCode",
     "groupCount",
@@ -2656,6 +2659,7 @@ static const char *const MFProbeSelectors[] = {
     "pseudonymKeyID",
     "publicationRoute",
     "publishBulletin:bulletin",
+    "publishHeldBackInventoryForBackground:",
     "publishedAt",
     "publishedCount",
     "publishedDisplayBounds",
@@ -3070,6 +3074,7 @@ static const char *const MFProbeSelectors[] = {
     "scheme",
     "scope",
     "secondaryAvatarURLModel",
+    "secondsSinceFirstNativeLayer",
     "section",
     "sectionID",
     "sectionIdentifier",
@@ -3794,7 +3799,7 @@ static const char *const MFProbeSelectors[] = {
     "zeroBusinessMutation",
     "zeroMutation"
 };
-static const unsigned MFProbeSelectorsCount = 3664;
+static const unsigned MFProbeSelectorsCount = 3669;
 static const char *const MFProbeIvars[] = {
     "_activeDisplaySwitcherController",
     "_backgroundingAppSceneEntities",

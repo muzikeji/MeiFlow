@@ -7,6 +7,7 @@ static BOOL ready;
 static BOOL displayProjectionReady;
 static NSUInteger invalidations;
 static NSString *const UIApplicationDidBecomeActiveNotification=@"TestDidBecomeActive";
+static NSString *const UIApplicationDidEnterBackgroundNotification=@"TestDidEnterBackground";
 @interface Task:NSObject
 @property(copy) dispatch_block_t block;
 @end
@@ -28,6 +29,9 @@ static void MFQuickReplyDockDemandObserve(MFQuickReplyPlatform platform,dispatch
 // B24: the production function asks UIApplication; the fixture decides.
 static BOOL launching;
 __attribute__((unused)) static BOOL MFInventoryProcessStillLaunching(void){return launching;}
+// 2026-11-27: so does the fixture for "the user is in WeChat" (anything but Background).
+static BOOL foreground=YES;
+static BOOL MFInventoryApplicationInForeground(void){return foreground;}
 @interface MFWeChatLiveDisplayProducer:NSObject
 + (instancetype)sharedProducer;
 - (void)invalidateInventory;
@@ -55,6 +59,7 @@ __attribute__((unused)) static BOOL MFInventoryProcessStillLaunching(void){retur
 - (void)requestRefreshForReason:(NSString *)reason;
 - (void)requestRefreshForSessionEvent:(NSString *)reason;
 - (void)applicationDidBecomeActive:(NSNotification *)notification;
+- (void)applicationDidEnterBackground:(NSNotification *)notification;
 @end
 @implementation Probe
 - (void)runInventoryAttempt:(NSUInteger)attempt {
@@ -179,6 +184,25 @@ int main(int argc,const char **argv){@autoreleasepool{
   assert(tasks.count==1 && !p.refreshDeferredUntilDockDemand && "a lifecycle refresh runs without a host and brings the list up to date");
   Run(0);assert(p.attempts.count==4);
   dockDemand=YES;dockDemandObserver();assert(tasks.count==0 && "the lifecycle refresh already covered the skipped events");
+ }else if([mode isEqual:@"dock-demand-background"]){
+  // 2026-11-27: the list is held back only while the user is in WeChat. In the
+  // background WeChat publishes on its own events as before 1.0.4-015 (SpringBoard's
+  // notification marks are confirmed or cleared by the App, and the Dock opens
+  // current), and events skipped in the foreground are made up as it leaves.
+  ready=YES;[p start];Run(0);assert(([p.attempts isEqual:@[@0]]) && tasks.count==0);
+  dockDemand=NO;foreground=NO;
+  [p requestRefreshForSessionEvent:@"unread-count-change"];
+  assert(tasks.count==1 && !p.refreshDeferredUntilDockDemand && "in the background an event refreshes without a Dock host");
+  Run(0);assert(p.attempts.count==2);
+  [p applicationDidEnterBackground:nil];assert(tasks.count==0 && "nothing was skipped: entering the background refreshes nothing");
+  foreground=YES;
+  [p requestRefreshForSessionEvent:@"unread-count-change"];[p requestRefreshForSessionEvent:@"unread-count-change"];
+  assert(tasks.count==0 && p.refreshDeferredUntilDockDemand && p.attempts.count==2 && "in the foreground without a host the events only mark the list stale");
+  foreground=NO;[p applicationDidEnterBackground:nil];
+  assert(tasks.count==1 && !p.refreshDeferredUntilDockDemand && "leaving the foreground makes up the skipped events once");
+  Run(0);assert(p.attempts.count==3 && tasks.count==0);
+  [p applicationDidEnterBackground:nil];assert(tasks.count==0);
+  dockDemand=YES;dockDemandObserver();assert(tasks.count==0 && "the background refresh already covered them");
  }else abort();
  printf("PASS WeChat inventory round %s\n",mode.UTF8String);
 }}

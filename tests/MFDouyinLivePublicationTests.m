@@ -23,6 +23,7 @@ static NSMutableArray<NSDictionary *> *MFJobs;
 static MFPlatformQuickReplyClientNotificationIdentityHandler MFHandler;
 // 2026-11-25 audit B39: SpringBoard hosts a Dock throughout this fixture.
 static BOOL MFQuickReplyDockDemandIsActive(MFQuickReplyPlatform platform) { (void)platform; return YES; }
+static BOOL MFObservedApplicationInForeground(void) { return YES; }
 
 @interface MFPlatformQuickReplyTransport : NSObject
 @end

@@ -18,4 +18,19 @@ grep -Fq 'requestRefreshForSessionEvent:source' "$ROOT/QuickReply/WeChat/MFWeCha
 if grep -Fq 'requestRefreshForReason:source' "$ROOT/QuickReply/WeChat/MFWeChatUnreadEvents.m"; then
     fail "WeChat's unread events must not refresh unconditionally"
 fi
-echo 'PASS dock demand wiring: reset at SpringBoard start, coordinator attach / detach, WeChat events gated'
+# 2026-11-27: the hold applies only while the user is in the App itself. In the
+# background the Apps publish as before 1.0.4-015, and what was held back goes
+# out as the App leaves the foreground. The behaviour runs in
+# MFWeChatInventoryRoundTests and the QQ / Douyin publication tests; the real
+# files' own pieces are pinned here.
+INVENTORY="$ROOT/QuickReply/WeChat/MFWeChatSessionInventory.m"
+RUNTIME="$ROOT/QuickReply/App/MFPlatformQuickReplyRuntime.m"
+grep -Fq 'if (MFInventoryApplicationInForeground() &&' "$INVENTORY" || fail 'WeChat holds its list back only in the foreground'
+grep -Fq 'MFObservedApplicationInForeground() &&' "$ROOT/QuickReply/App/MFQuickReplyLivePublication.inc" || fail 'QQ / Douyin hold their inventory back only in the foreground'
+for FILE in "$INVENTORY" "$RUNTIME"; do
+    grep -Fq 'application.applicationState != UIApplicationStateBackground' "$FILE" || fail "in the foreground means not in the background: $FILE"
+    grep -Fq 'name:UIApplicationDidEnterBackgroundNotification' "$FILE" || fail "entering the background must be observed: $FILE"
+done
+grep -Fq 'selector:@selector(applicationDidEnterBackground:)' "$INVENTORY" || fail 'WeChat makes up the skipped events on entering the background'
+grep -Fq 'selector:@selector(publishHeldBackInventoryForBackground:)' "$RUNTIME" || fail 'QQ / Douyin publish the held-back inventory on entering the background'
+echo 'PASS dock demand wiring: reset at SpringBoard start, coordinator attach / detach, events held back only in the foreground and made up on entering the background'

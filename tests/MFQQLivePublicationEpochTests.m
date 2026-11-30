@@ -11,6 +11,9 @@ static BOOL MFTransportRefuses;
 // 2026-11-25 audit B39: the fixture decides whether SpringBoard hosts a Dock.
 static BOOL MFDockDemand = YES;
 static BOOL MFQuickReplyDockDemandIsActive(NSUInteger platform) { (void)platform; return MFDockDemand; }
+// 2026-11-27: and whether the user is in the App itself (anything but Background).
+static BOOL MFForeground = YES;
+static BOOL MFObservedApplicationInForeground(void) { return MFForeground; }
 #define MFVerboseLog(...) ((void)0)
 
 @interface MFPlatformQuickReplyTransport : NSObject
@@ -213,8 +216,29 @@ static BOOL MFRun(void) {
     if (MFJobs.count != jobsBefore + 5 || harness.liveDisplayDeferredUntilDockDemand) {
         return MFFail("the first publication of a new connection must be submitted even without a Dock host");
     }
+    // 2026-11-27: the inventory is held back only while the user is in the App. In
+    // the background it goes out without a Dock host, as before 1.0.4-015.
+    MFLastCompletion()(YES, @[@{@"clientRecordID": demandRecord, @"opaqueHandle": demandHandle}], @"accepted");
+    NSUInteger jobsInBackground = MFJobs.count;
+    MFForeground = NO;
+    [harness submitQQ:firstItems sessions:@{demandRecord: demandSession} available:YES];
+    if (MFJobs.count != jobsInBackground + 1 || harness.liveDisplayDeferredUntilDockDemand) {
+        return MFFail("in the background a changed inventory must be submitted without a Dock host");
+    }
+    MFLastCompletion()(YES, @[@{@"clientRecordID": demandRecord, @"opaqueHandle": demandHandle}], @"accepted");
+    MFForeground = YES;
+    [harness submitQQ:changedItems sessions:@{demandRecord: demandSession} available:YES];
+    if (MFJobs.count != jobsInBackground + 1 || !harness.liveDisplayDeferredUntilDockDemand) {
+        return MFFail("in the foreground without a Dock host a changed inventory must still be held back");
+    }
+    MFForeground = NO;
+    [harness submitQQ:changedItems sessions:@{demandRecord: demandSession} available:YES];
+    if (MFJobs.count != jobsInBackground + 2 || harness.liveDisplayDeferredUntilDockDemand) {
+        return MFFail("leaving the foreground must let the held inventory out");
+    }
+    MFForeground = YES;
     MFDockDemand = YES;
-    puts("QQ live publication epoch tests passed (shared submission + completion + dedup + dock demand)");
+    puts("QQ live publication epoch tests passed (shared submission + completion + dedup + dock demand + foreground only)");
     return YES;
 }
 

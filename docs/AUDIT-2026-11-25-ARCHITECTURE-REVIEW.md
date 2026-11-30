@@ -235,3 +235,9 @@ TSan 报告里的两把锁：`M0` 创建于 `MFBridgeAttemptPendingForegroundSta
 验证：完整 `sh tests/run.sh` 在最终工作树上退出 0（本机 + USB 连接的 iPhone 15 Pro 17.1.1，781 条 PASS，含 3 个设备测试与新增的 `MFBridgeCoreLockFamilyTests`、`MFVerboseLoggingSharedUnitTests`、`MFMakefileGroupDirectorySourceTests`、`MFQuickReplyDockDemandTests`）；`sh build.sh FINALPACKAGE=1` 通过（5 条既有 ld 警告），构建出的主 dylib 只导出一个 `MFVerboseLoggingEnabled`、相机 dylib 不导出；测试包（版本号仍是 `1.0.4-014`，身份头 dirty）装到该机，SpringBoard 重载后 `production-report` 为 `status=stable`（15:10:32 生成）。用户随后在该机上用这份代码的测试包确认各项功能正常（未附日志对时）；1.0.4-015 的 deb 随后装到该机，状态报告为 stable。
 
 真机发现（不是本轮改动引入，已列入 DEVELOPMENT 待办）：设备上 11 月有 9 份微信 `0x8badf00d` 报告，7 份是同一签名——冷启动约 12 秒后因 `scene-create` 用尽 5–7 秒 CPU 配额被 FrontBoard 结束（进程可见性 Background），其中 5 份早于本轮改动，11-25 的两份栈上没有 MeiFlow 的帧。它与 B39 有关联的可能：启动期 MeiFlow 在微信主线程上的清单枚举与发布会计入这份配额，取数行 `attempt-cost` 正好量这一段。
+
+### 2026-11-30 补记：B39 的按需发布收窄
+
+B39 的 App 一侧（“没有 Dock 宿主就不发布”）在 1.0.4-015 / 016 上造成一个用户可见的缺陷：通知打的未读标记要靠 App 之后的发布来接手，App 不发布时标记无人撤回，表现为消息已读、Dock 仍是绿圈（用户 2026-11-27 报告，微信）。本审查 §8 与 §10 阶段 2 只看了“没有人看得见 Dock”，没有核对还有谁在等 App 的发布。
+
+修订（未出包）：暂缓的条件收窄为“App 在前台且没有宿主”，后台的 App 随事件发布，前台期间暂缓的内容在退到后台时补发；通知打的标记改为待确认，10 秒内 App 没有确认即撤回，小窗里正开着的会话不打标记。全屏使用时不枚举、不发布的收益保留；后台存活的 App 回到 014 及以前的开销（每批消息一次整份发布）。细节见 ARCHITECTURE §4.2、PITFALLS 7.36、DEVELOPMENT“Dock 未读圈与 App 不一致”。

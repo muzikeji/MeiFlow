@@ -9,6 +9,7 @@
 #import "Runtime/MFLiveObjects.h"
 #import "MFVersion.h"
 #import "Runtime/MFSceneStateBridge.h"
+#import "Runtime/MFAppClientPolicy.h"
 #import "Runtime/MFCameraAccessState.h"
 #import "Barrage/MFBarrageEventBridge.h"
 #import "Runtime/MFKeyboardStateBridge.h"

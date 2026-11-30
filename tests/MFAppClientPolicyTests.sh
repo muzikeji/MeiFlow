@@ -7,7 +7,8 @@ cat > "$MF_TMP/test.m" <<'EOF'
 #import "Runtime/MFAppClientPolicy.h"
 #include <assert.h>
 int main(void){@autoreleasepool{
- assert(!MFShouldStartApplicationSceneClient(@"com.apple.Preferences",@"app",YES));
+ // 2026-11-30: Settings is a windowed App like any other; its small window gets the floating keyboard too.
+ assert(MFShouldStartApplicationSceneClient(@"com.apple.Preferences",@"app",YES));
  for(NSString *app in @[@"com.apple.mobilesafari",@"com.apple.calculator",@"com.apple.camera",@"com.tencent.xin",@"com.tencent.mqq",@"com.tencent.live4iphone"])assert(MFShouldStartApplicationSceneClient(app,@"app",YES));
  assert(!MFShouldStartApplicationSceneClient(@"com.apple.springboard",@"app",YES));
  assert(!MFShouldStartApplicationSceneClient(@"com.tencent.xin.extension",@"appex",YES));
@@ -30,10 +31,10 @@ int main(void){@autoreleasepool{
  assert(MFShouldStartApplicationSceneClientForBundle(@"com.apple.MobileSMS",@"app",YES,@"/Applications/MobileSMS.app",icons));
  assert(MFShouldStartApplicationSceneClientForBundle(@"com.tencent.xin",@"app",YES,@"/private/var/containers/Bundle/Application/DCF89969/WeChat.app",icons));
  assert(MFShouldStartApplicationSceneClientForBundle(@"com.example.HiddenTool",@"app",YES,@"/private/var/containers/Bundle/Application/1/HiddenTool.app",hidden) && "the plist rules are Apple-only");
- assert(!MFShouldStartApplicationSceneClientForBundle(@"com.apple.Preferences",@"app",YES,@"/Applications/Preferences.app",icons));
+ assert(MFShouldStartApplicationSceneClientForBundle(@"com.apple.Preferences",@"app",YES,@"/Applications/Preferences.app",icons));
  assert(!MFShouldStartApplicationSceneClientForBundle(@"com.apple.camera",@"app",YES,nil,camera) && "an unknown bundle path admits no Apple bundle");
  assert(!MFShouldStartApplicationSceneClientForBundle(@"com.apple.camera",@"app",YES,@"/Applications/Camera.app",nil) && "an unreadable Info.plist admits no Apple bundle");
- puts("PASS UIKit App Scene client admission excluding Preferences/settings hook process, extensions, services and Apple UI-service bundles (path, hidden tag, no icons)");
+ puts("PASS UIKit App Scene client admission: Apps including Settings; excluding SpringBoard, extensions, services and Apple UI-service bundles (path, hidden tag, no icons)");
 }}
 EOF
 cc -fobjc-arc -Wall -Wextra -Werror -framework Foundation -I "$MF_ROOT" "$MF_TMP/test.m" -o "$MF_TMP/test"
@@ -46,9 +47,12 @@ a=body.index('[MFAppSceneStatePublisher start]');b=body.index('%init(MFSettingsI
 assert 'MFShouldStartApplicationSceneClient' in body
 assert body.index('[MFAppSceneStatePublisher start]') < body.index('[MFForegroundBarrageClient start]')
 assert body.index('[bundleIdentifier isEqualToString:@"com.apple.Preferences"]') < body.index('MFShouldStartApplicationSceneClient')
+# 2026-11-30: Settings installs its icon hooks and then starts the App client like every App.
+settings=body[body.index('[bundleIdentifier isEqualToString:@"com.apple.Preferences"]'):body.index('if (MFShouldStartApplicationSceneClientForBundle(')]
+assert '%init(MFSettingsIconHooks);' in settings and 'return;' not in settings
 client=(Path(sys.argv[1])/'Barrage/MFForegroundBarrageClient.m').read_text()
 assert '[MFAppSceneStatePublisher start];' not in client
 for name in ['MFQQNotificationServiceProcessIdentityMatches','MFWeChatNotificationServiceProcessIdentityMatches']:assert body.index(name)<a
 assert body.index('MFShouldStartForegroundClient')>a
-print('PASS App entry wiring: shared Scene branch precedes Settings return, extension identities stay outside')
+print('PASS App entry wiring: Settings installs its icon hooks and then starts the shared App client, extension identities stay outside')
 PY

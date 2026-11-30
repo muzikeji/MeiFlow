@@ -84,6 +84,18 @@ require_text "$MF_REPORTING" 'client-native-orientation-surface-timeout' \
     "An unresolved native orientation surface must fail with a specific reason"
 require_text "$MF_REPORTING" 'MFSmallWindowCalculateNativeSurfaceReadiness' \
     "Reveal admission must use the tested native surface readiness contract"
+# 2026-11-30: an App that never reports (Settings, an App without injection)
+# is admitted on its live native layers; the tested policy decides.
+require_text "$MF_REPORTING" 'MFSmallWindowClientWitnessAbsenceAdmitsNativeLayers(' \
+    "An absent App report must be judged by the tested absence policy"
+require_text "$MF_REPORTING" 'clientWindowGeometryReady || clientWitnessAbsenceAdmitted,' \
+    "Reveal admission must accept live native layers in place of an absent App report"
+require_text "$MF_REPORTING" 'BOOL clientWitnessAbsenceAdmitted = !directNativeSceneViewHost &&' \
+    "The direct native host keeps its own client lifecycle predicate"
+require_text "$MF_REPORTING" 'MFShouldStartApplicationSceneClient(bundleIdentifier, @"app", YES)' \
+    "Whether a report can be expected follows the App client admission policy"
+require_text "$MF_REPORTING" 'client-witness-absent-native-layers-admitted' \
+    "Admitting without the App report must be recorded in the open report"
 require_text "$MF_REPORTING" 'stage=direct-host-client-witness-v143' \
     "Direct native hosts must publish their exact client lifecycle witness"
 require_text "$MF_REPORTING" 'geometryAuthority=native-scene-view-reference-size' \

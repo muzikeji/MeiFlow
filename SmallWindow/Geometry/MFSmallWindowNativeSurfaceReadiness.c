@@ -21,3 +21,21 @@ MFSmallWindowCalculateNativeSurfaceReadiness(
           result.nativeLayerGenerationReady));
     return result;
 }
+
+bool MFSmallWindowClientWitnessAbsenceAdmitsNativeLayers(
+    bool orientationConstrained,
+    bool clientWitnessExactIdentity,
+    bool nativeHostAspectMatches,
+    bool nativeLayersLive,
+    bool clientWitnessExpected,
+    double secondsSinceFirstNativeLayer,
+    double graceSeconds
+) {
+    if (!orientationConstrained || clientWitnessExactIdentity ||
+        !nativeHostAspectMatches || !nativeLayersLive) {
+        return false;
+    }
+    // A NaN age compares false and keeps waiting.
+    return !clientWitnessExpected ||
+        secondsSinceFirstNativeLayer >= graceSeconds;
+}

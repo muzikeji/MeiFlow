@@ -298,10 +298,63 @@
     BOOL displayCoordinateMappingReady =
         !self.context.presenter.landscapeWorkspaceActive ||
         [displayCoordinateMapping[@"resolved"] boolValue];
+    NSUInteger layerCount = [readiness[@"layerCount"]
+        respondsToSelector:@selector(unsignedIntegerValue)] ?
+        [readiness[@"layerCount"] unsignedIntegerValue] : 0;
+    NSDictionary<NSString *, id> *surfaceBinding = @{};
+    BOOL liveSurfaceBinding = [self.context.presenter
+        hasLiveSurfaceBindingForSession:coordinator.activeSession
+                              diagnostics:&surfaceBinding];
+    if (layerCount > 0 && liveSurfaceBinding && self.context.activeReport[@"firstRawRemoteLayerObservedAt"] == nil) {
+        self.context.activeReport[@"firstRawRemoteLayerObservedAt"] = [NSDate date];
+    }
+    // 2026-11-30: the App's geometry report never comes from an App without
+    // MeiFlow's App client (Settings; an App whose injection is switched
+    // off). Its live native layers then stand in for the report; a report
+    // from the expected Scene, once there is one, decides by itself.
+    NSDate *firstNativeLayerAt =
+        self.context.activeReport[@"firstRawRemoteLayerObservedAt"];
+    NSTimeInterval nativeLayerAge = firstNativeLayerAt == nil ? 0.0 :
+        -firstNativeLayerAt.timeIntervalSinceNow;
+    BOOL clientWitnessExpected =
+        MFShouldStartApplicationSceneClient(bundleIdentifier, @"app", YES);
+    BOOL clientWitnessAbsenceAdmitted = !directNativeSceneViewHost &&
+        MFSmallWindowClientWitnessAbsenceAdmitsNativeLayers(
+            orientationConstrained,
+            [clientGeometryWitness[@"exactIdentity"] boolValue],
+            hostAspectMatches,
+            [readiness[@"presenterReady"] boolValue] && layerCount > 0 &&
+                liveSurfaceBinding,
+            clientWitnessExpected,
+            nativeLayerAge,
+            MF_SMALL_WINDOW_CLIENT_WITNESS_GRACE_SECONDS);
+    if (clientWitnessAbsenceAdmitted &&
+        self.context.activeReport[@"clientWitnessAbsenceAdmittedAt"] == nil) {
+        self.context.activeReport[@"clientWitnessAbsenceAdmittedAt"] =
+            [NSDate date];
+        NSLog(@"[MeiFlow] small-window surface-readiness event=client-witness-absent-native-layers-admitted bundle=%@ witnessExpected=%d waitedSeconds=%.2f layerCount=%lu poll=%lu",
+              bundleIdentifier ?: @"",
+              clientWitnessExpected,
+              nativeLayerAge,
+              (unsigned long)layerCount,
+              (unsigned long)pollIndex);
+        [self recordReportEvent:
+            @"client-witness-absent-native-layers-admitted"
+                        details:@{
+            @"bundleIdentifier": bundleIdentifier ?: @"",
+            @"pollIndex": @(pollIndex),
+            @"clientWitnessExpected": @(clientWitnessExpected),
+            @"secondsSinceFirstNativeLayer": @(nativeLayerAge),
+            @"graceSeconds": @(MF_SMALL_WINDOW_CLIENT_WITNESS_GRACE_SECONDS),
+            @"nativeHostSize": NSStringFromCGSize(nativeHostSize),
+            @"clientGeometryWitness": clientGeometryWitness
+        }
+                       terminal:NO];
+    }
     MFSmallWindowNativeSurfaceReadiness nativeReadiness =
         MFSmallWindowCalculateNativeSurfaceReadiness(
             orientationConstrained,
-            clientWindowGeometryReady,
+            clientWindowGeometryReady || clientWitnessAbsenceAdmitted,
             hostAspectMatches,
             self.context.nativeOrientationPresenterRefreshAttempted,
             self.context.nativeOrientationPresenterRefreshSucceeded,
@@ -310,13 +363,6 @@
     BOOL nativeLayerGenerationReady =
         nativeReadiness.nativeLayerGenerationReady;
     BOOL nativeSurfaceReady = nativeReadiness.ready;
-    NSUInteger layerCount = [readiness[@"layerCount"]
-        respondsToSelector:@selector(unsignedIntegerValue)] ?
-        [readiness[@"layerCount"] unsignedIntegerValue] : 0;
-    NSDictionary<NSString *, id> *surfaceBinding = @{};
-    BOOL liveSurfaceBinding = [self.context.presenter
-        hasLiveSurfaceBindingForSession:coordinator.activeSession
-                              diagnostics:&surfaceBinding];
     NSDictionary<NSString *, id> *clientSurfaceEvidence =
         [surfaceBinding[@"clientSurfaceEvidence"]
             isKindOfClass:NSDictionary.class] ?
@@ -463,9 +509,6 @@
     BOOL firstClientLayerAvailable =
         [readiness[@"presenterReady"] boolValue] && layerCount > 0 &&
         liveSurfaceBinding && nativeSurfaceReady && stagedGeometryReady;
-    if (layerCount > 0 && liveSurfaceBinding && self.context.activeReport[@"firstRawRemoteLayerObservedAt"] == nil) {
-        self.context.activeReport[@"firstRawRemoteLayerObservedAt"] = [NSDate date];
-    }
     if(firstClientLayerAvailable && self.context.activeReport[@"firstClientLayerObservedAt"]==nil) {
         self.context.activeReport[@"firstClientLayerObservedAt"]=[NSDate date];
         [self recordReportEvent:@"startup-first-live-layer-observed" details:@{
