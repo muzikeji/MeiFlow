@@ -23,4 +23,13 @@ require "$MF_PRESENTER" 'window.frame = windowFixedBounds;' 'the overlay window 
 [ "$(count "$MF_PRESENTER" 'self.overlayWindow.frame = CGRectMake(')" -eq 0 ] || fail 'the scene-size update still rewrites the overlay window frame'
 [ "$(count "$MF_PRESENTER" 'MFSmallWindowSizeAspectAgreesWithBounds(')" -eq 0 ] || fail 'the 459 transitional-size rule would block every landscape layout pass of a locked window'
 [ "$(count "$MF_GEOMETRY" 'MFSmallWindowSizeAspectAgreesWithBounds(')" -eq 0 ] || fail 'the transitional-size helper is dead code'
+# 2026-12-15: a controller presented from the locked window's root is laid out
+# in the window's space, so the Dock's blacklist confirmation stood 90° off on
+# a landscape display. Its presentation container takes the display basis and
+# the display size, at presentation and again whenever the display changes.
+require "$MF_PRESENTER" '- (void)alignPresentedControllerWithDisplayForReason:(NSString *)reason {' 'a controller presented from the locked window is not turned to the display'
+require "$MF_PRESENTER" 'UIView *container = presented.presentationController.containerView;' 'the presented controller is not turned through its presentation container'
+require "$MF_PRESENTER" 'container.transform = basis;' 'the presentation container does not take the display basis'
+require "$MF_PRESENTER" 'container.bounds = (CGRect){CGPointZero, displayBounds.size};' 'the presentation container does not take the display size'
+grep -A1 -F -- '- (void)updateForSceneSize:(CGSize)size reason:(NSString *)reason {' "$MF_PRESENTER" | grep -Fq '[self alignPresentedControllerWithDisplayForReason:reason];' || fail 'a display change does not re-align a presented controller'
 echo 'overlay window orientation lock source tests passed'

@@ -53,6 +53,8 @@ enum {UIAlertControllerStyleAlert,UIAlertActionStyleCancel,UIAlertActionStyleDes
 @implementation Window @end
 @interface Host:NSObject<MFQuickSessionDockHosting>
 @property(strong) Window *overlayWindow;
+@property(strong) UIAlertController *displayAlignedController;
+- (void)alignPresentedControllerWithDisplay:(UIAlertController*)controller;
 @property BOOL interactionRevoked;
 @property(copy) void (^interactionEventHandler)(NSString *,NSDictionary *);
 @property(copy) BOOL(^quickSessionSelectionRequestHandler)(NSString*);
@@ -61,6 +63,7 @@ enum {UIAlertControllerStyleAlert,UIAlertActionStyleCancel,UIAlertActionStyleDes
 @end
 @implementation Host
 - (BOOL)isQuickSessionDockInteractionAvailable{return !self.interactionRevoked;}
+- (void)alignPresentedControllerWithDisplay:(UIAlertController*)controller{self.displayAlignedController=controller;}
 /* CONFIRMATION */
 - (void)clearNotificationFailureMessage {}
 - (void)emitInteractionEvent:(NSString*)event details:(NSDictionary*)details {if(self.interactionEventHandler)self.interactionEventHandler(event,details);}
@@ -290,6 +293,9 @@ int main(int argc,const char**argv){@autoreleasepool{
  if([mode hasPrefix:@"alert-"]){
   h.overlayWindow=[Window new];h.overlayWindow.rootViewController=[UIViewController new];
   [h presentQuickSessionBlacklistConfirmationForHandle:handle];
+  // 2026-12-15: the overlay window is portrait-locked; on a landscape display the confirmation stood 90° off.
+  assert(h.displayAlignedController!=nil && h.displayAlignedController==h.overlayWindow.rootViewController.presentedViewController &&
+      "the confirmation must be turned to the display as soon as it is presented");
   UIAlertAction *action=h.overlayWindow.rootViewController.presentedViewController.actions.lastObject;assert(action.handler);
   if([mode isEqual:@"alert-rebound"]){[c detachPresenterIfCurrent:h];[c attachPresenter:h];}
   action.handler(action);

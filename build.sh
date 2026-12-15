@@ -26,7 +26,7 @@ fi
 
 MF_LDID_VERSION=$($MF_LDID_SOURCE -v 2>&1 | sed -n '1p' || true)
 case "$MF_LDID_VERSION" in
-    *"Link Identity Editor v2."*) ;;
+    *"Link Identity Editor v2."*|*"Link Identity Editor 2."*) ;;
     *)
         echo "Incompatible ldid at: $MF_LDID_SOURCE" >&2
         echo "Install a current signer with: brew install ldid-procursus" >&2

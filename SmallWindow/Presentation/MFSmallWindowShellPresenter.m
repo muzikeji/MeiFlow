@@ -1411,6 +1411,72 @@ static NSString *MFSmallWindowInputContractName(
         }
     }]];
     [rootController presentViewController:alert animated:YES completion:nil];
+    [self alignPresentedControllerWithDisplay:alert];
+}
+
+// 461 keeps the overlay window portrait-locked, and UIKit lays a controller
+// presented from its root out in the window's space: on a landscape display
+// the Dock's blacklist confirmation stood 90° off (user report, 2026-12-15).
+// Its presentation container takes the display basis and the display size,
+// like the shell; UIKit lays the dimming view and the alert out inside it.
+- (void)alignPresentedControllerWithDisplay:(UIViewController *)controller {
+    [self alignPresentedControllerWithDisplayForReason:@"presentation-began"];
+    __weak typeof(self) weakSelf = self;
+    [controller.transitionCoordinator animateAlongsideTransition:
+        ^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
+            [weakSelf alignPresentedControllerWithDisplayForReason:@"presentation-animating"];
+        } completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
+            [weakSelf alignPresentedControllerWithDisplayForReason:@"presentation-completed"];
+        }];
+}
+
+- (void)alignPresentedControllerWithDisplayForReason:(NSString *)reason {
+    UIView *root = self.overlayWindow.rootViewController.view;
+    UIViewController *presented =
+        self.overlayWindow.rootViewController.presentedViewController;
+    if (presented == nil || root == nil) {
+        return;
+    }
+    UIView *container = presented.presentationController.containerView;
+    UIScreen *screen = self.overlayWindow.screen ?: UIScreen.mainScreen;
+    CGAffineTransform basis = CGAffineTransformIdentity;
+    if (container.superview == nil || container.window != self.overlayWindow ||
+        !MFSmallWindowResolveDisplayTransformForView(root, screen, &basis, NULL)) {
+        return;
+    }
+    CGRect displayBounds = screen.coordinateSpace.bounds;
+    CGPoint center = [container.superview
+        convertPoint:CGPointMake(CGRectGetMidX(displayBounds),
+                                 CGRectGetMidY(displayBounds))
+        fromCoordinateSpace:screen.coordinateSpace];
+    CGAffineTransform current = container.transform;
+    if (MFSmallWindowRotationBasisAgrees(current.a, current.b, current.c, current.d,
+                                         basis.a, basis.b, basis.c, basis.d) &&
+        fabs(CGRectGetWidth(container.bounds) - CGRectGetWidth(displayBounds)) <= 0.5 &&
+        fabs(CGRectGetHeight(container.bounds) - CGRectGetHeight(displayBounds)) <= 0.5 &&
+        hypot(container.center.x - center.x, container.center.y - center.y) <= 0.5) {
+        return;
+    }
+    [UIView performWithoutAnimation:^{
+        container.transform = basis;
+        container.bounds = (CGRect){CGPointZero, displayBounds.size};
+        container.center = center;
+    }];
+    UIView *presentedView = presented.viewIfLoaded;
+    CGPoint presentedXAxis = presentedView.window == nil ? CGPointZero :
+        MFSmallWindowPhysicalVectorForView(presentedView, CGPointMake(1.0, 0.0));
+    [self emitInteractionEvent:@"presented-controller-display-aligned" details:@{
+        @"reason": reason ?: @"",
+        @"presentedClass": NSStringFromClass(presented.class),
+        @"containerClass": NSStringFromClass(container.class),
+        @"displayBounds": NSStringFromCGRect(displayBounds),
+        @"containerDisplayFrame": NSStringFromCGRect(
+            [container convertRect:container.bounds
+                 toCoordinateSpace:screen.coordinateSpace]),
+        @"containerTransform": NSStringFromCGAffineTransform(basis),
+        @"previousContainerTransform": NSStringFromCGAffineTransform(current),
+        @"presentedXAxisInDisplay": NSStringFromCGPoint(presentedXAxis)
+    }];
 }
 
 - (void)setLauncherAppSelectionExpanded:(BOOL)expanded {
@@ -3481,6 +3547,7 @@ static NSString *MFSmallWindowInputContractName(
 }
 
 - (void)updateForSceneSize:(CGSize)size reason:(NSString *)reason {
+    [self alignPresentedControllerWithDisplayForReason:reason];
     if (self.liveDismissalStarted || self.overlayWindow == nil || self.shellView == nil ||
         self.contentCardView == nil || self.hostView == nil ||
         size.width <= 0.0 || size.height <= 0.0 ||

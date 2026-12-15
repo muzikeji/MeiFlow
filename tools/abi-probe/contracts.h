@@ -764,8 +764,11 @@ static const char *const MFProbeSelectors[] = {
     "contactId",
     "contactMatchCount",
     "containedPresentationViewToken",
+    "containerClass",
+    "containerDisplayFrame",
     "containerMatchesPresentationView",
     "containerOrientation",
+    "containerTransform",
     "containsNotificationContent",
     "content",
     "contentAfter",
@@ -2564,6 +2567,7 @@ static const char *const MFProbeSelectors[] = {
     "presentedBanner",
     "presentedClass",
     "presentedLayerTypes",
+    "presentedXAxisInDisplay",
     "presenter",
     "presenterActivatedV154",
     "presenterAvailable",
@@ -2599,6 +2603,7 @@ static const char *const MFProbeSelectors[] = {
     "preventedCompetitorCount",
     "preview",
     "previous",
+    "previousContainerTransform",
     "previousDecision",
     "previousIdentifier",
     "previousInterfaceOrientation",
@@ -3799,7 +3804,7 @@ static const char *const MFProbeSelectors[] = {
     "zeroBusinessMutation",
     "zeroMutation"
 };
-static const unsigned MFProbeSelectorsCount = 3669;
+static const unsigned MFProbeSelectorsCount = 3674;
 static const char *const MFProbeIvars[] = {
     "_activeDisplaySwitcherController",
     "_backgroundingAppSceneEntities",

@@ -563,6 +563,17 @@ pending snapshot 会调用宿主并触发布局/可见性工作。274 在这些�
 - **自动验证**：`MFSmallWindowNativeSurfaceReadinessTests`（由 `tests/run.sh` 编译运行）、`sh tests/MFSmallWindowOrientationSourceTests.sh`。
 - **设备验证状态**：2026-11-30（iPhone 15 Pro，17.1.1）：只含缺席规则的测试包上，设置冷启动（竖屏）两次、恢复后台 Scene（横屏）一次，0.47 / 0.39 / 0.07 秒显示并记到放行事件；设置启动 App 端之后（1.0.4-017 的代码）两次开窗由设置自己的上报就绪（0.36 / 0.08 秒）；用户确认设置小窗正常。缺席规则在 1.0.4-017 上没有再被触发的设备记录（需要一个关闭了注入的 App）。
 
+### 7.38 锁竖屏的窗口里，UIKit 弹出的控制器按窗口方向布局
+
+- **版本与范围**：461（overlay 窗口锁竖屏）起至 1.0.4-017。`SmallWindow/Presentation/MFSmallWindowShellPresenter.m` 的黑名单确认，SpringBoard 侧唯一由 UIKit 弹出的控制器。
+- **复现步骤**：横屏 App 之上开微信 / QQ / 抖音的轻量小窗，把 Dock 里的头像往外拖，确认弹窗是竖着的。`sh tests/MFDockHostIntentTests.sh`（`alert-` 场景）、`sh tests/MFOverlayWindowOrientationLockSourceTests.sh`。
+- **直接证据**：用户报告（2026-12-15，1.0.4-017）：竖屏正常，横屏下弹窗仍是竖屏方向。设备记录（测试包，同日 17:25，微信轻量小窗，显示方向 3）：弹窗的容器 `UITransitionView` 原变换是单位矩阵；转为 `[0, 1, -1, 0]` 后在显示坐标里是 `{{0, 0}, {852, 393}}`，弹窗视图的 x 轴在显示坐标里是 `{1, 0}`。
+- **错误认识**：壳体按显示基摆放，所以这个窗口里的东西横屏下都是正的。
+- **根因**：壳体、Dock、白条是自己按显示基变换的子视图；`presentViewController:` 弹出的控制器由 UIKit 放进窗口下的一个过渡容器，按窗口自己的方向布局，没有人给它变换。
+- **当前规则**：CONSTRAINTS §7。`presentViewController:` 返回时容器还没有就位（设备上两次都是在过渡的 alongside 回调里才转成功），不能只在调用后立即处理。
+- **自动验证**：上面两个脚本（改前失败）。
+- **设备验证状态**：测试包 2026-12-15 装机，用户确认横屏下弹窗跟随屏幕方向、竖屏不变；设备记录见上。弹窗打开期间显示翻转 180° 没有设备记录；iOS 16 未测。
+
 ### RootHide 的 SSH 路径不等于 SpringBoard 的可执行路径
 
 302 的手机样本报告重置 `spawn-2`，系统原始根没有 `/usr/bin/sbreload`，越狱 SSH 则能看到该路径。必须像其他 RootHide 资源一样使用 `jbroot()` 解析，不能用 SSH 中 command -v 成功代替 SpringBoard 的可执行路径验证。303 同时让失败在当前设置页可见；路径受控检查不等于设备已实际重载。

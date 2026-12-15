@@ -2864,11 +2864,20 @@
   "containedPresentationViewToken": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
+  "containerClass": [
+   "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
+  ],
+  "containerDisplayFrame": [
+   "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
+  ],
   "containerMatchesPresentationView": [
    "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "containerOrientation": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m"
+  ],
+  "containerTransform": [
+   "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "containsNotificationContent": [
    "SmallWindow/Service/MFSmallWindowBundleSession+Reporting.inc"
@@ -9572,11 +9581,15 @@
    "Notification/MFNotificationBannerDismissal.m"
   ],
   "presentedClass": [
-   "Runtime/MFAppLifecycleDiagnostics.m"
+   "Runtime/MFAppLifecycleDiagnostics.m",
+   "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "presentedLayerTypes": [
    "SmallWindow/Scene/MFIOS17SceneSessionProvider.m",
    "SmallWindow/Scene/MFSceneOrientationAuthorityProbe.m"
+  ],
+  "presentedXAxisInDisplay": [
+   "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "presenter": [
    "Notification/MFNotificationBannerDismissal.m",
@@ -9700,6 +9713,9 @@
   ],
   "previous": [
    "SmallWindow/Service/MFSmallWindowBundleSession+UnderlayHandoff.inc"
+  ],
+  "previousContainerTransform": [
+   "SmallWindow/Presentation/MFSmallWindowShellPresenter.m"
   ],
   "previousDecision": [
    "SmallWindow/Scene/MFWorkspaceHandoffTransaction.m"

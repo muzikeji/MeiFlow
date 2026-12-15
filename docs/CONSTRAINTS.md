@@ -127,6 +127,7 @@
 - 必要 release 与可选旧 underlay/fullscreen 恢复分开；新用户意图只取消尚未发出的可选动作，已经发出的动作不得声称已撤回。
 - 成功关闭 replacement victim 不是目标请求的终态；只允许当前 exact request/bundle 的内部重放继续。
 - Dock attach/detach 由明确的 worker 集成点负责，状态 property setter 不启动跨业务单例。
+- overlay 窗口锁竖屏（461）；UIKit 在这个窗口里弹出的控制器按窗口方向布局。弹出后必须把它的 presentation 容器转到显示基并取显示尺寸（`alignPresentedControllerWithDisplayForReason:`），显示变化时重做。
 
 - SmallWindow 只承载真实 system-owned App Scene 和真实 remote client Surface。
 - Scene acquisition、owner handoff、Surface readiness、Shell presentation、输入区域、Registry 和报告分别负责，不得用一个“ready”Boolean合并。Coordinator 进入 Lightweight 不等于 open transaction 已 commit。
