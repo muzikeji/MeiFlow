@@ -1,6 +1,6 @@
 # SmallWindow
 
-更新：2026-11-30（基线 `1.0.4-017`）。在 SpringBoard 中托管真实 App Scene，提供轻量 / Mini / 贴边三种浮动角色，以及与系统全屏的双向交接。全部代码运行在 SpringBoard。
+更新：2026-12-15（基线 `1.0.4-018`）。在 SpringBoard 中托管真实 App Scene，提供轻量 / Mini / 贴边三种浮动角色，以及与系统全屏的双向交接。全部代码运行在 SpringBoard。
 
 ## 子目录
 
@@ -12,7 +12,7 @@
 | `System/` | 3 / 1,658 | `MFSmallWindowSystemAdaptation`（SpringBoard 私有 API：Workspace 打开、回桌面、前台 App / 主显示方向 / Scene 身份解析、全局手势注册）、`MFSmallWindowOverlayState`（AppSwitcher / CoverSheet / 锁屏的观察与遮挡判定）、`MFSmallWindowPreferences`（小窗偏好名，经 Runtime `MFPreferences` 读写）——2026-10-26 审查 D2 从 `Service/MFSmallWindowEnvironment` 拆出，旧名留作过渡伞头文件 |
 | `Core/` | 16 / 3,954 | `MFSmallWindowCoordinator`（Closed → Opening → Lightweight / Mini / EdgeHidden → Closing）、`MFSmallWindowSessionRegistry`（角色槽位与计划）、`MFSmallWindowSessionContext`、`MFSmallWindowOpenTransaction`、`MFSmallWindowSurfaceLease`、`MFSmallWindowRequest`（请求与来源）、开窗路线 / bootstrap 纯 C 策略；`MFOpenTimeline`（开窗主线程时间线日志） |
 | `Scene/` | 24 / 20,589 | `MFIOS17SceneSessionProvider`（主 provider）、`MFExistingSceneSessionProvider`、`MFSceneSurfaceHandoffSessionProvider` + Registry / Session（预挂载接收端）、`MFSceneOwnerHandoffController`（显示权交接）、`MFSceneTaskLifecycleBridge`（任务 / 过渡 hook、Scene 保护）、`MFWorkspaceRouteObserver`、`MFWorkspaceHandoffTransaction`、执行 / 显示 lease、方向探测 |
-| `Presentation/` | 10 / 10,918 | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、失败提示）、`MFKeyboardCarrierController`、`MFSmallWindowInteractiveShrink`（Full → Mini 手指路径模型与渲染服务器轨迹）、`MFFullscreenShrinkTakeover`（Full → Mini 替身卡片）、`MFFullscreenHandoffCurtain`（浮窗 → 全屏帘幕）、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition`、`MFSmallWindowSurfaceReader`、`MFPassThroughWindow` |
+| `Presentation/` | 10 / 10,985 | `MFSmallWindowShellPresenter`（壳体、姿态、白条、缩放、Dock 宿主、输入发布、失败提示）、`MFKeyboardCarrierController`、`MFSmallWindowInteractiveShrink`（Full → Mini 手指路径模型与渲染服务器轨迹）、`MFFullscreenShrinkTakeover`（Full → Mini 替身卡片）、`MFFullscreenHandoffCurtain`（浮窗 → 全屏帘幕）、`MFSceneSurfaceContainerView`、`MFSmallWindowVisualTransition`、`MFSmallWindowSurfaceReader`、`MFPassThroughWindow` |
 | `Geometry/` | 17 / 2,459 | 显示基准、方向、轻量 / Mini / 横屏工作区布局、交互几何、输入合同、过渡几何、`MFSmallWindowMotion.h`（统一动效参数）——多为纯 C，可单测 |
 | `Interaction/` | 14 / 7,836 | `MFSmallWindowLauncherController`、`MorePanel`、`AppCatalog`、`QuickItemProvider`（功能直达的目录 `MFSmallWindowFunctionCatalog` 2026-10-22 搬到 Runtime，审查 D13）、系统手势识别器 ×5 与 Corner / Shrink / Mini 共用的断言租约 `MFSystemGestureAssertion`（2026-10-26 审查 R10）、`MFHomeGestureContinuation`（让 SpringBoard 的 Home 手势收尾）、`MFLauncherVisibilityLog`（小熊猫显示裁决的持久记录，454）；通知下拉 / 弹幕点按的入口、通知 → 会话查找、横幅收起、通知对象图候选 2026-10-26 搬到顶层 `Notification/`（审查 D3） |
 

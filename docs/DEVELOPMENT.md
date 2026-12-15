@@ -1,6 +1,6 @@
 # MeiFlow 开发计划
 
-更新：2026-12-15，基线 `1.0.4-017`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 2026-10-15、2026-10-16、2026-10-19、2026-10-21 审查 与 [2026-11-25 审查](AUDIT-2026-11-25-ARCHITECTURE-REVIEW.md) 的发现（下表“来源”里的 D / R / B / F 编号：D1–D22、R1–R29、B1–B38、F1–F11 出自 2026-10-21 审查及此前各轮，D23–D26、R30–R32、B39–B42、F12–F18 出自 2026-11-25 审查；2026-10-19 审查原文 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md`）。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
+更新：2026-12-15，基线 `1.0.4-018`。合并了 2026-10-12 开发计划与产品规划中仍未完成的条目，以及 2026-10-15、2026-10-16、2026-10-19、2026-10-21 审查 与 [2026-11-25 审查](AUDIT-2026-11-25-ARCHITECTURE-REVIEW.md) 的发现（下表“来源”里的 D / R / B / F 编号：D1–D22、R1–R29、B1–B38、F1–F11 出自 2026-10-21 审查及此前各轮，D23–D26、R30–R32、B39–B42、F12–F18 出自 2026-11-25 审查；2026-10-19 审查原文 `git show ae701c7:docs/AUDIT-2026-10-19-ARCHITECTURE-REVIEW.md`）。原则不变：一个包只改一条可验证的行为边界；结构迁移不与全屏视觉 / 时序改动同包；每个包在 [BASELINE](BASELINE.md) 记录 source SHA 与 loaded UUID。
 
 ## 架构审查（2026-11-25，只改文档，未出包）
 
@@ -9,7 +9,7 @@
 - 业务偏差 B39：会话清单在三个 App 里常驻枚举与发布，与“Dock 只在轻量小窗出现”不匹配；B40–B42 三项小偏差。结构 D23–D26、重复 R30–R32、死代码与工具 F13–F18 见审查 §6–§9，方案见其 §10。
 - 验证：三个审计工具复算；读文档的 5 个测试脚本通过（`MFSettingsLayoutTests`、`MFUserGuideSourceTests`、`MFOutsideDoubleTapCloseSourceTests`、`MFBarrageTapOpenSourceTests`、`MFMiniReplacementFeedbackSourceTests`）。没有跑完整 `tests/run.sh`（未改代码），没有构建。
 
-## 横屏下黑名单确认弹窗是竖的（2026-12-15，未出包）
+## 横屏下黑名单确认弹窗是竖的（2026-12-15，1.0.4-018）
 
 - 用户报告（1.0.4-017）：竖屏下把 Dock 头像往外拖出的确认弹窗正常；横屏下弹窗仍按竖屏方向显示。
 - 原因：overlay 窗口锁竖屏（461），`presentViewController:` 弹出的控制器由 UIKit 按窗口方向布局；壳体和 Dock 是自己按显示基变换的，弹窗没有（PITFALLS 7.38）。
@@ -127,7 +127,7 @@
 
 | 编号 | 内容 | 来源 | 验收 |
 | --- | --- | --- | --- |
-| P2（已修，未出包；测试包 2026-12-15 用户确认） | 横屏下 Dock 的黑名单确认弹窗按竖屏方向显示：overlay 窗口锁竖屏，UIKit 弹出的控制器按窗口方向布局。弹出后把 presentation 容器转到显示基，显示变化时重做 | 2026-12-15 用户报告；PITFALLS 7.38 | 真机：横屏下弹窗横向居中、两个按钮可点；竖屏不变 |
+| P2（已修，1.0.4-018；用户 2026-12-15 在真机确认） | 横屏下 Dock 的黑名单确认弹窗按竖屏方向显示：overlay 窗口锁竖屏，UIKit 弹出的控制器按窗口方向布局。弹出后把 presentation 容器转到显示基，显示变化时重做 | 2026-12-15 用户报告；PITFALLS 7.38 | 真机：横屏下弹窗横向居中、两个按钮可点；竖屏不变 |
 | P1（已修，1.0.4-017；用户 2026-11-30 在真机确认） | 不向 SpringBoard 上报窗口状态的 App 从入口开小窗失败（修法：上报缺席时按原生图层就绪放行，见“入口开小窗等不到 App 上报”一节）。设置（`com.apple.Preferences`）在 `%ctor` 里只装图标 hook 就返回，不启动 `MFAppSceneStatePublisher`；而 `direct-existing-scene`（App 已在后台）的会话把朝向策略固定为“受限”，就绪判定因此要求 App 上报的窗口状态（`MFSmallWindowClientGeometryWitness`），永远等不到：画面 0.28 秒就已就绪但不显示，12 秒后以 `client-native-orientation-surface-timeout` 放弃；这 12 秒里 Router 处于过渡中，其他入口点按只排队（只保留最后一个）。从全屏缩成小窗（`exact-owner-handoff`）的会话没有朝向策略、不要求上报，所以正常——用户看到的“竖屏可以、横屏不行”是这两条路线的差别，不是屏幕方向。按代码推断、未在设备上取到样本：`direct-cold-scene` 对只声明单一朝向的 App 同样要求上报；Apple UI 服务与注入被关闭的 App 同样不会上报 | 2026-11-30 设备采集 `C6A4F13D`（15:38:31，横屏王者荣耀之上开设置，失败）与同日 15:39:31 的成功记录（竖屏，设置全屏缩成小窗）；`Tweak.xm`、`Runtime/MFAppClientPolicy.h`、`MFExistingSceneSessionProvider`、`MFSmallWindowBundleSession+SurfaceReadiness.inc` | 真机：设置在后台时，横屏与竖屏从入口开设置小窗都在 1 秒内显示；等待期间点别的 App 不再等满 12 秒 |
 | P1（已修，1.0.4-017；用户 2026-11-30 在真机确认） | Dock 未读圈与 App 不一致：通知打的未读标记没人确认时一直留着（消息已读仍是绿圈）。标记改为待确认、10 秒无确认即撤回，正开着的会话不打标记；清单 / 未读只在 App 在前台且没有 Dock 宿主时暂缓，退到后台时补发 | 2026-11-27 用户报告（微信）；源码 + 离线复现，PITFALLS 7.36 | 真机（三平台各一遍）：① App 在后台时收到消息 → 点横幅全屏读掉 → 回桌面 → 开小窗，该会话没有绿圈；② 小窗开着会话 A 时 A 再来消息，切到别的会话后 A 没有绿圈；③ App 在后台时收到消息、不读，开小窗时该会话第一眼就是绿圈；④ 标记被撤回时有常开日志 `platform-quick-reply-unread event=notification-mark-withdrawn` |
 | P3（未做） | 后台存活的 App 每批消息一次整份发布（连头像），SpringBoard 主线程每次约 100 ms（微信 217 个会话）。可以改成没有 Dock 宿主时只发未读位与顺序、不带头像（SpringBoard 已会沿用上一次的头像），宿主挂上后补一份完整的 | 2026-11-30，源码 + 2026-11-25 取数 | 先在真机确认后台发布造成可见卡顿再做 |
