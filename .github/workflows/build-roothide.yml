@@ -51,9 +51,11 @@ jobs:
       - name: Ensure modern signer
         run: |
           set -euo pipefail
-          # build.sh 的版本检查读的是 `ldid -v` 输出的第一行，
-          # 且必须是 “Link Identity Editor 2.x”。这里用同一条命令确认，
-          # 不一致就在构建前失败，避免 build.sh 跑到一半才报错。
+          # theos-action 装的是 homebrew/core 的 ldid 2.1.5，它不认 `-v`，
+          # 而 build.sh 的版本检查读的正是 `ldid -v` 第一行，必须是
+          # “Link Identity Editor 2.x”。换成 Procursus 版签名器。
+          brew uninstall --ignore-dependencies ldid || true
+          brew install ldid-procursus
           SIGNER_OUT=$(ldid -v 2>&1 | sed -n '1p' || true)
           echo "signer: $SIGNER_OUT"
           case "$SIGNER_OUT" in
