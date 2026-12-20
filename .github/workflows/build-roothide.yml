@@ -73,13 +73,18 @@ jobs:
           echo "Toolchain: $(ls "$THEOS/toolchain" 2>/dev/null | tr '\n' ' ')"
 
       - name: Build package
-        # build.sh 默认去 dirname(仓库根)/theos-roothide 找 Theos；
-        # theos-action 把 Theos 装在仓库根下的 theos-roothide，
-        # 所以用 THEOS_ROTHIDE 指过去（build.sh 第 6 行读这个变量）。
-        env:
-          THEOS_ROTHIDE: ${{ github.workspace }}/theos-roothide
+        # build.sh 第 6 行读 THEOS_ROTHIDE，默认值是 dirname(仓库根)/theos-roothide；
+        # theos-action 实际把 Theos 装在仓库根下的 theos-roothide。
+        # step 级 env 在本 runner 上没传进 sh，这里直接在命令行赋值并打印确认。
         run: |
           set -euo pipefail
+          THEOS_ROTHIDE="$GITHUB_WORKSPACE/theos-roothide"
+          export THEOS_ROTHIDE
+          echo "THEOS_ROTHIDE=$THEOS_ROTHIDE"
+          test -f "$THEOS_ROTHIDE/makefiles/common.mk" || {
+            echo "::error::Theos 不在 $THEOS_ROTHIDE"
+            exit 1
+          }
           if [ "${{ inputs.final_package }}" = "false" ]; then
             sh build.sh
           else
