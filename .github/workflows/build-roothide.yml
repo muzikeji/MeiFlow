@@ -1,8 +1,13 @@
 name: Build RootHide Package
 
 # 构建 MeiFlow 的 RootHide（iphoneos-arm64e）安装包。
-# 用 macOS runner：build.sh 需要 xcrun 编译 tools/render_settings_icons.m
-# （渲染设置页图标），Linux runner 上没有 macOS SDK 无法完成这一步。
+#
+# 用 macOS runner 而不是 Linux：build.sh 需要 xcrun 编译
+# tools/render_settings_icons.m（渲染设置页图标），Linux 上没有 macOS SDK，
+# 这一步无法完成。
+#
+# Theos 用 roothide fork：它带 THEOS_PACKAGE_SCHEME=roothide 的 mod，
+# 会把安装前缀改成 @loader_path/.jbroot 并把包架构钉成 iphoneos-arm64e。
 
 on:
   workflow_dispatch:
@@ -11,9 +16,6 @@ on:
         description: "FINALPACKAGE=1（正式包，lzma 最高压缩）"
         type: boolean
         default: true
-  push:
-    tags:
-      - "v*"
 
 permissions:
   contents: read
@@ -21,49 +23,44 @@ permissions:
 jobs:
   build:
     name: Build RootHide deb
-    runs-on: macos-14
-    timeout-minutes: 90
-
-    env:
-      # 让 build.sh 的 ldid 版本检查使用现代签名器（Link Identity Editor 2.x）
-      HOMEBREW_NO_AUTO_UPDATE: "1"
+    runs-on: macos-15
+    timeout-minutes: 120
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # build.sh 的 scripts/generate_build_identity.py 需要 git HEAD 与工作树状态
+          # build.sh 里的 scripts/generate_build_identity.py 要读 git HEAD
+          # 和工作树状态来确定包身份，需要完整历史
           fetch-depth: 0
+          submodules: false
 
-      - name: Install build dependencies
+      - name: Cache Theos
+        id: theos-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/theos
+          key: theos-roothide-${{ runner.os }}-${{ hashFiles('.github/workflows/build-roothide.yml') }}
+
+      - name: Install Theos (roothide fork)
+        uses: Sini921/theos-action@main
+        with:
+          theos-dir: ${{ github.workspace }}/theos
+          theos-src: https://github.com/roothide/theos
+
+      - name: Ensure modern signer
         run: |
           set -euo pipefail
-          # ldid-procursus：build.sh 的版本检查要求 “Link Identity Editor 2.x”
-          # dpkg 不装：macOS 上没有 bottle，Theos 用自带的 dm.pl 打包 deb
-          brew install ldid-procursus xz rsync
-
-      - name: Install RootHide Theos
-        run: |
-          set -euo pipefail
-          THEOS_DIR="$GITHUB_WORKSPACE/theos-roothide"
-          # roothide fork：提供 THEOS_PACKAGE_SCHEME=roothide 的 mod 与
-          # @loader_path/.jbroot 安装前缀
-          git clone --recursive --depth 1 https://github.com/roothide/theos.git "$THEOS_DIR"
-          "$THEOS_DIR/bin/install-sdk" latest
-          # build.sh 通过 THEOS_ROTHIDE 读取 Theos 路径
-          echo "THEOS_ROTHIDE=$THEOS_DIR" >> "$GITHUB_ENV"
-
-      - name: Verify signer and toolchain
-        run: |
-          set -euo pipefail
+          # build.sh 校验 ldid 版本必须是 “Link Identity Editor 2.x”；
+          # theos-action 装的是 brew 的 ldid（2.1.5），这里再确认一次
           ldid -v
-          xcodebuild -version
-          xcrun --sdk macosx --show-sdk-version
-          ls "$THEOS_ROTHIDE/sdks"
+          echo "SDK: $(ls "$THEOS/sdks")"
+          echo "Toolchain: $(ls "$THEOS/toolchain" 2>/dev/null | tr '\n' ' ')"
 
       - name: Build package
         run: |
           set -euo pipefail
+          export THEOS_ROTHIDE="$THEOS"
           if [ "${{ inputs.final_package }}" = "false" ]; then
             sh build.sh
           else
@@ -76,9 +73,6 @@ jobs:
           ls -la packages/
           DEB=$(ls packages/*.deb | head -n1)
           echo "DEB=$DEB" >> "$GITHUB_ENV"
-          # macOS 没有 dpkg-deb：用 tar 校验 deb 结构（ar 头 + control.tar + data.tar）
-          echo "=== header ==="
-          head -c 8 "$DEB"; echo
           echo "=== size ==="
           du -h "$DEB"
           echo "=== sha256 ==="
@@ -97,12 +91,3 @@ jobs:
           path: packages/*.deb
           if-no-files-found: error
           retention-days: 30
-
-      - name: Upload build identity header
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: meiflow-build-identity-${{ github.sha }}
-          path: .theos/obj/**/MFBuildIdentity.generated.h
-          if-no-files-found: warn
-          retention-days: 7
