@@ -43,9 +43,9 @@ jobs:
           key: theos-roothide-${{ runner.os }}-${{ hashFiles('.github/workflows/build-roothide.yml') }}
 
       - name: Install Theos (roothide fork)
-        # build.sh 用 MF_WORKSPACE_DIR=$(dirname MF_PROJECT_DIR) 推算工作区，
-        # 默认去“工程目录的父目录”找 theos-roothide。工作区就是仓库根目录，
-        # 所以 Theos 要装在仓库根目录下、名字必须是 theos-roothide。
+        # build.sh：MF_PROJECT_DIR=仓库根，MF_WORKSPACE_DIR=dirname(仓库根)，
+        # 然后去 $MF_WORKSPACE_DIR/theos-roothide 找 Theos。
+        # 即 Theos 必须装在仓库根的「父目录」，名字固定 theos-roothide。
         uses: Sini921/theos-action@main
         with:
           theos-dir: ${{ github.workspace }}/theos-roothide
@@ -68,12 +68,16 @@ jobs:
               exit 1
               ;;
           esac
-          echo "SDK: $(ls "$THEOS_ROTHIDE/sdks" | tr '\n' ' ')"
-          echo "Toolchain: $(ls "$THEOS_ROTHIDE/toolchain" 2>/dev/null | tr '\n' ' ')"
+          echo "THEOS=$THEOS"
+          echo "SDK: $(ls "$THEOS/sdks" | tr '\n' ' ')"
+          echo "Toolchain: $(ls "$THEOS/toolchain" 2>/dev/null | tr '\n' ' ')"
 
       - name: Build package
-        # build.sh 用 THEOS_ROTHIDE 定位 Theos；theos-action 只导出了 THEOS，
-        # 这里用 env 映射过去（run 里 export 的那次没生效，见 run 5）
+        # build.sh 默认去 dirname(仓库根)/theos-roothide 找 Theos；
+        # theos-action 把 Theos 装在仓库根下的 theos-roothide，
+        # 所以用 THEOS_ROTHIDE 指过去（build.sh 第 6 行读这个变量）。
+        env:
+          THEOS_ROTHIDE: ${{ github.workspace }}/theos-roothide
         run: |
           set -euo pipefail
           if [ "${{ inputs.final_package }}" = "false" ]; then
