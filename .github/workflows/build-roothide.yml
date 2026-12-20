@@ -51,9 +51,18 @@ jobs:
       - name: Ensure modern signer
         run: |
           set -euo pipefail
-          # build.sh 校验 ldid 版本必须是 “Link Identity Editor 2.x”；
-          # theos-action 装的是 brew 的 ldid（2.1.5），这里再确认一次
-          ldid -v
+          # build.sh 的版本检查读的是 `ldid -v` 输出的第一行，
+          # 且必须是 “Link Identity Editor 2.x”。这里用同一条命令确认，
+          # 不一致就在构建前失败，避免 build.sh 跑到一半才报错。
+          SIGNER_OUT=$(ldid -v 2>&1 | sed -n '1p' || true)
+          echo "signer: $SIGNER_OUT"
+          case "$SIGNER_OUT" in
+            *"Link Identity Editor v2."*|*"Link Identity Editor 2."*) ;;
+            *)
+              echo "::error::ldid 不是 Link Identity Editor 2.x，build.sh 会拒绝构建"
+              exit 1
+              ;;
+          esac
           echo "SDK: $(ls "$THEOS/sdks")"
           echo "Toolchain: $(ls "$THEOS/toolchain" 2>/dev/null | tr '\n' ' ')"
 
