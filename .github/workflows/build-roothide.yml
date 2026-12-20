@@ -1,0 +1,112 @@
+name: Build RootHide Package
+
+# 构建 MeiFlow 的 RootHide（iphoneos-arm64e）安装包。
+# 用 macOS runner：build.sh 需要 xcrun 编译 tools/render_settings_icons.m
+# （渲染设置页图标），Linux runner 上没有 macOS SDK 无法完成这一步。
+
+on:
+  workflow_dispatch:
+    inputs:
+      final_package:
+        description: "FINALPACKAGE=1（正式包，lzma 最高压缩）"
+        type: boolean
+        default: true
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build RootHide deb
+    runs-on: macos-14
+    timeout-minutes: 90
+
+    env:
+      # 让 build.sh 的 ldid 版本检查使用现代签名器（Link Identity Editor 2.x）
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # build.sh 的 scripts/generate_build_identity.py 需要 git HEAD 与工作树状态
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          # ldid-procursus：build.sh 的版本检查要求 “Link Identity Editor 2.x”
+          # dpkg 不装：macOS 上没有 bottle，Theos 用自带的 dm.pl 打包 deb
+          brew install ldid-procursus xz rsync
+
+      - name: Install RootHide Theos
+        run: |
+          set -euo pipefail
+          THEOS_DIR="$GITHUB_WORKSPACE/theos-roothide"
+          # roothide fork：提供 THEOS_PACKAGE_SCHEME=roothide 的 mod 与
+          # @loader_path/.jbroot 安装前缀
+          git clone --recursive --depth 1 https://github.com/roothide/theos.git "$THEOS_DIR"
+          "$THEOS_DIR/bin/install-sdk" latest
+          # build.sh 通过 THEOS_ROTHIDE 读取 Theos 路径
+          echo "THEOS_ROTHIDE=$THEOS_DIR" >> "$GITHUB_ENV"
+
+      - name: Verify signer and toolchain
+        run: |
+          set -euo pipefail
+          ldid -v
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          ls "$THEOS_ROTHIDE/sdks"
+
+      - name: Build package
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.final_package }}" = "false" ]; then
+            sh build.sh
+          else
+            sh build.sh FINALPACKAGE=1
+          fi
+
+      - name: Inspect package
+        run: |
+          set -euo pipefail
+          ls -la packages/
+          DEB=$(ls packages/*.deb | head -n1)
+          echo "DEB=$DEB" >> "$GITHUB_ENV"
+          # macOS 没有 dpkg-deb：用 tar 校验 deb 结构（ar 头 + control.tar + data.tar）
+          echo "=== header ==="
+          head -c 8 "$DEB"; echo
+          echo "=== size ==="
+          du -h "$DEB"
+          echo "=== sha256 ==="
+          shasum -a 256 "$DEB"
+
+      - name: Verify package payload
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -i "^Version:" control | cut -d' ' -f2-)
+          python3 scripts/verify_roothide_package.py "$DEB" "$VERSION"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: meiflow-roothide-${{ github.sha }}
+          path: packages/*.deb
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build identity header
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meiflow-build-identity-${{ github.sha }}
+          path: .theos/obj/**/MFBuildIdentity.generated.h
+          if-no-files-found: warn
+          retention-days: 7
