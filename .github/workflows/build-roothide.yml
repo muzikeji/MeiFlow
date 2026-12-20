@@ -69,9 +69,12 @@ jobs:
           echo "Toolchain: $(ls "$THEOS/toolchain" 2>/dev/null | tr '\n' ' ')"
 
       - name: Build package
+        # build.sh 用 THEOS_ROTHIDE 定位 Theos；theos-action 只导出了 THEOS，
+        # 这里用 env 映射过去（run 里 export 的那次没生效，见 run 5）
+        env:
+          THEOS_ROTHIDE: ${{ github.workspace }}/theos
         run: |
           set -euo pipefail
-          export THEOS_ROTHIDE="$THEOS"
           if [ "${{ inputs.final_package }}" = "false" ]; then
             sh build.sh
           else
